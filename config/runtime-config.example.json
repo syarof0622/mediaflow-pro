@@ -1,0 +1,10 @@
+{
+  "SUPABASE_URL": "https://your-project.supabase.co",
+  "SUPABASE_ANON_KEY": "your-anon-key",
+  "LICENSE_SERVER_URL": "",
+  "APP_ID": "mediaflow-pro",
+  "APP_VERSION": "1.0.0",
+  "DATABASE_VERSION": "1.0.0",
+  "DISTRIBUTION_MODE": "customer",
+  "LICENSE_ENFORCEMENT": false
+}

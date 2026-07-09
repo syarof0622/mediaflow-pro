@@ -1,0 +1,26 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+**/.DS_Store
+*.log
+.env*
+!.env.example
+
+# Live config (customer uploads their own)
+config/runtime-config.json
+
+# Node.js server (not used in static deploy)
+app.js
+
+# Test/scratch files
+scan.py
+test-comment.ts
+test-dns.js
+test.sql
+test_apis.js
+test_supabase.js
+test_supabase.mjs
+scratch_test_supabase.js
+package.deploy.json

@@ -1,0 +1,6 @@
+{
+  "name": "MediaFlow Pro",
+  "description": "Media team management platform with Supabase backend and AI capabilities.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

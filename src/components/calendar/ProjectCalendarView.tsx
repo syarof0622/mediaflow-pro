@@ -1,0 +1,290 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  format, 
+  startOfMonth, 
+  endOfMonth, 
+  eachDayOfInterval, 
+  startOfWeek, 
+  endOfWeek, 
+  isSameMonth, 
+  isSameDay, 
+  addMonths, 
+  subMonths, 
+  parseISO 
+} from 'date-fns';
+import { ChevronLeft, ChevronRight, Plus, Calendar as CalendarIcon, Loader2, Video } from 'lucide-react';
+import { useAppStore } from '../../store/appStore';
+import { useAuthStore } from '../../store/authStore';
+import { taskService } from '../../services/taskService';
+import { profileService } from '../../services/profileService';
+import { meetingService, Meeting } from '../../services/meetingService';
+import { Task, UserProfile } from '../../types';
+
+interface ProjectCalendarViewProps {
+  projectId: string;
+  filterText?: string;
+}
+
+const getChannelColor = (channel?: string) => {
+  switch (channel) {
+    case 'Instagram': return 'bg-pink-100 text-pink-700 dark:bg-pink-500/10 dark:text-pink-400 border-pink-200 dark:border-pink-500/20';
+    case 'TikTok': return 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700';
+    case 'YouTube': return 'bg-red-100 text-red-700 dark:bg-red-500/10 dark:text-red-400 border-red-200 dark:border-red-500/20';
+    case 'Website': return 'bg-blue-100 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400 border-blue-200 dark:border-blue-500/20';
+    case 'Press Release': return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/20';
+    case 'WhatsApp Channel': return 'bg-green-100 text-green-700 dark:bg-green-500/10 dark:text-green-400 border-green-200 dark:border-green-500/20';
+    case 'Newsletter': return 'bg-orange-100 text-orange-700 dark:bg-orange-500/10 dark:text-orange-400 border-orange-200 dark:border-orange-500/20';
+    default: return 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-400 border-indigo-200 dark:border-indigo-500/20';
+  }
+};
+
+export function ProjectCalendarView({ projectId, filterText = '' }: ProjectCalendarViewProps) {
+  const { setSelectedTask } = useAppStore();
+  const { workspace: authWorkspace } = useAuthStore();
+  
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [users, setUsers] = useState<UserProfile[]>([]);
+  const [meetings, setMeetings] = useState<Meeting[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [currentDate, setCurrentDate] = useState(new Date());
+  
+  // Filters
+  const [statusFilter, setStatusFilter] = useState<string>('All');
+  const [channelFilter, setChannelFilter] = useState<string>('All');
+
+  useEffect(() => {
+    const fetchTasks = async () => {
+      setIsLoading(true);
+      try {
+        const [data, usersData, meetingsData] = await Promise.all([
+           taskService.listTasksByCampaign(projectId),
+           profileService.getProfiles(),
+           meetingService.listMeetingsByContext('campaign', projectId)
+        ]);
+        setTasks(data);
+        setUsers(usersData);
+        setMeetings(meetingsData || []);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchTasks();
+
+    const handleCreated = (e: CustomEvent) => {
+       if (e.detail.projectId === projectId) fetchTasks();
+    };
+    document.addEventListener('task-created', handleCreated as EventListener);
+    return () => {
+       document.removeEventListener('task-created', handleCreated as EventListener);
+    }
+  }, [projectId]);
+
+  const monthStart = startOfMonth(currentDate);
+  const monthEnd = endOfMonth(monthStart);
+  const startDate = startOfWeek(monthStart);
+  const endDate = endOfWeek(monthEnd);
+
+  const dateFormat = "MMMM yyyy";
+  const days = eachDayOfInterval({ start: startDate, end: endDate });
+
+  const nextMonth = () => setCurrentDate(addMonths(currentDate, 1));
+  const prevMonth = () => setCurrentDate(subMonths(currentDate, 1));
+  const today = () => setCurrentDate(new Date());
+
+  const handleEmptyDateClick = (date: Date) => {
+    document.dispatchEvent(
+      new CustomEvent('open-create-task', { 
+        detail: { 
+          projectId, 
+          dueDate: format(date, "yyyy-MM-dd") 
+        } 
+      })
+    );
+  };
+
+  const filteredTasks = tasks.filter(t => {
+     let match = true;
+     if (filterText) {
+        const text = filterText.toLowerCase();
+        if (!t.title.toLowerCase().includes(text) && !(t.description || '').toLowerCase().includes(text)) match = false;
+     }
+     if (statusFilter !== 'All' && t.status !== statusFilter) match = false;
+     if (channelFilter !== 'All' && t.channel !== channelFilter) match = false;
+     return match;
+  });
+
+  const channels = Array.from(new Set(tasks.map(t => t.channel).filter(Boolean))) as string[];
+  const statuses = Array.from(new Set(tasks.map(t => t.status).filter(Boolean))) as string[];
+
+  if (isLoading) {
+    return (
+      <div className="flex-1 h-full flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col h-full bg-white dark:bg-slate-900 overflow-hidden">
+      {/* Calendar Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <div className="flex flex-wrap items-center gap-4">
+          <h2 className="text-xl font-bold text-slate-800 dark:text-white min-w-[200px]">
+            {format(currentDate, dateFormat)}
+          </h2>
+          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
+            <button type="button" onClick={prevMonth} className="p-1.5 hover:bg-white dark:hover:bg-slate-700 rounded-md text-slate-600 dark:text-slate-300 transition-colors">
+              <ChevronLeft size={18} />
+            </button>
+            <button type="button" onClick={today} className="px-3 py-1.5 text-sm font-medium hover:bg-white dark:hover:bg-slate-700 rounded-md text-slate-600 dark:text-slate-300 transition-colors">
+              Today
+            </button>
+            <button type="button" onClick={nextMonth} className="p-1.5 hover:bg-white dark:hover:bg-slate-700 rounded-md text-slate-600 dark:text-slate-300 transition-colors">
+              <ChevronRight size={18} />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <select 
+            value={channelFilter}
+            onChange={(e) => setChannelFilter(e.target.value)}
+            className="px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-1 focus:ring-indigo-500 dark:text-slate-200"
+          >
+             <option value="All">All Channels</option>
+             {channels.map(c => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <select 
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-1 focus:ring-indigo-500 dark:text-slate-200"
+          >
+             <option value="All">All Statuses</option>
+             {statuses.map(s => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </div>
+      </div>
+
+      {/* Calendar Grid */}
+      <div className="flex-1 flex flex-col overflow-hidden relative">
+        {filteredTasks.filter(t => t.due_date).length === 0 && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] pointer-events-none">
+             <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 text-center max-w-sm pointer-events-auto">
+                <div className="w-12 h-12 bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 rounded-full flex items-center justify-center mx-auto mb-4">
+                   <CalendarIcon size={24} />
+                </div>
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">No Scheduled Content</h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">There is no content scheduled for this campaign yet. Click any date on the calendar to schedule new content.</p>
+             </div>
+          </div>
+        )}
+        <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto">
+          <div className="min-w-[700px] flex flex-col h-full">
+            {/* Days of week header */}
+        <div className="grid grid-cols-7 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 text-center text-xs font-semibold text-slate-500 dark:text-slate-400 py-3">
+          <div><span className="hidden sm:inline">Sun</span><span className="sm:hidden">S</span></div>
+          <div><span className="hidden sm:inline">Mon</span><span className="sm:hidden">M</span></div>
+          <div><span className="hidden sm:inline">Tue</span><span className="sm:hidden">T</span></div>
+          <div><span className="hidden sm:inline">Wed</span><span className="sm:hidden">W</span></div>
+          <div><span className="hidden sm:inline">Thu</span><span className="sm:hidden">T</span></div>
+          <div><span className="hidden sm:inline">Fri</span><span className="sm:hidden">F</span></div>
+          <div><span className="hidden sm:inline">Sat</span><span className="sm:hidden">S</span></div>
+        </div>
+
+        {/* Days grid */}
+        <div className="flex-1 min-h-0 grid grid-cols-7 grid-rows-5 overflow-y-auto">
+          {days.map((day, i) => {
+            const isCurrentMonth = isSameMonth(day, monthStart);
+            const isTodayDate = isSameDay(day, new Date());
+            
+            const dayTasks = filteredTasks.filter(t => t.due_date && isSameDay(parseISO(t.due_date), day));
+            const dayMeetings = meetings.filter(m => m.start_time && isSameDay(parseISO(m.start_time), day));
+            
+            return (
+              <div 
+                key={day.toString()} 
+                onClick={(e) => {
+                  if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('day-empty-area')) {
+                     handleEmptyDateClick(day);
+                  }
+                }}
+                className={`min-h-[90px] sm:min-h-[120px] p-1.5 sm:p-2 border-r border-b border-slate-100 dark:border-slate-800 transition-colors cursor-pointer group hover:bg-slate-50/80 dark:hover:bg-slate-800/30 ${
+                  !isCurrentMonth ? 'bg-slate-50/50 dark:bg-slate-900/50' : 'bg-white dark:bg-slate-900'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1 sm:mb-2">
+                  <div className={`w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center rounded-full text-xs sm:text-sm ${
+                    isTodayDate 
+                      ? 'bg-indigo-600 text-white font-bold' 
+                      : !isCurrentMonth 
+                        ? 'text-slate-400 dark:text-slate-500 cursor-pointer pointer-events-none'
+                        : 'text-slate-700 dark:text-slate-300 font-medium cursor-pointer pointer-events-none'
+                  }`}>
+                    {format(day, 'd')}
+                  </div>
+                  <button type="button" onClick={() => handleEmptyDateClick(day)} className="day-empty-area w-5 h-5 sm:w-6 sm:h-6 rounded-md hover:bg-indigo-50 text-indigo-500 dark:hover:bg-slate-700 flex items-center justify-center opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
+                     <Plus size={12} className="pointer-events-none" />
+                  </button>
+                </div>
+                
+                <div className="space-y-1 day-empty-area h-full">
+                  {dayMeetings.map(meeting => (
+                    <div 
+                      key={meeting.id}
+                      onClick={(e) => { 
+                        e.stopPropagation(); 
+                        window.location.href = `/chat?meeting=${meeting.id}`;
+                      }}
+                      className="px-1.5 py-1 rounded-md border text-[10px] sm:text-xs cursor-pointer truncate transition-transform hover:-translate-y-px hover:shadow-sm flex flex-col gap-0.5 sm:gap-1 bg-purple-50 text-purple-750 dark:bg-purple-950/20 dark:text-purple-400 border-purple-200 dark:border-purple-900/30 font-semibold"
+                    >
+                      <div className="flex items-center gap-1 sm:gap-1.5 truncate">
+                        <Video size={10} className="shrink-0" />
+                        <span className="truncate flex-1">{meeting.title}</span>
+                      </div>
+                      <div className="hidden sm:flex items-center justify-between text-[9px] pl-3.5 opacity-85">
+                        <span>{format(parseISO(meeting.start_time), 'p')}</span>
+                      </div>
+                    </div>
+                  ))}
+
+                  {dayTasks.map(task => {
+                    const assignee = users.find(u => u.id === task.assignee_id);
+                    const initials = assignee?.full_name ? assignee.full_name.substring(0, 2).toUpperCase() : assignee?.email ? assignee.email.substring(0, 2).toUpperCase() : '';
+                    return (
+                    <div 
+                      key={task.id}
+                      onClick={(e) => { e.stopPropagation(); setSelectedTask(task.id); }}
+                      className={`px-1.5 py-1 rounded-md border text-[10px] sm:text-xs cursor-pointer truncate transition-transform hover:-translate-y-px hover:shadow-sm flex flex-col gap-0.5 sm:gap-1 ${getChannelColor(task.channel)}`}
+                    >
+                      <div className="flex items-center gap-1 sm:gap-1.5 truncate">
+                         {task.status === 'Approved' || task.status === 'Published' 
+                            ? <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
+                            : task.status === 'In Review'
+                            ? <div className="w-1.5 h-1.5 rounded-full bg-amber-500 flex-shrink-0" />
+                            : <div className="w-1.5 h-1.5 rounded-full bg-current opacity-40 flex-shrink-0" />
+                         }
+                         <span className="font-semibold truncate flex-1">{task.title}</span>
+                      </div>
+                      <div className="hidden sm:flex items-center justify-between text-[9px] opacity-85 pl-3">
+                         <span className="truncate">{task.channel || task.status}</span>
+                         {initials && (
+                            <div className="w-3.5 h-3.5 rounded-full bg-white/50 dark:bg-black/20 flex items-center justify-center text-[7px] font-bold border border-current ml-1 flex-shrink-0">
+                               {initials}
+                            </div>
+                         )}
+                      </div>
+                    </div>
+                  )})}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
