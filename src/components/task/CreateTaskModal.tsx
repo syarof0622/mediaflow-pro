@@ -270,7 +270,7 @@ export function CreateTaskModal({
                 </div>
               ) : projectSections.length === 0 ? (
                 <div className="px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-400">
-                  No sections — select a campaign first
+                  No sections yet. Select a campaign first.
                 </div>
               ) : (
                 <select

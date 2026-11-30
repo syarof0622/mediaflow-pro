@@ -25,8 +25,8 @@ export const DEFAULT_LANDING_PAGE_LINKS: LandingPageLink[] = [
 
 export const DEFAULT_LANDING_PAGE_CONFIG: LandingPageConfig = {
   template: 'default',
-  heroTitle: 'From content ideas to published posts — manage your entire media workflow in one place.',
-  heroSubtitle: 'Plan social media content, assign creative tasks, review designs, approve captions, track campaigns, and measure performance with an AI-powered media team workspace.',
+  heroTitle: 'From content brief to published post, run your entire media desk in one workspace.',
+  heroSubtitle: 'Plan editorial calendars, assign design and copy tasks, track revisions, approve publications, and export campaign reports without losing files across chat threads.',
   menuLinks: DEFAULT_LANDING_PAGE_LINKS
 };
 

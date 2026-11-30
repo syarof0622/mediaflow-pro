@@ -101,9 +101,19 @@
   button, a, input, select, textarea {
     touch-action: manipulation;
   }
+  a[href], button, summary, select, label[for],
+  label:has(> input[type="checkbox"], > input[type="radio"]),
+  [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"],
+  input[type="checkbox"], input[type="radio"], input[type="file"],
+  input[type="submit"], input[type="button"], input[type="reset"], input[type="range"], input[type="color"] {
+    cursor: pointer;
+  }
+  :disabled, [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
   :focus-visible {
-    outline: 2px solid #4F46E5;
-    outline-offset: 3px;
+    outline: 2px solid #4F46E5 !important;
+    outline-offset: 2px;
   }
 }
 

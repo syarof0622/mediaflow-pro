@@ -22,7 +22,7 @@ const TRIGGER_OPTIONS = [
   { value: 'approval_status_changed', label: 'Approval Status Changed' },
   { value: 'task_assigned', label: 'Task Assigned' },
   { value: 'priority_changed', label: 'Priority Changed' },
-  { value: 'due_date_approaching', label: 'Due Date Approaching (Scheduled — Coming Soon)' },
+  { value: 'due_date_approaching', label: 'Due Date Approaching (Scheduled, Coming Soon)' },
 ];
 
 const ACTION_OPTIONS = [
@@ -271,7 +271,7 @@ export function AutomationsPage() {
         profile.id
       );
       setTestLogs(logs);
-      showToast.success('Test run complete — check Automation Runs below.');
+      showToast.success('Test run complete. Check Automation Runs below.');
       loadData();
     } catch (err: any) {
       setTestLogs(prev => [...prev, `[Error] ${err.message}`]);
@@ -662,7 +662,7 @@ export function AutomationsPage() {
 
                 {/* Conditions */}
                 <div>
-                  <h4 className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-3">If (Conditions — optional)</h4>
+                  <h4 className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-3">If (Conditions, optional)</h4>
                   {(form.triggerType === 'status_changed') && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
@@ -801,7 +801,7 @@ export function AutomationsPage() {
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <Play className="text-indigo-600" size={18} /> Run Test
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">"{testAutomation.name}" — simulation only, no data modified</p>
+                <p className="text-xs text-slate-500 mt-0.5">"{testAutomation.name}": simulation only, no data modified</p>
               </div>
               <button type="button" onClick={() => { setIsTestModalOpen(false); setTestAutomation(null); }} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                 <X size={20} />

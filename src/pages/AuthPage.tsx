@@ -1,9 +1,8 @@
 import { useDemoStore } from '../store/demoStore';
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import { Sparkles, Loader2, KeyRound, Mail, User } from 'lucide-react';
-import { useAppStore } from '../store/appStore';
+import { Layers, Loader2, KeyRound, Mail, User } from 'lucide-react';
 import { getLicenseServerUrl } from '../contexts/LicenseContext';
 
 export function AuthPage() {
@@ -88,85 +87,82 @@ export function AuthPage() {
   };
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2">
-      {/* Left side - Image & Quote */}
-      <div className="hidden lg:flex relative flex-col justify-between p-12 text-white bg-slate-900">
-        <div className="absolute inset-0 z-0">
-          <img 
-            src="https://images.unsplash.com/photo-1522071820081-009f0129c71c?ixlib=rb-4.0.3&auto=format&fit=crop&w=2850&q=80" 
-            alt="Workspace" 
-            className="w-full h-full object-cover opacity-40"
-          />
-          <div className="absolute inset-0 bg-slate-900/50"></div>
-        </div>
-        
-        <div className="relative z-10 flex items-center gap-2 font-bold text-2xl tracking-tight">
-          <div className="w-10 h-10 rounded-lg bg-indigo-600 flex items-center justify-center shadow-lg">
-            <Sparkles size={20} strokeWidth={2.5} />
-          </div>
-          MediaFlow Pro
-        </div>
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-[#FAF9F6]">
+      {/* Left side - Editorial Workspace Summary */}
+      <div className="hidden lg:flex flex-col justify-between p-12 text-slate-100 bg-slate-950 border-r border-slate-800">
+        <Link to="/" className="inline-flex items-center gap-2.5 font-bold text-xl tracking-tight text-white w-fit">
+          <span className="w-9 h-9 rounded-lg bg-indigo-700 flex items-center justify-center">
+            <Layers size={19} strokeWidth={2.25} aria-hidden="true" />
+          </span>
+          <span className="font-display">MediaFlow Pro</span>
+        </Link>
 
-        <div className="relative z-10 max-w-xl">
-          <h1 className="text-4xl md:text-5xl font-bold leading-tight mb-6">
-            "Empowering your creative workflow. Manage projects, collaborate with your team, and deliver stunning results faster than ever."
-          </h1>
-          <p className="text-lg text-slate-300 font-medium">
-            — The MediaFlow Pro Team
+        <div className="max-w-lg space-y-6">
+          <p className="font-data text-xs font-semibold uppercase tracking-wider text-indigo-300">
+            Media Operations Workspace
           </p>
+          <h2 className="text-3xl xl:text-4xl font-bold leading-tight text-white">
+            Keep campaign briefs, editorial schedules, asset reviews, and team approvals in one place.
+          </h2>
+          <ul className="space-y-3 text-sm text-slate-300 border-t border-slate-800 pt-6">
+            <li>01. Plan campaigns across Kanban, list, timeline, and calendar views</li>
+            <li>02. Route drafts through explicit review and sign-off stages</li>
+            <li>03. Store campaign assets in isolated per-workspace folders</li>
+          </ul>
         </div>
 
-        <div className="relative z-10 text-sm text-slate-400">
-          © {new Date().getFullYear()} MediaFlow Pro. All rights reserved.
+        <div className="text-sm text-slate-400">
+          © {new Date().getFullYear()} MediaFlow Pro
         </div>
       </div>
 
       {/* Right side - Form */}
-      <div className="flex flex-col justify-center px-6 sm:px-12 lg:px-16 xl:px-24 bg-white relative">
+      <main className="flex flex-col justify-center px-6 sm:px-12 lg:px-16 xl:px-24 py-10 bg-white">
         <div className="w-full max-w-md mx-auto">
           {!isSupabaseConfigured && (
-             <div className="mb-6 bg-amber-50 border border-amber-200 text-amber-700 px-4 py-3 rounded-lg text-sm font-medium text-center">
+             <div className="mb-6 bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-lg text-sm font-medium text-center">
                Demo Mode Active. No Supabase credentials found. Authentication is simulated.
              </div>
           )}
 
           <div className="mb-8">
-            <h2 className="text-3xl font-extrabold text-slate-900 mb-2">
-              {mode === 'login' ? 'Welcome Back!' : mode === 'register' ? 'Create an Account!' : 'Reset Password'}
-            </h2>
-            <p className="text-slate-500 text-sm">
+            <h1 className="text-3xl font-bold text-slate-950 mb-2">
+              {mode === 'login' ? 'Sign in to your workspace' : mode === 'register' ? 'Create a workspace account' : 'Reset your password'}
+            </h1>
+            <p className="text-slate-600 text-sm">
               {mode === 'login' 
-                ? 'Please sign in to your account to continue.' 
-                : mode === 'register' ? 'Please fill in your details to register.' 
-                : 'Enter your email and we will send you a reset link.'}
+                ? 'Enter your email and password to open your workspace.' 
+                : mode === 'register' ? 'Fill in your details to register a new account.' 
+                : 'Enter your account email and we will send a reset link.'}
             </p>
           </div>
 
           <form className="space-y-5" onSubmit={handleAuth}>
             {error && (
-              <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-lg text-sm font-medium text-center">
+              <div role="alert" className="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-lg text-sm font-medium text-center">
                 {error}
               </div>
             )}
             {success && (
-              <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-3 rounded-lg text-sm font-medium text-center">
+              <div role="status" className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-lg text-sm font-medium text-center">
                 {success}
               </div>
             )}
 
             {mode === 'register' && (
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-1">Full Name</label>
+                <label htmlFor="auth-full-name" className="block text-sm font-semibold text-slate-800 mb-1.5">Full Name</label>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                     <User size={18} />
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
+                     <User size={18} aria-hidden="true" />
                   </div>
                   <input
+                    id="auth-full-name"
                     type="text"
                     required
                     value={name}
                     onChange={e => setName(e.target.value)}
-                    className="block w-full pl-10 pr-3 py-3 border-0 bg-slate-50 rounded-xl text-slate-900 placeholder-slate-400 focus:ring-2 focus:ring-indigo-500 sm:text-sm font-medium transition-shadow"
+                    className="block w-full pl-10 pr-3 py-3 border border-slate-300 bg-white rounded-lg text-slate-900 placeholder-slate-400 focus:ring-2 focus:ring-indigo-600 focus:border-indigo-600 sm:text-sm font-medium"
                     placeholder="Your Full Name"
                   />
                 </div>
@@ -174,17 +170,18 @@ export function AuthPage() {
             )}
 
             <div>
-              <label className="block text-sm font-bold text-slate-700 mb-1">Email Address</label>
+              <label htmlFor="auth-email" className="block text-sm font-semibold text-slate-800 mb-1.5">Email Address</label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                   <Mail size={18} />
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
+                   <Mail size={18} aria-hidden="true" />
                 </div>
                 <input
+                  id="auth-email"
                   type="email"
                   required
                   value={email}
                   onChange={e => setEmail(e.target.value)}
-                  className="block w-full pl-10 pr-3 py-3 border-0 bg-slate-50 rounded-xl text-slate-900 placeholder-slate-400 focus:ring-2 focus:ring-indigo-500 sm:text-sm font-medium transition-shadow"
+                  className="block w-full pl-10 pr-3 py-3 border border-slate-300 bg-white rounded-lg text-slate-900 placeholder-slate-400 focus:ring-2 focus:ring-indigo-600 focus:border-indigo-600 sm:text-sm font-medium"
                   placeholder="name@email.com"
                 />
               </div>
@@ -192,25 +189,26 @@ export function AuthPage() {
 
             {mode !== 'forgot_password' && (
               <div>
-                <div className="flex justify-between items-center mb-1">
-                  <label className="block text-sm font-bold text-slate-700">Password</label>
+                <div className="flex justify-between items-center mb-1.5">
+                  <label htmlFor="auth-password" className="block text-sm font-semibold text-slate-800">Password</label>
                   {mode === 'login' && (
-                    <button type="button" onClick={() => setMode('forgot_password')} className="text-xs font-semibold text-indigo-600 hover:text-indigo-500">
+                    <button type="button" onClick={() => setMode('forgot_password')} className="text-xs font-semibold text-indigo-700 hover:text-indigo-800">
                       Forgot Password?
                     </button>
                   )}
                 </div>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                     <KeyRound size={18} />
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
+                     <KeyRound size={18} aria-hidden="true" />
                   </div>
                   <input
+                    id="auth-password"
                     type="password"
                     required
                     value={password}
                     onChange={e => setPassword(e.target.value)}
-                    className="block w-full pl-10 pr-3 py-3 border-0 bg-slate-50 rounded-xl text-slate-900 placeholder-slate-400 focus:ring-2 focus:ring-indigo-500 sm:text-sm font-medium transition-shadow"
-                    placeholder="••••••••"
+                    className="block w-full pl-10 pr-3 py-3 border border-slate-300 bg-white rounded-lg text-slate-900 placeholder-slate-400 focus:ring-2 focus:ring-indigo-600 focus:border-indigo-600 sm:text-sm font-medium"
+                    placeholder="Enter your password"
                   />
                 </div>
               </div>
@@ -224,7 +222,7 @@ export function AuthPage() {
                   type="checkbox"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-slate-300 rounded"
+                  className="h-4 w-4 text-indigo-700 focus:ring-indigo-600 border-slate-300 rounded"
                 />
                 <label htmlFor="remember-me" className="ml-2 block text-sm text-slate-700">
                   Remember me
@@ -236,38 +234,38 @@ export function AuthPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl shadow-sm text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 transition-colors"
+                className="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg text-sm font-semibold text-white bg-indigo-700 hover:bg-indigo-800 disabled:opacity-50 transition-colors min-h-[44px] items-center"
               >
-                {loading ? <Loader2 size={20} className="animate-spin" /> : (mode === 'login' ? 'Sign In Now' : mode === 'register' ? 'Sign Up Now' : 'Send Reset Link')}
+                {loading ? <Loader2 size={20} className="animate-spin" aria-label="Submitting" /> : (mode === 'login' ? 'Sign In' : mode === 'register' ? 'Create Account' : 'Send Reset Link')}
               </button>
             </div>
           </form>
 
           <div className="mt-8 text-center">
             {mode === 'forgot_password' ? (
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-slate-700">
                 Remember your password?{' '}
                 <button type="button"
                   onClick={() => setMode('login')}
-                  className="font-bold text-indigo-600 hover:text-indigo-500 transition-colors"
+                  className="font-semibold text-indigo-700 hover:text-indigo-800 transition-colors"
                 >
                   Back to Sign In
                 </button>
               </p>
             ) : (
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-slate-700">
                 {mode === 'login' ? "Don't have an account? " : "Already have an account? "}
                 <button type="button"
                   onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
-                  className="font-bold text-indigo-600 hover:text-indigo-500 transition-colors"
+                  className="font-semibold text-indigo-700 hover:text-indigo-800 transition-colors"
                 >
-                  {mode === 'login' ? 'Sign Up Now' : 'Sign In Now'}
+                  {mode === 'login' ? 'Create Account' : 'Sign In'}
                 </button>
               </p>
             )}
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

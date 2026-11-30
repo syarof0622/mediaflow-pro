@@ -1700,7 +1700,7 @@ export function BrainstormingBoardPage() {
                         setLightboxUrl(node.data.imageUrl!);
                       }}
                     >
-                      <SafeImage src={node.data.imageUrl} alt="Attachment" fallbackText="Image missing — upload again" className={`w-full h-full flex-1 min-h-0 ${node.data.imageFit === 'contain' ? 'object-contain bg-black/10' : 'object-cover'}`} draggable={false} />
+                      <SafeImage src={node.data.imageUrl} alt="Attachment" fallbackText="Image missing, upload again" className={`w-full h-full flex-1 min-h-0 ${node.data.imageFit === 'contain' ? 'object-contain bg-black/10' : 'object-cover'}`} draggable={false} />
                       <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover/image:opacity-100 transition-opacity">
                         <button type="button"
                           onClick={(e) => { e.stopPropagation(); updateNodeData(node.id, { imageFit: node.data.imageFit === 'contain' ? 'cover' : 'contain' }); }}
