@@ -7968,3 +7968,10 @@ $$;
 ALTER TABLE workspaces 
   ADD COLUMN IF NOT EXISTS feature_flags JSONB DEFAULT '{}'::jsonb;
 -- END MIGRATION 052_workspace_feature_flags.sql
+
+-- BEGIN MIGRATION 045_add_thumbnail_url_to_media_assets.sql
+ALTER TABLE public.media_assets
+  ADD COLUMN IF NOT EXISTS thumbnail_url TEXT;
+
+COMMENT ON COLUMN public.media_assets.thumbnail_url IS 'URL of the server-generated 320px WebP thumbnail. NULL for non-image files. Original full file is stored in file_url.';
+-- END MIGRATION 045_add_thumbnail_url_to_media_assets.sql
