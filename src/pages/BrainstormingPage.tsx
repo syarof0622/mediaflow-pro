@@ -11,6 +11,7 @@ import { brainstormingService } from '../services/brainstormingService';
 import { BrainstormingBoard } from '../types/brainstorming';
 import { showToast } from '../lib/toast';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { PageGridSkeleton } from '../components/layout/LoadingSkeleton';
 import { useNavigate } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 
@@ -122,12 +123,7 @@ export function BrainstormingPage() {
   };
 
   if (isLoading) {
-    return (
-      <div className="h-full flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-900/50">
-        <Loader2 className="w-10 h-10 animate-spin text-indigo-600 mb-4" />
-        <p className="text-slate-500 text-sm font-medium">Loading Brainstorming Boards...</p>
-      </div>
-    );
+    return <PageGridSkeleton cards={6} label="Loading Brainstorming Boards..." />;
   }
 
   if (error) {

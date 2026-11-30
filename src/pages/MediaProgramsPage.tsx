@@ -14,6 +14,7 @@ import { profileService } from '../services/profileService';
 import { MediaProgram, Project, UserProfile } from '../types';
 import { showToast } from '../lib/toast';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { PageGridSkeleton } from '../components/layout/LoadingSkeleton';
 
 export function MediaProgramsPage() {
   const { workspace: authWorkspace, initialized } = useAuthStore();
@@ -220,12 +221,7 @@ export function MediaProgramsPage() {
   };
 
   if (isLoading) {
-    return (
-      <div className="h-full flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-900/50">
-        <Loader2 className="w-10 h-10 animate-spin text-indigo-600 mb-4" />
-        <p className="text-slate-500 text-sm font-medium">Loading Media Programs...</p>
-      </div>
-    );
+    return <PageGridSkeleton cards={6} label="Loading Media Programs..." />;
   }
 
   if (error) {

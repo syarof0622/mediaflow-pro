@@ -16,6 +16,7 @@ import { profileService } from '../services/profileService';
 import { PublicationGoal, Project, UserProfile } from '../types';
 import { showToast } from '../lib/toast';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { PageGridSkeleton } from '../components/layout/LoadingSkeleton';
 
 // ---------- status color helpers ----------
 const statusConfig: Record<string, { bg: string; text: string; border: string; dot: string }> = {
@@ -304,12 +305,7 @@ export function GoalsPage() {
 
   // ---------- Render ----------
   if (isLoading) {
-    return (
-      <div className="h-full flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-900/50">
-        <Loader2 className="w-10 h-10 animate-spin text-indigo-600 mb-4" />
-        <p className="text-slate-500 text-sm font-medium">Loading Publication Goals...</p>
-      </div>
-    );
+    return <PageGridSkeleton cards={6} showFilters label="Loading Publication Goals..." />;
   }
 
   if (error) {

@@ -23,6 +23,7 @@ import { useLicense } from '../contexts/LicenseContext';
 import { isPlanAtLeast } from '../lib/permissions';
 import { upgradeCenterService } from '../services/upgradeCenterService';
 import { emailService } from '../services/emailService';
+import { PageGridSkeleton } from '../components/layout/LoadingSkeleton';
 import { taskService } from '../services/taskService';
 import { DEFAULT_LANDING_PAGE_CONFIG, type LandingPageLink } from '../store/appStore';
 
@@ -596,12 +597,7 @@ export function SettingsPage() {
   };
 
   if (isLoading) {
-    return (
-      <div className="h-[calc(100vh-64px)] flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-900/50">
-        <Loader2 className="w-10 h-10 animate-spin text-indigo-600 mb-4" />
-        <p className="text-slate-500 font-medium">Loading Settings...</p>
-      </div>
-    );
+    return <PageGridSkeleton cards={3} label="Loading Settings..." />;
   }
 
   const tabs = [

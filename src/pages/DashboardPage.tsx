@@ -13,6 +13,7 @@ import { CheckCircle2, Clock, AlertCircle, TrendingUp, Calendar, MoreHorizontal,
 import { format, isToday, isPast, parseISO, isThisWeek, getDay } from 'date-fns';
 import { formatDate } from '../lib/utils';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
+import { SkeletonBlock } from '../components/layout/LoadingSkeleton';
 import { useNavigate } from 'react-router-dom';
 
 const MOCK_ACTIVITIES = [
@@ -1062,27 +1063,50 @@ function StatBox({ title, value, icon: Icon, color }: { title: string, value: st
 
 function DashboardSkeleton() {
   return (
-    <div className="h-full overflow-y-auto w-full px-4 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6 pb-10 animate-pulse overflow-x-hidden">
+    <div
+      className="h-full overflow-y-auto w-full px-4 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6 pb-10 overflow-x-hidden"
+      role="status"
+      aria-label="Loading dashboard..."
+    >
       {/* Header */}
-      <div className="hidden sm:block mb-2 space-y-2">
-        <div className="h-8 w-48 bg-slate-200 dark:bg-slate-800 rounded-lg"></div>
-        <div className="h-4 w-72 bg-slate-200 dark:bg-slate-800 rounded-lg"></div>
+      <div className="hidden sm:flex items-center justify-between mb-2">
+        <div className="space-y-2">
+          <SkeletonBlock className="h-7 w-48 rounded-lg" />
+          <SkeletonBlock className="h-4 w-72 rounded" />
+        </div>
+        <SkeletonBlock className="h-10 w-36 rounded-xl" />
       </div>
 
       {/* Top Section */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
-        {/* Hero Shimmer */}
-        <div className="lg:col-span-7 rounded-2xl sm:rounded-3xl h-[220px] sm:h-[340px] bg-slate-200 dark:bg-slate-800"></div>
-        
-        {/* 6 Stats Card Grid Shimmer */}
+        {/* Hero Overview Card */}
+        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-5 sm:p-7 h-[220px] sm:h-[340px] flex flex-col justify-between">
+          <div className="space-y-3">
+            <SkeletonBlock className="h-5 w-32 rounded-full" />
+            <SkeletonBlock className="h-8 w-3/4 rounded-lg" />
+            <SkeletonBlock className="h-4 w-2/3 rounded" />
+          </div>
+          <div className="flex flex-wrap gap-3 pt-4">
+            <SkeletonBlock className="h-10 w-36 rounded-xl" />
+            <SkeletonBlock className="h-10 w-32 rounded-xl" />
+          </div>
+        </div>
+
+        {/* 6 Stats Card Grid */}
         <div className="lg:col-span-5 flex flex-col gap-4 sm:gap-6">
           <div className="grid grid-cols-2 gap-3 sm:gap-4 flex-1">
             {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="bg-slate-200 dark:bg-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-5 min-h-[132px] sm:min-h-0 sm:h-[110px] flex flex-col justify-between">
-                <div className="w-10 h-10 rounded-xl bg-slate-300 dark:bg-slate-700"></div>
-                <div className="space-y-1">
-                  <div className="h-6 w-8 bg-slate-300 dark:bg-slate-700 rounded"></div>
-                  <div className="h-3 w-16 bg-slate-300 dark:bg-slate-700 rounded"></div>
+              <div
+                key={i}
+                className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-5 min-h-[120px] sm:min-h-0 sm:h-[105px] flex flex-col justify-between"
+              >
+                <div className="flex items-center justify-between">
+                  <SkeletonBlock className="w-8 h-8 rounded-xl" />
+                  <SkeletonBlock className="w-10 h-3 rounded" />
+                </div>
+                <div className="space-y-1.5">
+                  <SkeletonBlock className="h-5 w-10 rounded" />
+                  <SkeletonBlock className="h-3 w-20 rounded" />
                 </div>
               </div>
             ))}
@@ -1092,64 +1116,78 @@ function DashboardSkeleton() {
 
       {/* Middle Section */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
-        {/* My Assignments Shimmer */}
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 h-[330px] sm:h-[480px] flex flex-col gap-4">
-          <div className="flex justify-between items-center mb-2">
-            <div className="h-6 w-32 bg-slate-200 dark:bg-slate-800 rounded"></div>
-            <div className="h-8 w-16 bg-slate-200 dark:bg-slate-800 rounded-lg"></div>
+        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 h-[330px] sm:h-[440px] flex flex-col gap-4">
+          <div className="flex justify-between items-center pb-2 border-b border-slate-100 dark:border-slate-800">
+            <SkeletonBlock className="h-5 w-36 rounded" />
+            <SkeletonBlock className="h-8 w-20 rounded-lg" />
           </div>
-          <div className="space-y-4">
+          <div className="space-y-3">
             {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="flex items-center gap-4">
-                <div className="w-6 h-6 rounded-full bg-slate-200 dark:bg-slate-800"></div>
-                <div className="flex-1 space-y-2">
-                  <div className="h-4 w-1/2 bg-slate-200 dark:bg-slate-800 rounded"></div>
-                  <div className="h-3 w-1/4 bg-slate-200 dark:bg-slate-800 rounded"></div>
+              <div
+                key={i}
+                className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-100 dark:border-slate-800/80"
+              >
+                <div className="flex items-center gap-3 flex-1 min-w-0">
+                  <SkeletonBlock className="w-5 h-5 rounded-full shrink-0" />
+                  <div className="space-y-1.5 flex-1">
+                    <SkeletonBlock className="h-3.5 w-3/5 rounded" />
+                    <SkeletonBlock className="h-2.5 w-1/3 rounded" />
+                  </div>
                 </div>
+                <SkeletonBlock className="h-6 w-20 rounded-full shrink-0" />
               </div>
             ))}
           </div>
         </div>
 
-        {/* Productivity Chart & Recent Activity Shimmer */}
         <div className="lg:col-span-5 flex flex-col gap-4 sm:gap-6">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 h-[240px] sm:h-[260px] flex flex-col gap-4">
-            <div className="h-6 w-36 bg-slate-200 dark:bg-slate-800 rounded"></div>
-            <div className="flex-1 bg-slate-100 dark:bg-slate-800 rounded-xl"></div>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 h-[220px] sm:h-[240px] flex flex-col justify-between gap-4">
+            <SkeletonBlock className="h-5 w-36 rounded" />
+            <div className="flex-1 flex items-end justify-between gap-2.5 pt-2">
+              {[40, 68, 52, 85, 64, 78, 46].map((h, i) => (
+                <SkeletonBlock key={i} className="flex-1 rounded-t-lg" style={{ height: `${h}%` }} />
+              ))}
+            </div>
           </div>
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 h-[240px] sm:h-[260px] flex flex-col gap-4">
-            <div className="h-6 w-32 bg-slate-200 dark:bg-slate-800 rounded"></div>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 h-[180px] flex flex-col gap-4">
+            <SkeletonBlock className="h-5 w-32 rounded" />
             <div className="space-y-3">
-              <div className="flex gap-3">
-                <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-800"></div>
-                <div className="flex-1 space-y-1">
-                  <div className="h-3 w-3/4 bg-slate-200 dark:bg-slate-800 rounded"></div>
-                  <div className="h-2 w-12 bg-slate-200 dark:bg-slate-800 rounded"></div>
+              {Array.from({ length: 2 }).map((_, i) => (
+                <div key={i} className="flex items-center gap-3">
+                  <SkeletonBlock className="w-8 h-8 rounded-full shrink-0" />
+                  <div className="flex-1 space-y-1.5">
+                    <SkeletonBlock className="h-3.5 w-3/4 rounded" />
+                    <SkeletonBlock className="h-2.5 w-20 rounded" />
+                  </div>
                 </div>
-              </div>
+              ))}
             </div>
           </div>
         </div>
       </div>
 
-      {/* Bottom Campaigns Shimmer */}
-      <div className="border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 p-4 sm:p-6 flex flex-col gap-4 animate-in fade-in duration-300">
-        <div className="h-6 w-40 bg-slate-200 dark:bg-slate-800 rounded"></div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+      {/* Bottom Campaigns */}
+      <div className="border border-slate-200/80 dark:border-slate-800 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 p-4 sm:p-6 flex flex-col gap-4">
+        <SkeletonBlock className="h-5 w-40 rounded" />
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5 h-48 flex flex-col justify-between">
+            <div
+              key={i}
+              className="border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 h-40 flex flex-col justify-between"
+            >
               <div className="flex justify-between items-start">
-                <div className="w-10 h-10 rounded-xl bg-slate-200 dark:bg-slate-800"></div>
-                <div className="w-16 h-4 bg-slate-200 dark:bg-slate-800 rounded-full"></div>
+                <SkeletonBlock className="w-9 h-9 rounded-xl" />
+                <SkeletonBlock className="w-14 h-5 rounded-full" />
               </div>
               <div className="space-y-2">
-                <div className="h-4 w-3/4 bg-slate-200 dark:bg-slate-800 rounded"></div>
-                <div className="h-3 w-1/2 bg-slate-200 dark:bg-slate-800 rounded"></div>
+                <SkeletonBlock className="h-4 w-3/4 rounded" />
+                <SkeletonBlock className="h-2 w-full rounded-full" />
               </div>
             </div>
           ))}
         </div>
       </div>
+      <span className="sr-only">Loading dashboard...</span>
     </div>
   );
 }

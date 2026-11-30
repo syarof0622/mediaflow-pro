@@ -1,6 +1,7 @@
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect, useMemo } from 'react';
+import { ReportsSkeleton } from '../components/layout/LoadingSkeleton';
 import { 
   ResponsiveContainer, 
   PieChart, 
@@ -323,34 +324,7 @@ export function ReportsPage() {
   }, [filteredTasks]);
 
   if (isLoading) {
-    return (
-      <div className="flex-1 p-6 space-y-8 bg-slate-50 dark:bg-slate-900/50 overflow-y-auto">
-        {/* Shimmer header */}
-        <div className="flex justify-between items-center pb-4 border-b border-slate-200 dark:border-slate-800">
-          <div className="space-y-2">
-            <div className="h-8 w-48 bg-slate-200 dark:bg-slate-800 animate-pulse rounded-lg"></div>
-            <div className="h-4 w-64 bg-slate-200 dark:bg-slate-800 animate-pulse rounded-md"></div>
-          </div>
-          <div className="h-10 w-32 bg-slate-200 dark:bg-slate-800 animate-pulse rounded-xl"></div>
-        </div>
-
-        {/* Shimmer Filter Bar */}
-        <div className="h-16 bg-white dark:bg-slate-800 animate-pulse rounded-2xl shadow-sm"></div>
-
-        {/* Shimmer Cards Grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-          {[...Array(5)].map((_, i) => (
-            <div key={i} className="h-24 bg-white dark:bg-slate-800 animate-pulse rounded-2xl shadow-sm"></div>
-          ))}
-        </div>
-
-        {/* Shimmer Charts Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="h-80 bg-white dark:bg-slate-800 animate-pulse rounded-2xl shadow-sm"></div>
-          <div className="h-80 bg-white dark:bg-slate-800 animate-pulse rounded-2xl shadow-sm"></div>
-        </div>
-      </div>
-    );
+    return <ReportsSkeleton />;
   }
 
   if (error) {

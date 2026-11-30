@@ -18,6 +18,7 @@ import { storageService } from '../services/storageService';
 import { LinkPreviewModal } from '../components/brainstorming/LinkPreviewModal';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { SafeImage } from '../components/ui/SafeImage';
+import { BoardCanvasSkeleton } from '../components/layout/LoadingSkeleton';
 import { toJpeg } from 'html-to-image';
 import { jsPDF } from 'jspdf';
 
@@ -1449,12 +1450,7 @@ export function BrainstormingBoardPage() {
   };
 
   if (isLoading) {
-    return (
-      <div className="h-full flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-900 min-h-screen">
-        <Loader2 className="w-10 h-10 animate-spin text-indigo-600 mb-4" />
-        <p className="text-slate-500 font-medium">Loading Board...</p>
-      </div>
-    );
+    return <BoardCanvasSkeleton />;
   }
 
   return (

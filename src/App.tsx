@@ -49,8 +49,8 @@ import {
   canViewAutomations,
   canViewTemplates,
 } from './lib/permissions';
-import { Loader2 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { AppShellSkeleton, AuthPreloadSkeleton } from './components/layout/LoadingSkeleton';
 import { errorLogService } from './services/errorLogService';
 import { systemLogService } from './services/systemLogService';
 import { RequirePlan } from './components/layout/RequirePlan';
@@ -129,14 +129,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const location = useLocation();
 
   if (!initialized || loading) {
-    return (
-      <div className="h-screen w-full flex items-center justify-center bg-slate-50 dark:bg-slate-900">
-        <div className="flex flex-col items-center gap-4 text-slate-500">
-          <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-          <p className="font-medium">Loading workspace...</p>
-        </div>
-      </div>
-    );
+    return <AppShellSkeleton label="Loading workspace..." />;
   }
 
   // Allow access in demo mode if Supabase is not configured
@@ -155,11 +148,7 @@ function PublicAuthRoute({ children }: { children: React.ReactNode }) {
   const { session, loading, initialized } = useAuthStore();
 
   if (!initialized || loading) {
-    return (
-      <div className="h-screen w-full flex items-center justify-center bg-slate-50 dark:bg-slate-900">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-      </div>
-    );
+    return <AuthPreloadSkeleton />;
   }
 
   if (isSupabaseConfigured && session) {
@@ -282,11 +271,7 @@ export default function App() {
       <ErrorBoundary>
         <ThemeInjector />
         <SystemAuditTracker />
-        <React.Suspense fallback={
-          <div className="h-screen w-full flex items-center justify-center bg-slate-50 dark:bg-slate-900">
-            <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-          </div>
-        }>
+        <React.Suspense fallback={<AppShellSkeleton label="Loading view..." />}>
           <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={

@@ -18,6 +18,7 @@ import { Task, Project, UserProfile, Team, InviteLink, TeamMember } from '../typ
 import { showToast } from '../lib/toast';
 import { getInitials, formatDate } from '../lib/utils';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { PageGridSkeleton } from '../components/layout/LoadingSkeleton';
 
 // ============================================================================
 // Styles & Helpers
@@ -112,12 +113,7 @@ export function TeamCapacityPage() {
 
   // ---------- Render Shell ----------
   if (isLoading) {
-    return (
-      <div className="h-full flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-900/50">
-        <Loader2 className="w-10 h-10 animate-spin text-indigo-600 mb-4" />
-        <p className="text-slate-500 text-sm font-medium">Loading Team Data...</p>
-      </div>
-    );
+    return <PageGridSkeleton cards={6} showFilters label="Loading Team Data..." />;
   }
 
   if (error) {
