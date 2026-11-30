@@ -1,3 +1,5 @@
+import { isSupabaseConfigured } from '../lib/supabase';
+import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../store/authStore';
 import { useAppStore } from '../store/appStore';
@@ -15,11 +17,11 @@ import { useLicense } from '../contexts/LicenseContext';
 
 export function UpgradeCenterPage() {
   const { workspace: authWorkspace, profile, workspaceRole } = useAuthStore();
-  const { currentWorkspace } = useAppStore();
+  const { currentWorkspace } = useDemoStore();
   const { details: licenseDetails, isValid } = useLicense();
   const location = useLocation();
   const navigate = useNavigate();
-  const activeWorkspace = authWorkspace || currentWorkspace;
+  const activeWorkspace = (isSupabaseConfigured ? authWorkspace : currentWorkspace);
   
   const [activeTab, setActiveTab] = useState<'notices' | 'credentials' | 'license'>(
     location.state?.requiredPlan ? 'license' : 'notices'
@@ -182,12 +184,12 @@ export function UpgradeCenterPage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
+    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
       {/* Header */}
-      <div className="flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
+      <div className="page-command-title-only flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
               <Server size={18} className="text-white" />
             </div>
             Upgrade Center
@@ -198,7 +200,7 @@ export function UpgradeCenterPage() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto w-full p-4 sm:p-6 lg:p-8 pb-24">
+      <div className="flex-1 overflow-y-auto w-full p-4 sm:p-6 pb-24">
         <div className="max-w-7xl mx-auto space-y-8">
 
         {/* Tabs */}

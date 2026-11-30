@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Database, Shield, CheckCircle, Server, Key, User, Play, ChevronRight, Copy, Download, RefreshCw, AlertCircle, Eye, EyeOff, FileJson, LogIn, Palette } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 import { showToast } from '../../lib/toast';
+import { DEFAULT_LANDING_PAGE_CONFIG, normalizeLandingPageConfig } from '../../store/appStore';
 // @ts-ignore
 import masterSchemaSql from '../../lib/master_schema.sql?raw';
 
@@ -11,6 +12,7 @@ export function OnboardingWizard() {
   const [step, setStep] = useState<WizardStep>('welcome');
   const [isProcessing, setIsProcessing] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showServerSecrets, setShowServerSecrets] = useState(false);
   const [sqlCopied, setSqlCopied] = useState(false);
   const [tempSupabaseClient, setTempSupabaseClient] = useState<any>(null);
 
@@ -25,6 +27,8 @@ export function OnboardingWizard() {
     workspaceName: 'My Workspace',
     supabaseUrl: '',
     supabaseAnonKey: '',
+    supabaseServiceRoleKey: '',
+    tokenEncryptionKey: '',
     geminiApiKey: '',
     themeColor: '#4f46e5',
     landingPageTemplate: 'default'
@@ -47,8 +51,16 @@ export function OnboardingWizard() {
 
   const handleConnectSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!configData.supabaseUrl || !configData.supabaseAnonKey) {
-      showToast.error("Supabase URL and Anon Key are required");
+    if (!configData.supabaseUrl || !configData.supabaseAnonKey || !configData.supabaseServiceRoleKey || !configData.tokenEncryptionKey) {
+      showToast.error("Supabase URL, Anon Key, Service Role Key, and Encryption Key are required");
+      return;
+    }
+    if (!/^[a-f0-9]{64}$/i.test(configData.tokenEncryptionKey)) {
+      showToast.error("Token Encryption Key must be exactly 64 hexadecimal characters");
+      return;
+    }
+    if (configData.supabaseServiceRoleKey.trim().length < 20) {
+      showToast.error("Supabase Service Role Key appears to be invalid");
       return;
     }
 
@@ -108,6 +120,25 @@ export function OnboardingWizard() {
         .update({ name: configData.workspaceName || 'My Workspace' })
         .eq('owner_id', authData.user.id);
 
+      const { data: ownedWorkspace } = await tempSupabaseClient
+        .from('workspaces')
+        .select('id')
+        .eq('owner_id', authData.user.id)
+        .limit(1)
+        .maybeSingle();
+
+      if (configData.geminiApiKey && ownedWorkspace?.id) {
+        const { error: keyError } = await tempSupabaseClient.rpc('set_my_gemini_credentials', {
+          p_workspace_id: ownedWorkspace.id,
+          p_api_key: configData.geminiApiKey,
+          p_relay_keys: [],
+          p_relay_enabled: false
+        });
+        if (keyError) {
+          showToast.error('Admin created, but the Gemini key was not saved. Please set it again in Settings after signing in.');
+        }
+      }
+
       const finalConfig = {
         SUPABASE_URL: configData.supabaseUrl.trim(),
         SUPABASE_ANON_KEY: configData.supabaseAnonKey.trim(),
@@ -121,10 +152,6 @@ export function OnboardingWizard() {
 
       localStorage.setItem('mfp_setup_config', JSON.stringify(finalConfig));
       
-      if (configData.geminiApiKey) {
-        localStorage.setItem('gemini_api_key', configData.geminiApiKey);
-      }
-
       showToast.success("Admin account created successfully!");
       setStep('appearance');
     } catch (err: any) {
@@ -137,15 +164,15 @@ export function OnboardingWizard() {
   const handleAppearanceSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     localStorage.setItem('themeColor', configData.themeColor);
-    
     const existingConfigStr = localStorage.getItem('landingPageConfig');
-    let lpConfig = existingConfigStr ? JSON.parse(existingConfigStr) : {
-      template: 'default',
-      heroTitle: 'From content ideas to published posts — manage your entire media workflow in one place.',
-      heroSubtitle: 'Plan social media content, assign creative tasks, review designs, approve captions, track campaigns, and measure performance with an AI-powered media team workspace.',
-      menuLinks: []
+    const existingConfig = existingConfigStr
+      ? normalizeLandingPageConfig(JSON.parse(existingConfigStr))
+      : DEFAULT_LANDING_PAGE_CONFIG;
+    const lpConfig = {
+      ...existingConfig,
+      template: configData.landingPageTemplate,
+      menuLinks: existingConfig.menuLinks.length > 0 ? existingConfig.menuLinks : DEFAULT_LANDING_PAGE_CONFIG.menuLinks
     };
-    lpConfig.template = configData.landingPageTemplate;
     localStorage.setItem('landingPageConfig', JSON.stringify(lpConfig));
     
     setStep('config');
@@ -166,10 +193,10 @@ export function OnboardingWizard() {
     localStorage.setItem('mfp_setup_config', JSON.stringify(finalConfig));
     
     if (configData.geminiApiKey) {
-      localStorage.setItem('gemini_api_key', configData.geminiApiKey);
+      showToast.info('Gemini key was not saved because the admin step was skipped. Set it up securely in Settings after signing in.');
+    } else {
+      showToast.success("Admin setup skipped. Proceeding to appearance settings.");
     }
-
-    showToast.success("Admin setup skipped. Proceeding to appearance settings.");
     setStep('appearance');
   };
 
@@ -204,6 +231,45 @@ export function OnboardingWizard() {
     showToast.success("Config downloaded! Don't forget to upload it to /config/ folder.");
   };
 
+  const generateTokenEncryptionKey = () => {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    const value = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    setConfigData(previous => ({ ...previous, tokenEncryptionKey: value }));
+  };
+
+  const handleDownloadPrivateConfig = () => {
+    if (!configData.supabaseServiceRoleKey || !/^[a-f0-9]{64}$/i.test(configData.tokenEncryptionKey)) {
+      showToast.error('Complete the Service Role Key and generate a valid Encryption Key first.');
+      return;
+    }
+    const escapePhp = (value: string) => value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const php = `<?php
+if (!defined('MFP_INTERNAL')) {
+    http_response_code(403);
+    exit;
+}
+
+return [
+    'APP_ALLOWED_ORIGINS' => '',
+    'SUPABASE_SERVICE_ROLE_KEY' => '${escapePhp(configData.supabaseServiceRoleKey.trim())}',
+    'APP_BASE_URL' => '${escapePhp(window.location.origin)}',
+    'TOKEN_ENCRYPTION_KEY' => '${escapePhp(configData.tokenEncryptionKey)}',
+];
+`;
+    const blob = new Blob([php], { type: 'application/x-httpd-php' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'storage-config.php';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(url);
+    setConfigData(previous => ({ ...previous, supabaseServiceRoleKey: '', tokenEncryptionKey: '' }));
+    setShowServerSecrets(false);
+    showToast.success('Private server configuration downloaded. Store it securely in /config.');
+  };
+
   const finishAndReload = () => {
     window.location.reload();
   };
@@ -231,10 +297,10 @@ export function OnboardingWizard() {
         <div className="bg-indigo-600 p-8 text-white flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold mb-1">Mediaflow Pro Setup</h1>
-            <p className="text-indigo-100 text-sm">Step {getStepNumber()} of 6</p>
+            <p className="text-indigo-100 text-sm">Step {getStepNumber()} of {totalSteps}</p>
           </div>
           <div className="flex gap-2">
-            {[1, 2, 3, 4, 5, 6].map(i => (
+            {Array.from({ length: totalSteps }, (_, index) => index + 1).map(i => (
               <div key={i} className={`w-3 h-3 rounded-full ${getStepNumber() >= i ? 'bg-white' : 'bg-indigo-400'}`} />
             ))}
           </div>
@@ -380,6 +446,28 @@ export function OnboardingWizard() {
                   className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono text-sm"
                   placeholder="eyJhbG..."
                 />
+              </div>
+
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-800/50 dark:bg-amber-900/20">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-amber-900 dark:text-amber-200">Private server foundation</h3>
+                    <p className="mt-1 text-xs leading-5 text-amber-800/80 dark:text-amber-300/80">These values are used only to generate <code>storage-config.php</code>. They are never stored in localStorage or runtime-config.json.</p>
+                  </div>
+                  <button type="button" onClick={() => setShowServerSecrets(value => !value)} className="rounded-lg p-2 text-amber-700 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/30" aria-label={showServerSecrets ? 'Hide server secrets' : 'Show server secrets'}>{showServerSecrets ? <EyeOff size={17}/> : <Eye size={17}/>}</button>
+                </div>
+
+                <label className="mt-4 block text-sm font-medium text-amber-900 dark:text-amber-200">Supabase Service Role Key
+                  <input type={showServerSecrets ? 'text' : 'password'} required autoComplete="new-password" value={configData.supabaseServiceRoleKey} onChange={event => setConfigData(previous => ({ ...previous, supabaseServiceRoleKey: event.target.value }))} className="mt-1 w-full rounded-xl border border-amber-200 bg-white px-4 py-3 font-mono text-sm text-slate-900 outline-none focus:ring-2 focus:ring-amber-500 dark:border-amber-800 dark:bg-slate-900 dark:text-white" placeholder="sb_secret_... or service_role JWT"/>
+                </label>
+
+                <label className="mt-4 block text-sm font-medium text-amber-900 dark:text-amber-200">Token Encryption Key
+                  <div className="mt-1 flex gap-2">
+                    <input type={showServerSecrets ? 'text' : 'password'} required autoComplete="new-password" value={configData.tokenEncryptionKey} onChange={event => setConfigData(previous => ({ ...previous, tokenEncryptionKey: event.target.value.replace(/[^a-f0-9]/gi, '').slice(0, 64) }))} className="w-full min-w-0 rounded-xl border border-amber-200 bg-white px-4 py-3 font-mono text-sm text-slate-900 outline-none focus:ring-2 focus:ring-amber-500 dark:border-amber-800 dark:bg-slate-900 dark:text-white" placeholder="64 hexadecimal characters"/>
+                    <button type="button" onClick={generateTokenEncryptionKey} className="rounded-xl bg-amber-600 px-4 text-sm font-bold text-white hover:bg-amber-700">Generate</button>
+                  </div>
+                  <span className="mt-1 block text-[11px] font-normal text-amber-800/70 dark:text-amber-300/70">Back up this key. Replacing it later makes existing encrypted credentials unreadable.</span>
+                </label>
               </div>
 
               <div>
@@ -564,6 +652,13 @@ export function OnboardingWizard() {
                 >
                   <Download size={18} /> Download runtime-config.json
                 </button>
+                <button type="button"
+                  onClick={handleDownloadPrivateConfig}
+                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-amber-300 bg-white px-4 py-3 text-sm font-bold text-amber-800 transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-300 dark:hover:bg-amber-900/20"
+                >
+                  <Shield size={18} /> Download private storage-config.php
+                </button>
+                <p className="mt-3 text-[11px] leading-5 text-amber-800/80 dark:text-amber-200/70">Upload both files to <code>/config</code>. Keep <code>storage-config.php</code> private and never commit or distribute it in an archive.</p>
               </div>
 
               <button type="button"

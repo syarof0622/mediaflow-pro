@@ -1,3 +1,5 @@
+import { isSupabaseConfigured } from '../lib/supabase';
+import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../store/authStore';
 import { useAppStore } from '../store/appStore';
@@ -30,9 +32,9 @@ const STATUSES = ['Submitted', 'Reviewed', 'Accepted', 'Rejected', 'Converted to
 
 export function CreativeRequestsPage() {
   const { workspace: authWorkspace, profile: authProfile, workspaceRole, initialized } = useAuthStore();
-  const { currentWorkspace, currentUser } = useAppStore();
-  const activeWorkspace = authWorkspace || currentWorkspace;
-  const activeUser = authProfile || currentUser;
+  const { currentWorkspace, currentUser } = useDemoStore();
+  const activeWorkspace = (isSupabaseConfigured ? authWorkspace : currentWorkspace);
+  const activeUser = (isSupabaseConfigured ? authProfile : currentUser);
 
   const isAdminOrEditor = workspaceRole === 'owner' || workspaceRole === 'admin' || workspaceRole === 'editor';
 
@@ -290,12 +292,12 @@ export function CreativeRequestsPage() {
   if (error) return <div className="p-8 text-rose-500 text-center">{error}</div>;
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
+    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
       {/* Header */}
-      <div className="flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
-        <div>
+      <div className="page-command-bar flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
+        <div className="page-command-title">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
               <ClipboardList size={18} className="text-white" />
             </div>
             Creative Requests
@@ -304,7 +306,7 @@ export function CreativeRequestsPage() {
             Collect, review, and convert media production requests into actionable content tasks.
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0 w-full sm:w-auto justify-between sm:justify-start">
+        <div className="page-command-actions flex items-center gap-2 flex-shrink-0 w-full sm:w-auto justify-between sm:justify-start">
           <button type="button" 
             onClick={loadData}
             className="flex items-center justify-center p-2.5 bg-white dark:bg-slate-800 text-slate-500 hover:text-indigo-600 border border-slate-200 dark:border-slate-700 rounded-xl transition-colors tooltip-trigger relative group"
@@ -324,7 +326,7 @@ export function CreativeRequestsPage() {
       </div>
 
       {/* Summary Cards */}
-      <div className="px-6 py-4 grid grid-cols-2 md:grid-cols-6 gap-4">
+      <div className="mobile-stat-strip px-6 py-4 grid grid-cols-2 md:grid-cols-6 gap-4">
         {[
           { label: 'Total Requests', value: stats.total, color: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-900/20' },
           { label: 'Submitted', value: stats.submitted, color: 'text-blue-600 bg-blue-50 dark:bg-blue-900/20' },
@@ -341,7 +343,7 @@ export function CreativeRequestsPage() {
       </div>
 
       {/* Filters */}
-      <div className="px-6 py-3 border-y border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900/50 flex flex-wrap gap-3">
+      <div className="mobile-filter-strip px-6 py-3 border-y border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900/50 flex flex-wrap gap-3">
         <input 
           type="text" placeholder="Search..." value={search} onChange={e => setSearch(e.target.value)}
           className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border rounded-lg text-sm"
@@ -373,7 +375,7 @@ export function CreativeRequestsPage() {
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 overflow-y-auto p-6 bg-slate-50 dark:bg-slate-900/40">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50 dark:bg-slate-900/40">
         {filteredRequests.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center p-6 text-center">
             <ClipboardList size={48} className="text-slate-300 dark:text-slate-700 mb-4" />

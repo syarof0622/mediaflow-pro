@@ -9,7 +9,8 @@ import { Loader2, LayoutGrid, Calendar as CalendarIcon, FileClock } from 'lucide
 import { isSupabaseConfigured } from '../lib/supabase';
 
 export function PublicProjectPage() {
-  const { projectId } = useParams();
+  const { projectId, permalink } = useParams<{ projectId?: string; permalink?: string }>();
+  const shareKey = permalink || projectId || '';
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<'board' | 'overview' | 'timeline'>('board');
@@ -17,9 +18,9 @@ export function PublicProjectPage() {
 
   useEffect(() => {
     const loadPublicProject = async () => {
-      if (!projectId) return;
+      if (!shareKey) return;
       try {
-        const context = await campaignService.getCampaignAccessContext(projectId);
+        const context = await campaignService.getCampaignAccessContext(shareKey);
         if (context.accessible && context.campaign) {
           setProject(context.campaign);
         } else {
@@ -34,7 +35,7 @@ export function PublicProjectPage() {
     };
     
     loadPublicProject();
-  }, [projectId]);
+  }, [shareKey]);
 
   if (loading) {
     return (
@@ -128,7 +129,7 @@ export function PublicProjectPage() {
           ) : view === 'timeline' ? (
             <ProjectTimelineView projectId={project.id} filterText="" />
           ) : (
-            <KanbanBoard projectId={project.id} filterText="" />
+            <KanbanBoard projectId={project.id} filterText="" isReadonly />
           )}
         </div>
       </div>

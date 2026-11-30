@@ -1,5 +1,6 @@
+import { useDemoStore } from '../../store/demoStore';
 import React, { useState, useEffect } from 'react';
-import { NavLink, Link } from 'react-router-dom';
+import { NavLink, Link, useLocation } from 'react-router-dom';
 import { 
   Home, 
   CheckSquare, 
@@ -48,11 +49,12 @@ import { Project, Task } from '../../types';
 
 
 export function Sidebar() {
-  const { toggleAIPanel, currentWorkspace: mockWorkspace, projects: mockProjects, tasks: mockTasks, setSelectedTask, isMobileSidebarOpen, setMobileSidebarOpen } = useAppStore();
+  const { toggleAIPanel, setSelectedTask, isMobileSidebarOpen, setMobileSidebarOpen } = useAppStore();
+  const { currentWorkspace: mockWorkspace, projects: mockProjects, tasks: mockTasks } = useDemoStore();
   const { workspace: authWorkspace, workspaceRole, allWorkspaces, profile, switchWorkspace } = useAuthStore();
   const { details: licenseDetails } = useLicense();
   
-  const currentWorkspace = authWorkspace || mockWorkspace;
+  const currentWorkspace = (isSupabaseConfigured ? authWorkspace : mockWorkspace);
   const user = profile;
   const role = workspaceRole;
   
@@ -64,7 +66,52 @@ export function Sidebar() {
   const [showFavoritesModal, setShowFavoritesModal] = useState(false);
   const [favSearchQuery, setFavSearchQuery] = useState("");
   const [favTab, setFavTab] = useState<'campaigns'|'tasks'>('campaigns');
-  const { pinnedProjectIds = [], togglePinProject, pinnedTaskIds = [], togglePinTask } = useAppStore();
+  const { pinnedProjectIds = [], pinnedTaskIds = [], setPinnedItems } = useAppStore();
+
+  const pinStorageKey = currentWorkspace?.id && user?.id
+    ? `mfp:favorites:${user.id}:${currentWorkspace.id}`
+    : null;
+
+  useEffect(() => {
+    if (!pinStorageKey) {
+      setPinnedItems([], []);
+      return;
+    }
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(pinStorageKey) || '{}');
+      const projectIds = Array.isArray(saved.projectIds)
+        ? saved.projectIds.filter((id: unknown): id is string => typeof id === 'string').slice(0, 100)
+        : [];
+      const taskIds = Array.isArray(saved.taskIds)
+        ? saved.taskIds.filter((id: unknown): id is string => typeof id === 'string').slice(0, 100)
+        : [];
+      setPinnedItems(projectIds, taskIds);
+    } catch {
+      localStorage.removeItem(pinStorageKey);
+      setPinnedItems([], []);
+    }
+  }, [pinStorageKey, setPinnedItems]);
+
+  const savePinnedItems = (projectIds: string[], taskIds: string[]) => {
+    setPinnedItems(projectIds, taskIds);
+    if (!pinStorageKey) return;
+    localStorage.setItem(pinStorageKey, JSON.stringify({ projectIds, taskIds }));
+  };
+
+  const handleTogglePinProject = (projectId: string) => {
+    const nextProjectIds = pinnedProjectIds.includes(projectId)
+      ? pinnedProjectIds.filter(id => id !== projectId)
+      : [...pinnedProjectIds, projectId];
+    savePinnedItems(nextProjectIds, pinnedTaskIds);
+  };
+
+  const handleTogglePinTask = (taskId: string) => {
+    const nextTaskIds = pinnedTaskIds.includes(taskId)
+      ? pinnedTaskIds.filter(id => id !== taskId)
+      : [...pinnedTaskIds, taskId];
+    savePinnedItems(pinnedProjectIds, nextTaskIds);
+  };
 
   // Load real campaigns from Supabase when workspace is available
   useEffect(() => {
@@ -91,7 +138,8 @@ export function Sidebar() {
       try {
         const data = await taskService.listTasks(currentWorkspace.id);
         setRealTasks(data);
-        const myTasks = data.filter(t => t.assignee_id === user.id);
+        // Same definition of "open" as the dashboard: not yet scheduled or published.
+        const myTasks = data.filter(t => t.assignee_id === user.id && t.status !== 'Published' && t.status !== 'Scheduled');
         
         let unreadNotifs = 0;
         if (isSupabaseConfigured) {
@@ -124,20 +172,29 @@ export function Sidebar() {
 
   const tasks = isSupabaseConfigured ? realTasks : mockTasks;
 
+  // Check if a feature is visible based on feature flags
+  const isFeatureVisible = (featureId: string) => {
+    if (isSuperAdmin(profile)) return true;
+    const flag = currentWorkspace?.feature_flags?.[featureId] || 'all';
+    if (flag === 'hidden') return false;
+    if (flag === 'owner_only') return role === 'owner' || role === 'admin';
+    return true;
+  };
+
   // Filter workspace items based on role
   const visibleWorkspaceItems = [
-    { icon: FolderKanban, label: 'Campaigns', path: '/projects' },
-    ...(canViewMediaPrograms(role) || isSuperAdmin(profile) ? [{ icon: Briefcase, label: 'Media Programs', path: '/portfolios', locked: !isPlanAtLeast(licenseDetails?.plan, 'Enterprise') }] : []),
-    ...(canViewGoals(role) || isSuperAdmin(profile) ? [{ icon: Target, label: 'Publication Goals', path: '/goals', locked: !isPlanAtLeast(licenseDetails?.plan, 'Standard') }] : []),
-    ...(canViewTeamCapacity(role) || isSuperAdmin(profile) ? [{ icon: Users, label: 'Team Capacity', path: '/workload', locked: !isPlanAtLeast(licenseDetails?.plan, 'Enterprise') }] : []),
+    ...(isFeatureVisible('projects') ? [{ icon: FolderKanban, label: 'Campaigns', path: '/projects' }] : []),
+    ...(isFeatureVisible('portfolios') && (canViewMediaPrograms(role) || isSuperAdmin(profile)) ? [{ icon: Briefcase, label: 'Media Programs', path: '/portfolios', locked: !isPlanAtLeast(licenseDetails?.plan, 'Enterprise') }] : []),
+    ...(isFeatureVisible('goals') && (canViewGoals(role) || isSuperAdmin(profile)) ? [{ icon: Target, label: 'Publication Goals', path: '/goals', locked: !isPlanAtLeast(licenseDetails?.plan, 'Standard') }] : []),
+    ...(isFeatureVisible('workload') && (canViewTeamCapacity(role) || isSuperAdmin(profile)) ? [{ icon: Users, label: 'Team Capacity', path: '/workload', locked: !isPlanAtLeast(licenseDetails?.plan, 'Enterprise') }] : []),
   ];
 
   const visibleManagementItems = [
-    ...(canViewReports(role) || isSuperAdmin(profile) ? [{ icon: BarChart2, label: 'Media Reports', path: '/reports', locked: !isPlanAtLeast(licenseDetails?.plan, 'Standard') }] : []),
-    ...(canViewAutomations(role) || isSuperAdmin(profile) ? [{ icon: Zap, label: 'Workflow Automation', path: '/automations', locked: !isPlanAtLeast(licenseDetails?.plan, 'Pro') }] : []),
-    { icon: FormInput, label: 'Creative Requests', path: '/forms', locked: !isPlanAtLeast(licenseDetails?.plan, 'Enterprise') },
-    ...(canViewTemplates(role) || isSuperAdmin(profile) ? [{ icon: Layers, label: 'Content Templates', path: '/templates', locked: !isPlanAtLeast(licenseDetails?.plan, 'Basic') }] : []),
-    { icon: Sparkles, label: 'Brainstorming', path: '/brainstorming', locked: !isPlanAtLeast(licenseDetails?.plan, 'Pro') },
+    ...(isFeatureVisible('reports') && (canViewReports(role) || isSuperAdmin(profile)) ? [{ icon: BarChart2, label: 'Media Reports', path: '/reports', locked: !isPlanAtLeast(licenseDetails?.plan, 'Standard') }] : []),
+    ...(isFeatureVisible('automations') && (canViewAutomations(role) || isSuperAdmin(profile)) ? [{ icon: Zap, label: 'Workflow Automation', path: '/automations', locked: !isPlanAtLeast(licenseDetails?.plan, 'Pro') }] : []),
+    ...(isFeatureVisible('forms') ? [{ icon: FormInput, label: 'Creative Requests', path: '/forms', locked: !isPlanAtLeast(licenseDetails?.plan, 'Enterprise') }] : []),
+    ...(isFeatureVisible('templates') && (canViewTemplates(role) || isSuperAdmin(profile)) ? [{ icon: Layers, label: 'Content Templates', path: '/templates', locked: !isPlanAtLeast(licenseDetails?.plan, 'Basic') }] : []),
+    ...(isFeatureVisible('brainstorming') ? [{ icon: Sparkles, label: 'Brainstorming', path: '/brainstorming', locked: !isPlanAtLeast(licenseDetails?.plan, 'Pro') }] : []),
   ];
 
   const navItems = [
@@ -153,34 +210,39 @@ export function Sidebar() {
       {/* Mobile Backdrop */}
       {isMobileSidebarOpen && (
         <div 
-          className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-40 md:hidden"
+          className="fixed inset-0 bg-[#0b1220]/55 backdrop-blur-sm z-40 sm:hidden"
           onClick={() => setMobileSidebarOpen(false)}
+          aria-hidden="true"
         />
       )}
 
       <aside className={cn(
-        "w-[280px] md:w-64 flex-shrink-0 border-r border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] bg-slate-50 dark:bg-slate-900 flex flex-col h-full",
-        "fixed md:relative inset-y-0 left-0 z-50 transform transition-transform duration-300 shadow-2xl md:shadow-none",
-        isMobileSidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
-      )}>
-        <div className="absolute top-4 right-4 md:hidden">
+        "mobile-newsroom-sidebar w-[min(86vw,320px)] sm:w-64 flex-shrink-0 border-r border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] bg-slate-50 dark:bg-slate-900 flex flex-col h-full",
+        "pb-[calc(7rem+env(safe-area-inset-bottom))] sm:pb-0",
+        "absolute sm:relative inset-y-0 left-0 z-50 transform transition-transform duration-300 shadow-2xl sm:shadow-none",
+        isMobileSidebarOpen ? "visible translate-x-0" : "invisible -translate-x-full sm:visible sm:translate-x-0"
+      )}
+        aria-label="Main navigation"
+      >
+        <div className="absolute top-3 right-3 sm:hidden z-10">
           <button type="button" 
             onClick={() => setMobileSidebarOpen(false)}
-            className="p-2 text-slate-500 hover:text-slate-900 bg-slate-200/50 rounded-lg"
+            className="w-11 h-11 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white bg-white/90 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm"
+            aria-label="Close navigation"
           >
-            <ChevronDown size={20} className="rotate-90" />
+            <X size={20} />
           </button>
         </div>
       
         {/* Workspace Switcher */}
-        <div className="h-16 flex items-center px-4 border-b border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] relative">
+        <div className="mobile-sidebar-brand min-h-16 flex items-center pl-4 pr-16 sm:pr-4 pt-[env(safe-area-inset-top)] border-b border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] relative">
           <div className="flex-1 flex items-center justify-between p-1.5 rounded-lg hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-colors group">
             <Link 
               to="/dashboard"
               onClick={() => setMobileSidebarOpen(false)}
               className="flex items-center gap-2.5 flex-1 cursor-pointer"
             >
-              <div className="w-8 h-8 rounded mt-1 md:mt-0 bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-sm font-bold shadow-indigo-600/20">
+              <div className="w-8 h-8 rounded mt-1 md:mt-0 bg-indigo-600 flex items-center justify-center text-white shadow-sm font-bold shadow-indigo-600/20">
                 {currentWorkspace?.name ? currentWorkspace.name.substring(0, 1) : 'W'}
               </div>
               <div className="text-left overflow-hidden">
@@ -206,7 +268,7 @@ export function Sidebar() {
                   onClick={() => { switchWorkspace(ws); setShowWorkspacePicker(false); }}
                   className="w-full flex items-center gap-3 px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors text-left cursor-pointer"
                 >
-                  <div className="w-7 h-7 rounded bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
+                  <div className="w-7 h-7 rounded bg-indigo-600 flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
                     {ws.name.substring(0, 1)}
                   </div>
                   <div className="flex-1 min-w-0">
@@ -222,7 +284,7 @@ export function Sidebar() {
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto py-4 px-3 space-y-6 scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-700 pb-24 md:pb-4">
+        <div className="flex-1 overflow-y-auto overscroll-contain py-4 px-3 space-y-6 scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-700 pb-8 sm:pb-4">
           <div>
             <nav className="space-y-0.5">
               {navItems.map((item) => (
@@ -302,13 +364,13 @@ export function Sidebar() {
 
         </div>
 
-        <div className="p-4 bg-slate-50 dark:bg-slate-900 border-t border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] space-y-3 pb-8 md:pb-4">
+        <div className="p-4 bg-slate-50 dark:bg-slate-900 border-t border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] space-y-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <Link 
             to="/ai"
             onClick={() => setMobileSidebarOpen(false)}
-            className="w-full relative flex items-center justify-center gap-2 px-3 py-3 md:py-2.5 rounded-xl text-sm font-semibold md:font-medium text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all overflow-hidden group"
+            className="mobile-sidebar-ai w-full relative flex items-center justify-center gap-2 px-3 py-3 md:py-2.5 rounded-xl text-sm font-semibold md:font-medium text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all overflow-hidden group"
           >
-            <div className="absolute inset-0 bg-gradient-to-r from-indigo-500 via-purple-500 to-indigo-500 bg-[length:200%_auto] group-hover:bg-[right_center] transition-all duration-500"></div>
+            <div className="absolute inset-0 bg-indigo-600 group-hover:bg-indigo-700 transition-colors duration-300"></div>
             <Sparkles size={16} className="relative z-10" />
             <span className="relative z-10">AI Content Assistant</span>
             {!isPlanAtLeast(licenseDetails?.plan, 'Pro') && <Lock size={14} className="relative z-10 text-white/70 ml-auto" />}
@@ -317,8 +379,8 @@ export function Sidebar() {
           {/* Upgrade Banner */}
           {!isPlanAtLeast(licenseDetails?.plan, 'Pro') && (
             <div className="p-4 border-t border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] hidden md:block">
-              <div className="bg-gradient-to-br from-indigo-50 to-violet-50 dark:from-indigo-900/20 dark:to-violet-900/20 border border-indigo-100 dark:border-indigo-800/50 rounded-xl p-4 shadow-sm relative overflow-hidden group">
-                <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-indigo-500/10 to-violet-500/10 rounded-full blur-xl group-hover:scale-150 transition-transform duration-500"></div>
+              <div className="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 rounded-xl p-4 shadow-sm relative overflow-hidden group">
+                <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 rounded-full"></div>
                 <div className="relative z-10">
                   <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-400 font-bold text-sm mb-1">
                     <Zap size={16} className="fill-indigo-500" />
@@ -420,7 +482,7 @@ export function Sidebar() {
                             <span className="font-medium text-slate-700 dark:text-slate-300 text-sm truncate">{p.name}</span>
                           </div>
                           <button type="button"
-                            onClick={() => togglePinProject(p.id)}
+                            onClick={() => handleTogglePinProject(p.id)}
                             className={`p-1.5 rounded-md transition-colors cursor-pointer ${isPinned ? 'text-indigo-600 bg-indigo-50 dark:bg-indigo-900/30' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'}`}
                           >
                             <Pin size={16} className={isPinned ? 'fill-indigo-600 dark:fill-indigo-400' : ''} />
@@ -445,7 +507,7 @@ export function Sidebar() {
                             <span className="font-medium text-slate-700 dark:text-slate-300 text-sm truncate">{t.title}</span>
                           </div>
                           <button type="button"
-                            onClick={() => togglePinTask(t.id)}
+                            onClick={() => handleTogglePinTask(t.id)}
                             className={`p-1.5 rounded-md transition-colors cursor-pointer ${isPinned ? 'text-indigo-600 bg-indigo-50 dark:bg-indigo-900/30' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'}`}
                           >
                             <Pin size={16} className={isPinned ? 'fill-indigo-600 dark:fill-indigo-400' : ''} />
@@ -464,6 +526,45 @@ export function Sidebar() {
 }
 
 function NavItem({ item, className, onClick }: { key?: React.Key, item: any; className?: string, onClick?: () => void }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const location = useLocation();
+
+  useEffect(() => {
+    if (item.children) {
+      const isActive = item.children.some((child: any) => location.pathname.startsWith(child.path));
+      if (isActive) setIsOpen(true);
+    }
+  }, [location.pathname, item.children]);
+
+  if (item.children) {
+    return (
+      <div className="space-y-0.5">
+        <button
+          type="button"
+          onClick={() => setIsOpen(!isOpen)}
+          className={cn(
+            "w-full flex items-center justify-between px-3 py-2.5 sm:py-2 rounded-lg text-sm font-semibold sm:font-medium transition-all group",
+            "text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-200",
+            className
+          )}
+        >
+          <div className="flex items-center gap-3">
+            <item.icon size={18} className={cn("flex-shrink-0 transition-colors", "text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300")} />
+            {item.label}
+          </div>
+          <ChevronDown size={14} className={cn("transition-transform duration-200 text-slate-400", isOpen ? "rotate-180" : "")} />
+        </button>
+        <div className={cn("overflow-hidden transition-all duration-300", isOpen ? "max-h-96 opacity-100 mt-1" : "max-h-0 opacity-0")}>
+          <div className="pl-9 space-y-0.5 border-l-2 border-slate-200 dark:border-slate-800 ml-4 py-1">
+            {item.children.map((child: any) => (
+              <NavItem key={child.path} item={child} onClick={onClick} className="py-1.5 text-xs font-medium" />
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <NavLink
       to={item.path}

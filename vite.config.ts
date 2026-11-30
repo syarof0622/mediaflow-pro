@@ -16,6 +16,21 @@ export default defineConfig(() => {
     server: {
       hmr: process.env.DISABLE_HMR !== 'true',
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      // Local development calls cPanel through Vite so browser CORS does not
+      // block authenticated multipart uploads. Production remains same-origin.
+      proxy: {
+        '/api': {
+          target: process.env.VITE_CPANEL_PROXY_TARGET || 'https://management.mdrsh.web.id',
+          changeOrigin: true,
+          secure: true,
+        },
+        '/__cpanel_proxy': {
+          target: process.env.VITE_CPANEL_PROXY_TARGET || 'https://management.mdrsh.web.id',
+          changeOrigin: true,
+          secure: true,
+          rewrite: requestPath => requestPath.replace(/^\/__cpanel_proxy/, ''),
+        },
+      },
     },
     build: {
       rollupOptions: {
@@ -24,8 +39,7 @@ export default defineConfig(() => {
           chunkFileNames: `assets/[name]-[hash]-${timestamp}.js`,
           assetFileNames: `assets/[name]-[hash]-${timestamp}.[ext]`,
           manualChunks: {
-            'react-vendor': ['react', 'react-dom', 'react-router-dom'],
-            'ui-vendor': ['lucide-react', 'recharts', 'date-fns'],
+            'react-vendor': ['react', 'react-dom', 'react-router-dom', 'react-router'],
             'supabase-vendor': ['@supabase/supabase-js']
           }
         }

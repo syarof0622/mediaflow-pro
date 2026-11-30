@@ -1,5 +1,26 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { Project } from '../types';
+import { mockProjects } from '../data/mockData';
+
+function slugifyCampaignName(value: string) {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/['"]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .replace(/-{2,}/g, '-');
+}
+
+function buildCampaignSlug(name: string, seed?: string) {
+  const base = slugifyCampaignName(name || 'campaign') || 'campaign';
+  const suffix = seed ? `-${seed.slice(0, 8).replace(/[^a-z0-9]/g, '')}` : '';
+  return `${base}${suffix}`;
+}
+
+export function getCampaignPermalink(project: Pick<Project, 'id' | 'slug'>) {
+  return project.slug || project.id;
+}
 
 export const campaignService = {
   /**
@@ -14,15 +35,13 @@ export const campaignService = {
       return data || [];
     }
     // Demo mode only — no Supabase configured
-    const { mockProjects } = await import('../data/mockData');
     return mockProjects.filter(p => p.workspace_id === workspaceId);
   },
 
-  getCampaignAccessContext: async (campaignId: string): Promise<any> => {
+  getCampaignAccessContext: async (campaignKey: string): Promise<any> => {
     if (!isSupabaseConfigured || !supabase) {
       // Mock logic for demo mode
-      const { mockProjects } = await import('../data/mockData');
-      const campaign = mockProjects.find(p => p.id === campaignId);
+      const campaign = mockProjects.find(p => p.id === campaignKey || p.slug === campaignKey);
       if (!campaign) return { accessible: false };
       return {
         accessible: true,
@@ -36,9 +55,16 @@ export const campaignService = {
       };
     }
     
-    const { data, error } = await supabase.rpc('get_campaign_access_context', { p_campaign_id: campaignId });
-    if (error) throw error;
-    return data;
+    const permalinkResponse = await supabase.rpc('get_campaign_access_context_by_permalink', { p_campaign_permalink: campaignKey });
+    if (!permalinkResponse.error) {
+      return permalinkResponse.data;
+    }
+
+    const legacyResponse = await supabase.rpc('get_campaign_access_context', {
+      p_campaign_id: campaignKey
+    } as any);
+    if (legacyResponse.error) throw permalinkResponse.error;
+    return legacyResponse.data;
   },
 
   listMyCampaigns: async (): Promise<any[]> => {
@@ -54,18 +80,30 @@ export const campaignService = {
       return allCampaigns;
     }
     // Demo mode only — no Supabase configured
-    const { mockProjects } = await import('../data/mockData');
     return mockProjects;
   },
   
   createCampaign: async (payload: Partial<Project>): Promise<Project> => {
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
+      const campaignSlug = payload.slug || buildCampaignSlug(payload.name || 'Campaign', payload.id || payload.workspace_id || `${Date.now()}`);
+      let insertPayload: Record<string, any> = { ...payload, slug: campaignSlug };
+      let { data, error } = await supabase
         .from('campaigns')
-        .insert([payload])
+        .insert([insertPayload])
         .select()
         .single();
-        
+
+      if (error && /slug|column/i.test(error.message || '')) {
+        insertPayload = { ...payload };
+        const retry = await supabase
+          .from('campaigns')
+          .insert([insertPayload])
+          .select()
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
+
       if (error) {
         console.error("Supabase insert error details:", error);
         throw new Error(`DB Error: ${error.message} | Payload: ${JSON.stringify(payload)}`);
@@ -85,7 +123,6 @@ export const campaignService = {
       return data;
     }
     // Demo mode only
-    const { mockProjects } = await import('../data/mockData');
     const newProject = { ...payload, id: `c${Date.now()}` } as Project;
     mockProjects.unshift(newProject);
     return newProject;
@@ -120,7 +157,6 @@ export const campaignService = {
       if (error) throw error;
       return data;
     }
-    const { mockProjects } = await import('../data/mockData');
     const index = mockProjects.findIndex(p => p.id === id);
     if (index > -1) {
       mockProjects[index] = { ...mockProjects[index], ...updates };
@@ -139,7 +175,6 @@ export const campaignService = {
       if (error) throw error;
       return;
     }
-    const { mockProjects } = await import('../data/mockData');
     const index = mockProjects.findIndex(p => p.id === id);
     if (index > -1) {
       mockProjects.splice(index, 1);

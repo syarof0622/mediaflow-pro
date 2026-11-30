@@ -56,18 +56,18 @@ export function SupportCenterPage() {
       <div className="flex-1 flex flex-col items-center justify-center p-8 bg-slate-50 dark:bg-slate-900">
         <Shield size={48} className="text-rose-500 mb-4" />
         <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Akses Ditolak</h2>
-        <p className="text-slate-500 dark:text-slate-400 mt-2">Halaman ini hanya untuk Super Admin.</p>
+        <p className="text-slate-500 dark:text-slate-400 mt-2">This page is for Super Admins only.</p>
       </div>
     );
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
+    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
       {/* Header */}
-      <div className="flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
-        <div>
+      <div className="page-command-bar flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
+        <div className="page-command-title">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
               <LifeBuoy size={18} className="text-white" />
             </div>
             Support Center
@@ -76,7 +76,7 @@ export function SupportCenterPage() {
             Manage customer support tickets and system reports.
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0 w-full sm:w-auto justify-between sm:justify-start">
+        <div className="page-command-actions flex items-center gap-2 flex-shrink-0 w-full sm:w-auto justify-between sm:justify-start">
             <div className="relative flex-1 md:w-64">
               <Search className="absolute left-3 top-2.5 text-slate-400" size={16} />
               <input 
@@ -206,7 +206,7 @@ export function SupportCenterPage() {
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-slate-400">
               <MessageSquare size={48} className="mb-4 opacity-20" />
-              <p>Pilih tiket di sebelah kiri untuk melihat detail.</p>
+              <p>Select a ticket on the left to view its details.</p>
             </div>
           )}
         </div>

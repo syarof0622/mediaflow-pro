@@ -1,3 +1,4 @@
+import { useDemoStore } from '../../store/demoStore';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppStore } from '../../store/appStore';
@@ -26,10 +27,10 @@ export function CreateTaskModal({
   defaultSectionId,
   defaultDueDate,
 }: CreateTaskModalProps) {
-  const { projects: mockProjects, currentWorkspace: mockWorkspace } = useAppStore();
+  const { projects: mockProjects, currentWorkspace: mockWorkspace } = useDemoStore();
   const { profile, workspace: authWorkspace } = useAuthStore();
   const user = profile;
-  const activeWorkspace = authWorkspace || mockWorkspace;
+  const activeWorkspace = (isSupabaseConfigured ? authWorkspace : mockWorkspace);
   const navigate = useNavigate();
 
   // Form fields
@@ -188,17 +189,17 @@ export function CreateTaskModal({
     'w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm text-slate-800 dark:text-slate-100 truncate';
 
   return createPortal(
-    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 w-full max-w-2xl shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[90vh] flex flex-col">
+    <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-sm z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-2xl p-4 sm:p-6 w-full max-w-2xl shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[calc(100dvh-0.5rem)] sm:max-h-[90vh] flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between mb-6 shrink-0">
+        <div className="flex items-center justify-between mb-4 sm:mb-6 shrink-0">
           <h2 className="text-xl font-bold text-slate-900 dark:text-white">New Assignment</h2>
-          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+          <button type="button" onClick={onClose} className="w-11 h-11 flex items-center justify-center text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Close">
             <X size={20} />
           </button>
         </div>
 
-        <form onSubmit={handleSave} className="space-y-5 overflow-y-auto pr-1 pb-4 flex-1">
+        <form onSubmit={handleSave} className="space-y-4 sm:space-y-5 overflow-y-auto overscroll-contain pr-1 pb-[max(1rem,env(safe-area-inset-bottom))] flex-1">
           {/* Title */}
           <div>
             <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -226,7 +227,7 @@ export function CreateTaskModal({
           </div>
 
           {/* Campaign + Section */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Campaign <span className="text-rose-500">*</span>
@@ -327,7 +328,7 @@ export function CreateTaskModal({
           </div>
 
           {/* Due Date + Approval Status */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Due Date</label>
               <input
@@ -351,7 +352,7 @@ export function CreateTaskModal({
           </div>
 
           {/* Channel + Content Type */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Channel</label>
               <select value={channel} onChange={e => setChannel(e.target.value)} className={selectClass}>

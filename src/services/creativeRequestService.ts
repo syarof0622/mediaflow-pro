@@ -5,7 +5,7 @@ import { taskService } from './taskService';
 
 export const creativeRequestService = {
   listRequests: async (workspaceId: string): Promise<CreativeRequest[]> => {
-    if (!isSupabaseConfigured || !supabase) throw new Error('Supabase is not configured');
+    if (!isSupabaseConfigured) return [];
     const { data, error } = await supabase
       .from('creative_requests')
       .select('*')

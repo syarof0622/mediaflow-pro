@@ -194,10 +194,10 @@ export function InboxPage() {
     return (
       <div className="flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
         {/* Header */}
-        <div className="flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
+        <div className="hidden sm:flex flex-shrink-0 px-6 py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-              <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+              <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
                 <Inbox size={18} className="text-white" />
               </div>
               Inbox
@@ -210,11 +210,11 @@ export function InboxPage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
-      <div className="flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
-        <div>
+    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
+      <div className={`flex-shrink-0 px-4 sm:px-6 py-2.5 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative ${items.length > 0 || unreadCount > 0 ? 'flex' : 'hidden sm:flex'}`}>
+        <div className="hidden sm:block">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
               <Inbox size={18} className="text-white" />
             </div>
             Inbox
@@ -228,11 +228,11 @@ export function InboxPage() {
             Notifications, assignments, and tasks requiring your attention.
           </p>
         </div>
-          <div className="flex items-center gap-2 mt-4 sm:mt-0">
+          <div className="flex items-center justify-end gap-2 sm:mt-0">
             {items.length > 0 && (
               <button type="button"
                 onClick={() => setIsClearModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-rose-500 hover:text-rose-600 dark:hover:text-rose-400 border border-rose-200 dark:border-rose-900/50 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-900/20 transition-colors"
+                className="flex min-h-10 items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-rose-500 hover:text-rose-600 dark:hover:text-rose-400 border border-rose-200 dark:border-rose-900/50 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-900/20 transition-colors"
               >
                 <Trash2 size={14} /> <span className="hidden sm:inline">Clear all</span>
               </button>
@@ -240,7 +240,7 @@ export function InboxPage() {
             {unreadCount > 0 && (
               <button type="button"
                 onClick={handleMarkAllRead}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="flex min-h-10 items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
                 <CheckCheck size={14} /> <span className="hidden sm:inline">Mark all read</span>
               </button>
@@ -248,8 +248,8 @@ export function InboxPage() {
           </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6 bg-slate-50 dark:bg-slate-900/50">
-        <div className="max-w-4xl mx-auto space-y-2">
+      <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 bg-slate-50 dark:bg-slate-900/50">
+        <div className="space-y-2">
           {items.length === 0 ? (
             <div className="text-center py-20 flex flex-col items-center">
               <div className="w-16 h-16 bg-slate-100 dark:bg-slate-800 rounded-2xl flex items-center justify-center text-slate-400 mb-4">
@@ -266,18 +266,18 @@ export function InboxPage() {
                 <div
                   key={item.id}
                   onClick={() => handleMarkRead(item)}
-                  className={`flex items-center justify-between p-4 rounded-xl border cursor-pointer group transition-all ${
+                  className={`mobile-record-card flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-2xl sm:rounded-xl border cursor-pointer group transition-all gap-3 sm:gap-4 ${
                     !item.read_at
                       ? 'border-indigo-200 dark:border-indigo-800/50 bg-indigo-50/50 dark:bg-indigo-900/10 hover:shadow-md'
                       : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:shadow-sm opacity-70 hover:opacity-100'
                   }`}
                 >
-                  <div className="flex items-start gap-4">
+                  <div className="flex items-start gap-3 sm:gap-4 min-w-0">
                     <div className="mt-1.5">
                       <div className={`w-2.5 h-2.5 rounded-full ${!item.read_at ? style.dot : 'bg-slate-300 dark:bg-slate-600'} ${!item.read_at ? 'shadow-[0_0_8px_rgba(99,102,241,0.5)]' : ''}`} />
                     </div>
-                    <div>
-                      <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                    <div className="min-w-0">
+                      <h3 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors break-words">
                         {item.title}
                       </h3>
                       {item.body && (
@@ -296,7 +296,7 @@ export function InboxPage() {
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 ml-5 sm:ml-0 self-start sm:self-auto">
                     <div className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${style.badge}`}>
                       {style.label}
                     </div>

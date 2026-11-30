@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MediaFlow Pro Promo (Portrait)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&amp;family=Sora:wght@600;700;800&amp;display=swap" />
+<style>
+:root{--navy:#0B1220;--navy2:#111A2E;--indigo:#4F46E5;--soft:#A5B4FC;--ink:#0F172A;--muted:#64748B;--line:#E2E8F0;--green:#10B981;--amber:#F59E0B;--rose:#F43F5E}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#05080F;overflow:hidden;font-family:'DM Sans',system-ui,sans-serif}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#stage{width:1080px;height:1920px;position:relative;background:var(--navy);overflow:hidden;flex:none;transform-origin:center center;color:#fff}
+h1,h2,.display{font-family:'Sora','DM Sans',system-ui,sans-serif}
+
+/* flat decoration */
+.deco{position:absolute;border-radius:50%;background:var(--navy2)}
+#d1{width:760px;height:760px;right:-300px;top:-220px}#d2{width:540px;height:540px;left:-240px;bottom:260px}#d3{width:260px;height:260px;right:80px;bottom:-60px;background:#16213A}
+
+/* top brand pill */
+#pill{position:absolute;left:70px;top:70px;display:flex;align-items:center;gap:16px;opacity:0;transform:translateY(-14px);transition:all .6s}
+#pill.on{opacity:1;transform:none}
+.logo{width:56px;height:56px;border-radius:16px;background:var(--indigo);color:#fff;font:800 28px 'Sora';display:flex;align-items:center;justify-content:center}
+#pill b{font:700 32px 'Sora';letter-spacing:-.01em}
+
+/* headline */
+#head{position:absolute;left:70px;right:70px;top:150px;height:330px;font:800 88px/1.06 'Sora';letter-spacing:-.03em}
+#head .w{display:inline-block;opacity:0;transform:translateY(34px);transition:opacity .45s,transform .45s cubic-bezier(.2,.9,.3,1)}
+#head.go .w{opacity:1;transform:none}
+#head .hl{color:var(--soft)}
+
+/* subtitle */
+#sub{position:absolute;left:90px;right:90px;bottom:44px;text-align:center;font:600 46px/1.3 'DM Sans';color:#fff;opacity:0;transform:translateY(12px);transition:all .45s;min-height:120px}
+#sub.on{opacity:1;transform:none}
+#sub em{font-style:normal;color:var(--soft)}
+
+/* S1 chaos bubbles */
+#chaos{position:absolute;inset:0;pointer-events:none}
+.nb{position:absolute;padding:26px 34px;border-radius:28px;font:700 40px 'DM Sans';background:#fff;color:var(--ink);box-shadow:0 18px 40px rgba(0,0,0,.35);opacity:0;transform:scale(.4) rotate(var(--r,0deg));transition:opacity .25s,transform .45s cubic-bezier(.2,1.4,.4,1);white-space:nowrap}
+.nb.on{opacity:1;transform:scale(1) rotate(var(--r,0deg))}
+.nb .dot{position:absolute;right:-14px;top:-14px;width:44px;height:44px;border-radius:50%;background:var(--rose);color:#fff;font:800 26px 'Sora';display:flex;align-items:center;justify-content:center}
+.nb.sheet{background:#ECFDF5;color:#065F46}.nb.warn{background:#FFFBEB;color:#92400E}.nb.dark{background:#1E293B;color:#fff}
+.shake{animation:sh .35s infinite}
+@keyframes sh{0%,100%{transform:scale(1) rotate(var(--r,0deg))}25%{transform:scale(1) rotate(calc(var(--r,0deg) + 3deg)) translateX(6px)}75%{transform:scale(1) rotate(calc(var(--r,0deg) - 3deg)) translateX(-6px)}}
+.nb.out{opacity:0;transition:all .55s cubic-bezier(.6,0,.9,.4);transform:translateY(-900px) rotate(40deg) scale(.6)}
+
+/* splash */
+#splash{position:absolute;left:0;right:0;top:620px;display:flex;flex-direction:column;align-items:center;gap:30px;opacity:0;transform:scale(.7);transition:all .6s cubic-bezier(.2,1.3,.4,1)}
+#splash.on{opacity:1;transform:none}#splash.off{opacity:0;transform:translateY(-120px) scale(.9);transition:all .5s}
+#splash .logo{width:210px;height:210px;border-radius:58px;font-size:110px}
+#splash b{font:800 110px 'Sora';letter-spacing:-.04em}
+
+/* phone */
+#phone{position:absolute;left:230px;top:500px;width:620px;height:1230px;border-radius:90px;background:#1E293B;padding:14px;box-shadow:0 40px 90px rgba(0,0,0,.5);transform:translateY(1500px);transition:transform .9s cubic-bezier(.2,.9,.25,1)}
+#phone.in{transform:none}
+#phone::before{content:'';position:absolute;left:50%;top:26px;width:150px;height:36px;margin-left:-75px;border-radius:20px;background:#0B1220;z-index:20}
+#screen{position:relative;width:592px;height:1202px;border-radius:76px;background:#F4F7FB;overflow:hidden}
+.pv{position:absolute;left:0;top:0;width:400px;height:812px;transform:scale(1.48);transform-origin:0 0;opacity:0;transition:opacity .45s;padding:54px 16px 0}
+.pv.on{opacity:1}
+.abar{display:flex;align-items:center;gap:10px;margin:6px 0 14px}.abar .logo{width:30px;height:30px;border-radius:9px;font-size:15px}.abar b{font:700 16px 'Sora';color:var(--ink)}.abar .av{margin-left:auto;width:28px;height:28px;border-radius:50%;background:var(--indigo);color:#fff;font:700 12px 'DM Sans';display:flex;align-items:center;justify-content:center}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px}
+.hero{background:var(--navy);border-radius:20px;padding:18px;color:#fff;height:150px}.hero small{font:600 10px 'DM Sans';background:#1E293B;color:#CBD5E1;border-radius:99px;padding:4px 10px}.hero h3{font:700 20px 'Sora';margin:12px 0 4px;letter-spacing:-.02em}.hero p{font-size:12px;color:#94A3B8}.hero p b{color:#fff}
+.sg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.st{padding:12px 14px;height:76px;display:flex;flex-direction:column;justify-content:space-between}.st b{font:700 24px 'Sora';color:var(--ink)}.st span{font:700 9px 'DM Sans';letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.st.hl{border-color:var(--indigo);box-shadow:0 0 0 3px #E0E7FF}
+.row{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid #F1F5F9;font:600 12px 'DM Sans';color:var(--ink)}.row:last-child{border:0}
+.ring{width:16px;height:16px;border-radius:50%;border:2px solid #CBD5E1;flex:none;transition:all .35s}.ring.done{background:var(--green);border-color:var(--green)}
+.pill{font:700 9px 'DM Sans';text-transform:uppercase;letter-spacing:.05em;padding:3px 8px;border-radius:99px;margin-left:auto;white-space:nowrap}
+.p-amber{background:#FFFBEB;color:#B45309}.p-slate{background:#F1F5F9;color:#475569}.p-indigo{background:#EEF2FF;color:#4338CA}.p-green{background:#ECFDF5;color:#047857}
+h4.t{font:700 18px 'Sora';color:var(--ink);margin:2px 0 12px}
+/* kanban */
+.kb{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;height:560px}
+.kc{background:#E9EEF5;border-radius:14px;padding:9px;display:flex;flex-direction:column;gap:8px}.kc h5{font:700 11px 'DM Sans';color:#334155;display:flex;justify-content:space-between}
+.kd{background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px;font:600 11px/1.3 'DM Sans';color:var(--ink)}.kd .m{margin-top:7px}.kd.hot{border-color:var(--indigo);box-shadow:0 8px 18px rgba(79,70,229,.25)}
+/* approve */
+.big{background:var(--indigo);color:#fff;border-radius:14px;text-align:center;padding:14px;font:700 15px 'DM Sans';transition:transform .15s,background .3s}.big.press{transform:scale(.94)}.big.ok{background:var(--green)}
+.chk{display:flex;align-items:center;gap:10px;font:600 13px 'DM Sans';padding:8px 0;color:var(--ink)}.chk.done span{color:#94A3B8;text-decoration:line-through}
+#cf{position:absolute;left:50%;top:60%;width:0;height:0}.cd{position:absolute;width:14px;height:14px;border-radius:4px;opacity:0}
+/* chat */
+.ch{display:flex;flex-direction:column;gap:10px;justify-content:flex-end;height:560px}
+.msg{max-width:270px;padding:10px 14px;border-radius:4px 16px 16px 16px;background:#fff;border:1px solid var(--line);font:500 13px/1.4 'DM Sans';color:var(--ink);opacity:0;transform:translateY(10px);transition:all .4s}.msg b{display:block;font-size:10px;color:var(--muted);margin-bottom:3px}.msg.me{align-self:flex-end;background:var(--indigo);color:#fff;border-color:var(--indigo);border-radius:16px 4px 16px 16px}.msg.me b{color:#C7D2FE}.msg.show{opacity:1;transform:none}
+.inp{border:1px solid var(--line);border-radius:12px;background:#fff;padding:11px 13px;font:500 13px 'DM Sans';color:#94A3B8;margin-top:4px}
+/* report */
+.kp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}.kp .card{padding:12px 14px}.kp small{font:700 9px 'DM Sans';letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}.kp b{display:block;font:700 24px 'Sora';color:var(--ink);margin-top:4px}
+.bars{display:flex;align-items:flex-end;gap:9px;height:150px;padding:12px}.bars i{flex:1;border-radius:6px 6px 0 0;background:#C7D2FE;height:0;transition:height .9s cubic-bezier(.2,.8,.2,1)}.bars i:nth-child(5){background:var(--indigo)}
+.ai{margin-top:10px;background:var(--navy);border-radius:16px;padding:14px;color:#fff;opacity:0;transform:translateY(14px);transition:all .5s}.ai.on{opacity:1;transform:none}.ai small{display:inline-block;font:700 9px 'DM Sans';letter-spacing:.08em;background:var(--indigo);border-radius:99px;padding:3px 9px;margin-bottom:8px}.ai p{font:500 12.5px/1.45 'DM Sans';color:#E2E8F0;min-height:72px}
+/* CTA */
+#cta{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:46px;opacity:0;pointer-events:none;transition:opacity .6s}
+#cta.on{opacity:1}
+#cta .logo{width:190px;height:190px;border-radius:54px;font-size:100px}
+#cta h2{font:800 100px/1.06 'Sora';letter-spacing:-.04em;padding:0 60px}#cta h2 span{color:var(--soft)}
+#cta .btn{background:var(--indigo);color:#fff;font:700 54px 'DM Sans';padding:34px 80px;border-radius:99px}
+#cta .btn.pulse{animation:pl 1s ease-in-out infinite}@keyframes pl{50%{transform:scale(1.07)}}
+#cta p{font:500 40px 'DM Sans';color:#94A3B8}
+#bar{position:absolute;left:0;top:0;right:0;height:8px;background:rgba(255,255,255,.08)}#bar i{display:block;height:100%;width:0;background:var(--indigo)}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <div class="deco" id="d1"></div><div class="deco" id="d2"></div><div class="deco" id="d3"></div>
+  <div id="pill"><div class="logo">M</div><b>MediaFlow Pro</b></div>
+  <h1 id="head"></h1>
+
+  <div id="chaos">
+    <div class="nb" style="left:90px;top:620px;--r:-6deg">Revisi lagi? 😩<span class="dot">3</span></div>
+    <div class="nb sheet" style="left:300px;top:790px;--r:5deg">Sheet-nya siapa yang update?</div>
+    <div class="nb warn" style="left:70px;top:980px;--r:-3deg">Deadline besok!!<span class="dot">!</span></div>
+    <div class="nb dark" style="left:380px;top:1150px;--r:6deg">File final yang mana?</div>
+    <div class="nb" style="left:110px;top:1320px;--r:-5deg">Approval mana nih?<span class="dot">7</span></div>
+  </div>
+
+  <div id="splash"><div class="logo">M</div><b>MediaFlow Pro</b></div>
+
+  <div id="phone"><div id="screen">
+    <!-- dashboard -->
+    <div class="pv" id="pv-dash">
+      <div class="abar"><div class="logo">M</div><b>Media Dashboard</b><div class="av">R</div></div>
+      <div class="hero"><small>Monday, October 26th</small><h3>Good afternoon, Rina</h3><p>Your team is running <b><span id="nC">0</span> active campaigns</b> with <b><span id="nT">0</span> tasks</b>.</p></div>
+      <div class="sg">
+        <div class="card st"><span>Due today</span><b id="a1">0</b></div>
+        <div class="card st" id="stA"><span>Pending approvals</span><b id="a2">0</b></div>
+        <div class="card st"><span>Active campaigns</span><b id="a3">0</b></div>
+        <div class="card st"><span>Published this week</span><b id="a4">0</b></div>
+      </div>
+      <div class="card"><div class="row" style="font-weight:700;font-size:13px">My Assignments</div>
+        <div class="row"><span class="ring" id="rg1"></span>Instagram Carousel: Enrollment<span class="pill p-amber">Due today</span></div>
+        <div class="row"><span class="ring"></span>Shoot Interview with Principal<span class="pill p-slate">Oct 29</span></div>
+        <div class="row"><span class="ring"></span>Draft Press Release<span class="pill p-slate">Nov 2</span></div></div>
+    </div>
+    <!-- kanban -->
+    <div class="pv" id="pv-board">
+      <div class="abar"><div class="logo">M</div><b>Admission 2027</b><div class="av">R</div></div>
+      <h4 class="t">Content pipeline</h4>
+      <div class="kb">
+        <div class="kc" id="kc1"><h5>Idea <em>2</em></h5>
+          <div class="kd" id="kcard">Instagram Carousel: Enrollment<div class="m"><span class="pill p-indigo" style="margin:0">Instagram</span></div></div>
+          <div class="kd">Poster concept: Open House</div></div>
+        <div class="kc" id="kc2"><h5>In Review <em>1</em></h5>
+          <div class="kd">Banner design: Scholarship</div></div>
+        <div class="kc" id="kc3"><h5>Published <em>1</em></h5>
+          <div class="kd">TikTok: A day at campus<div class="m"><span class="pill p-green" style="margin:0">Live</span></div></div></div>
+      </div>
+    </div>
+    <!-- approval -->
+    <div class="pv" id="pv-appr">
+      <div class="abar"><div class="logo">M</div><b>Task detail</b><div class="av">R</div></div>
+      <div class="card" style="padding:18px">
+        <span class="pill p-indigo" id="apSt" style="margin:0">Draft</span>
+        <h4 class="t" style="margin:12px 0 4px;font-size:19px;line-height:1.25">Instagram Carousel: Enrollment Info</h4>
+        <div style="font:500 12px 'DM Sans';color:var(--muted);margin-bottom:12px">Rina Pratama · Instagram · Due today</div>
+        <div class="chk" id="c1"><span class="ring"></span><span>Write caption and hashtags</span></div>
+        <div class="chk" id="c2"><span class="ring"></span><span>Design 6 slides</span></div>
+        <div class="chk" id="c3"><span class="ring"></span><span>Attach final assets</span></div>
+        <div class="big" id="apBtn" style="margin-top:18px">Request Approval</div>
+      </div>
+      <div class="card" style="margin-top:12px"><div class="row" style="font-weight:700;font-size:13px">Activity</div>
+        <div class="row">Dimas attached final assets<span class="pill p-slate">2m</span></div>
+        <div class="row">Rina moved task to Draft<span class="pill p-slate">1h</span></div>
+        <div class="row">Sari commented on slide 4<span class="pill p-slate">3h</span></div></div>
+      <div id="cf"></div>
+    </div>
+    <!-- chat -->
+    <div class="pv" id="pv-chat">
+      <div class="abar"><div class="logo">M</div><b># campaign-admission</b><div class="av">R</div></div>
+      <div class="ch">
+        <div class="msg" id="g1"><b>Dimas</b>Slide 4 sudah masuk, tolong dicek ya.</div>
+        <div class="msg me" id="g2"><b>Rina</b>Siap, aku review dan kirim approval.</div>
+        <div class="msg" id="g3"><b>Sari</b>Approved ✓ Tayang besok jam 10.00.</div>
+        <div class="inp">Send a message…</div>
+      </div>
+    </div>
+    <!-- reports -->
+    <div class="pv" id="pv-rep">
+      <div class="abar"><div class="logo">M</div><b>Media Reports</b><div class="av">R</div></div>
+      <div class="kp"><div class="card"><small>Published</small><b id="q1">0</b></div><div class="card"><small>On-time</small><b id="q2">0%</b></div></div>
+      <div class="card"><div class="bars" id="bars"></div></div>
+      <div class="ai" id="ai"><small>AI ASSISTANT</small><p id="aiT"></p></div>
+      <div class="card" style="margin-top:10px;padding:12px 14px">
+        <div style="font:700 13px 'DM Sans';color:var(--ink);margin-bottom:8px">Performa per kanal</div>
+        <div class="row" style="padding:7px 0;border:0">Instagram<span style="flex:1;height:7px;border-radius:9px;background:#F1F5F9;margin:0 10px;overflow:hidden"><i style="display:block;height:100%;width:86%;background:var(--indigo)"></i></span>86%</div>
+        <div class="row" style="padding:7px 0;border:0">YouTube<span style="flex:1;height:7px;border-radius:9px;background:#F1F5F9;margin:0 10px;overflow:hidden"><i style="display:block;height:100%;width:58%;background:var(--indigo)"></i></span>58%</div>
+        <div class="row" style="padding:7px 0;border:0">TikTok<span style="flex:1;height:7px;border-radius:9px;background:#F1F5F9;margin:0 10px;overflow:hidden"><i style="display:block;height:100%;width:72%;background:var(--indigo)"></i></span>72%</div>
+      </div>
+    </div>
+  </div></div>
+
+  <div id="cta"><div class="logo">M</div><h2>Kerja lebih rapi.<br><span>Tayang lebih cepat.</span></h2><div class="btn" id="ctaBtn">Coba sekarang</div><p id="ctaUrl"></p></div>
+  <div id="sub"></div>
+  <div id="bar"><i></i></div>
+</div></div>
+<div style="position:fixed;left:10px;bottom:6px;font:12px sans-serif;color:#64748B;z-index:9" id="hint">Spasi: jeda · R: ulang · tambahkan ?clean untuk menyembunyikan</div>
+
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+if (location.search.includes('clean')) $('#hint').style.display = 'none';
+const stage = $('#stage');
+let scale = 1; const fit = () => { scale = Math.min(innerWidth/1080, innerHeight/1920); stage.style.transform = `scale(${scale})`; };
+addEventListener('resize', fit); fit();
+
+/* ---------- configuration ---------- */
+const CTA_URL = '';   // isi dengan alamat aplikasi, mis. 'media.jtrends.web.id', lalu render ulang
+const LINES = [
+  'Capek ngatur konten tim lewat chat dan spreadsheet yang berantakan?',
+  'Kenalan dulu, <em>MediaFlow Pro</em>. Seluruh alur kerja media tim kamu, dalam satu tempat.',
+  'Pantau semua kampanye dan tenggat langsung dari dashboard.',
+  'Atur tugas di papan Kanban. Geser kartunya dari ide sampai tayang.',
+  'Minta approval cukup satu klik. Tidak ada lagi revisi yang terselip.',
+  'Diskusi tim berjalan real-time, lengkap di setiap kampanye.',
+  'Laporan otomatis dan asisten AI bantu tim bekerja lebih cepat.',
+  'MediaFlow Pro. Kerja lebih rapi, tayang lebih cepat. <em>Coba sekarang!</em>'
+];
+const DURS = window.DURS || [5.1, 7.2, 4.4, 5.8, 5.5, 4.9, 5.4, 6.2];
+const TOTAL = DURS.reduce((a, b) => a + b, 0);
+window.__marks = {}; window.__ev = [];
+const mark = n => window.__ev.push({ name: n, t: Date.now() / 1000 });
+
+/* ---------- timeline engine ---------- */
+let runId = 0, t0All = 0;
+class Cancel extends Error {}
+const sleepUntil = (target) => new Promise((res, rej) => {
+  const id = runId;
+  (function tick(){
+    if (id !== runId) return rej(new Cancel());
+    const now = performance.now();
+    $('#bar i').style.width = Math.min(100, (now - t0All) / (TOTAL * 1000) * 100) + '%';
+    if (now >= target) return res();
+    setTimeout(tick, 16);
+  })();
+});
+async function scene(i, fn){
+  const D = DURS[i] * 1000, s0 = performance.now();
+  window.__marks['s' + i] = Date.now() / 1000;
+  setSub(LINES[i]);
+  await fn(f => sleepUntil(s0 + f * D), D);
+  await sleepUntil(s0 + D);
+}
+function setHead(html){
+  const h = $('#head'); h.classList.remove('go');
+  h.innerHTML = html.replace(/(<span class="hl">)([^<]*)(<\/span>)|([^<\s]+)/g, (m, a, b, c, w) => b !== undefined ? b.split(' ').map(x => `<span class="w hl">${x}</span>`).join(' ') : `<span class="w">${w}</span>`);
+  $$('#head .w').forEach((w, k) => w.style.transitionDelay = (k * 90) + 'ms');
+  requestAnimationFrame(() => requestAnimationFrame(() => h.classList.add('go')));
+}
+function setSub(html){ const s = $('#sub'); s.classList.remove('on'); setTimeout(() => { s.innerHTML = html; s.classList.add('on'); }, 220); }
+function showView(id){ $$('.pv').forEach(v => v.classList.toggle('on', v.id === id)); }
+function countUp(el, to, ms = 900, suffix = ''){ el = typeof el === 'string' ? $(el) : el; const t = performance.now(), id = runId; (function f(){ if (id !== runId) return; const p = Math.min(1, (performance.now() - t) / ms); el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))) + suffix; if (p < 1) requestAnimationFrame(f); })(); }
+function flip(el, dest){ const a = el.getBoundingClientRect(); dest.appendChild(el); const b = el.getBoundingClientRect(); el.animate([{ transform: `translate(${(a.left - b.left)/scale/1.48}px, ${(a.top - b.top)/scale/1.48}px)` }, { transform: 'none' }], { duration: 700, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
+async function typeText(el, text, ms){ el.textContent = ''; const step = ms / text.length; for (const ch of text){ el.textContent += ch; await new Promise(r => setTimeout(r, step)); } }
+function burst(){
+  const cf = $('#cf'); cf.innerHTML = ''; const cols = ['#4F46E5','#10B981','#F59E0B','#F43F5E','#0EA5E9','#8B5CF6'];
+  for (let k = 0; k < 26; k++){ const d = document.createElement('i'); d.className = 'cd'; d.style.background = cols[k % cols.length]; cf.appendChild(d);
+    const ang = Math.random() * Math.PI * 2, dist = 90 + Math.random() * 150;
+    d.animate([{ opacity: 1, transform: 'translate(0,0) rotate(0)' }, { opacity: 0, transform: `translate(${Math.cos(ang)*dist}px, ${Math.sin(ang)*dist}px) rotate(${Math.random()*360}deg)` }], { duration: 900, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'forwards' }); }
+}
+
+function reset(){
+  runId++; t0All = performance.now(); window.__marks = {}; window.__ev = [];
+  ['#phone'].forEach(s => $(s).classList.remove('in')); $('#pill').classList.remove('on'); $('#cta').classList.remove('on'); $('#splash').className = '';
+  $('#head').innerHTML = ''; $('#head').classList.remove('go'); $('#sub').classList.remove('on');
+  $$('.nb').forEach(n => { n.className = n.className.replace(/\b(on|shake|out)\b/g, '').trim(); });
+  $$('.pv').forEach(v => v.classList.remove('on'));
+  ['nC','nT','a1','a2','a3','a4','q1'].forEach(i => $('#' + i).textContent = '0'); $('#q2').textContent = '0%';
+  $$('.ring').forEach(r => r.classList.remove('done')); $$('.chk').forEach(c => c.classList.remove('done')); $('#stA').classList.remove('hl');
+  $('#apSt').textContent = 'Draft'; $('#apSt').className = 'pill p-indigo'; $('#apBtn').className = 'big'; $('#apBtn').textContent = 'Request Approval';
+  $$('.msg').forEach(m => m.classList.remove('show')); $('#ai').classList.remove('on'); $('#aiT').textContent = '';
+  $('#kc1').insertBefore($('#kcard'), $('#kc1').children[1]);
+  $('#bars').innerHTML = [34, 48, 42, 60, 78, 66, 92].map(h => `<i data-h="${h * 1.15}"></i>`).join('');
+  $('#ctaBtn').classList.remove('pulse'); $('#ctaUrl').textContent = CTA_URL;
+  $('#bar i').style.width = '0';
+}
+
+async function film(){
+  reset();
+  try {
+    /* 1 — masalah */
+    await scene(0, async at => {
+      setHead('Kerja konten <span class="hl">berantakan</span>?');
+      const bs = $$('.nb');
+      for (let k = 0; k < bs.length; k++){ await at(.12 + k * .13); bs[k].classList.add('on'); mark('pop'); }
+      await at(.78); bs.forEach(b => b.classList.add('shake'));
+      await at(.9); bs.forEach(b => { b.classList.remove('shake'); b.classList.add('out'); }); mark('swish');
+    });
+    /* 2 — perkenalan */
+    await scene(1, async at => {
+      $('#splash').classList.add('on'); mark('pop');
+      await at(.3); $('#splash').classList.add('off'); $('#pill').classList.add('on');
+      setHead('Kenalan dulu, <span class="hl">MediaFlow Pro</span>');
+      await at(.36); showView('pv-dash'); $('#phone').classList.add('in'); mark('swish');
+      await at(.58); countUp('#nC', 3); countUp('#nT', 24); countUp('#a1', 2); countUp('#a2', 4); countUp('#a3', 3); countUp('#a4', 9);
+    });
+    /* 3 — dashboard */
+    await scene(2, async at => {
+      setHead('Pantau semua dari <span class="hl">Dashboard</span>');
+      await at(.35); $('#stA').classList.add('hl'); mark('tick');
+      await at(.65); $('#rg1').classList.add('done'); mark('tick');
+    });
+    /* 4 — kanban */
+    await scene(3, async at => {
+      setHead('Atur di papan <span class="hl">Kanban</span>'); showView('pv-board');
+      await at(.3); $('#kcard').classList.add('hot'); await at(.36); flip($('#kcard'), $('#kc2')); mark('move');
+      await at(.68); flip($('#kcard'), $('#kc3')); mark('move');
+      await at(.88); $('#kcard').classList.remove('hot');
+    });
+    /* 5 — approval */
+    await scene(4, async at => {
+      setHead('Approval <span class="hl">sekali klik</span>'); showView('pv-appr');
+      for (const [k, f] of [['c1', .16], ['c2', .3], ['c3', .44]]){ await at(f); $('#' + k).classList.add('done'); $('#' + k + ' .ring').classList.add('done'); mark('tick'); }
+      await at(.62); $('#apBtn').classList.add('press'); mark('click');
+      await at(.68); $('#apBtn').classList.remove('press'); $('#apBtn').classList.add('ok'); $('#apBtn').textContent = 'Approved ✓';
+      $('#apSt').textContent = 'Approved'; $('#apSt').className = 'pill p-green'; burst(); mark('success');
+    });
+    /* 6 — chat */
+    await scene(5, async at => {
+      setHead('Diskusi tim <span class="hl">real-time</span>'); showView('pv-chat');
+      for (const [k, f] of [['g1', .14], ['g2', .42], ['g3', .7]]){ await at(f); $('#' + k).classList.add('show'); mark('msg'); }
+    });
+    /* 7 — laporan + AI */
+    await scene(6, async at => {
+      setHead('Laporan & <span class="hl">AI Assistant</span>'); showView('pv-rep');
+      await at(.08); $$('#bars i').forEach(b => b.style.height = b.dataset.h + 'px'); countUp('#q1', 128, 1100); countUp('#q2', 92, 1100, '%'); mark('swish');
+      await at(.46); $('#ai').classList.add('on'); mark('pop');
+      await at(.52); await typeText($('#aiT'), 'Ide konten minggu ini: carousel 5 slide “Alur pendaftaran 2027” + video testimoni alumni 30 detik.', 1900);
+    });
+    /* 8 — ajakan */
+    await scene(7, async at => {
+      $('#phone').classList.remove('in'); $('#head').classList.remove('go'); $('#pill').classList.remove('on'); mark('swish');
+      await at(.12); $('#cta').classList.add('on'); mark('pop');
+      await at(.55); $('#ctaBtn').classList.add('pulse');
+    });
+    await sleepUntil(performance.now() + 700);
+    window.__done = true; $('#bar i').style.width = '100%';
+  } catch (e) { if (!(e instanceof Cancel)) throw e; }
+}
+function restart(){ window.__done = false; film(); }
+addEventListener('keydown', e => { if (e.key === 'r' || e.key === 'R') restart(); });
+document.fonts.ready.then(() => setTimeout(film, 400));
+</script>
+</body>
+</html>

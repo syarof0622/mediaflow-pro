@@ -1,3 +1,4 @@
+import { cachedQuery, clearQueryCache } from '../lib/queryCache';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useAuthStore } from '../store/authStore';
 
@@ -43,6 +44,9 @@ export const workspaceService = {
    */
   getWorkspaceMembers: async (workspaceId: string) => {
     if (!isSupabaseConfigured || !supabase) return [];
+    const userId = useAuthStore.getState().profile?.id;
+    if (!userId) return [];
+    return cachedQuery(`members:${userId}:${workspaceId}`, async () => {
     const { data, error } = await supabase
       .from('workspace_members')
       .select('*, profiles(id, full_name, email, avatar_url, role)')
@@ -50,10 +54,10 @@ export const workspaceService = {
       .eq('status', 'active');
 
     if (error) {
-      console.error('Error fetching workspace members:', error);
-      return [];
+      throw error;
     }
     return data || [];
+    });
   },
 
   /**
@@ -66,6 +70,7 @@ export const workspaceService = {
       new_owner_uuid: newOwnerId
     });
     if (error) throw error;
+    clearQueryCache();
   },
 
   /**

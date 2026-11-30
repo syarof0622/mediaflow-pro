@@ -23,6 +23,7 @@ const saveLocalLinkages = (linkages: MediaProgramCampaign[]) => {
 export const mediaProgramService = {
   listPrograms: async (workspaceId: string): Promise<MediaProgram[]> => {
     if (isSupabaseConfigured && supabase) {
+      if (!workspaceId || workspaceId === 'w1') return [];
       const { data, error } = await supabase
         .from('media_programs')
         .select('*')
@@ -37,6 +38,9 @@ export const mediaProgramService = {
 
   createProgram: async (payload: Partial<MediaProgram>): Promise<MediaProgram> => {
     if (isSupabaseConfigured && supabase) {
+      if (!payload.workspace_id || payload.workspace_id === 'w1') {
+        throw new Error('Valid workspace ID is required to create a media program.');
+      }
       const { data, error } = await supabase
         .from('media_programs')
         .insert([payload])

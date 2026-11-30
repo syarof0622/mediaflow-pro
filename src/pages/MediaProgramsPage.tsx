@@ -1,3 +1,5 @@
+import { isSupabaseConfigured } from '../lib/supabase';
+import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../store/authStore';
 import { useAppStore } from '../store/appStore';
@@ -15,8 +17,8 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 
 export function MediaProgramsPage() {
   const { workspace: authWorkspace, initialized } = useAuthStore();
-  const { currentWorkspace } = useAppStore();
-  const activeWorkspace = authWorkspace || currentWorkspace;
+  const { currentWorkspace } = useDemoStore();
+  const activeWorkspace = (isSupabaseConfigured ? authWorkspace : currentWorkspace);
 
   const [programs, setPrograms] = useState<MediaProgram[]>([]);
   const [campaigns, setCampaigns] = useState<Project[]>([]);
@@ -142,10 +144,10 @@ export function MediaProgramsPage() {
     try {
       if (editingProgram) {
         await mediaProgramService.updateProgram(editingProgram.id, payload, activeWorkspace.id);
-        showToast.success('Media Program berhasil diperbarui.');
+        showToast.success('Media Program updated successfully.');
       } else {
         await mediaProgramService.createProgram(payload);
-        showToast.success('Media Program berhasil dibuat.');
+        showToast.success('Media Program created successfully.');
       }
       setIsFormOpen(false);
       loadData();
@@ -166,7 +168,7 @@ export function MediaProgramsPage() {
     if (!id || !activeWorkspace?.id) return;
     try {
       await mediaProgramService.deleteProgram(id, activeWorkspace.id);
-      showToast.success('Media Program berhasil dihapus.');
+      showToast.success('Media Program deleted successfully.');
       loadData();
     } catch (err: any) {
       console.error(err);
@@ -240,12 +242,12 @@ export function MediaProgramsPage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden">
+    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden">
       {/* Header */}
-      <div className="flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
-        <div>
+      <div className="page-command-bar flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
+        <div className="page-command-title">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
               <Briefcase size={18} className="text-white" />
             </div>
             Media Programs
@@ -263,7 +265,7 @@ export function MediaProgramsPage() {
       </div>
 
       {/* Grid Content */}
-      <div className="flex-1 overflow-y-auto p-6">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6">
         {(Array.isArray(programs) ? programs : []).length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center p-8 text-center">
             <div className="w-16 h-16 bg-slate-100 dark:bg-slate-800 text-slate-400 rounded-2xl flex items-center justify-center mb-4">

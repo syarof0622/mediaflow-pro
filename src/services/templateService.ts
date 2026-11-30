@@ -4,9 +4,7 @@ import { taskService } from './taskService';
 
 export const templateService = {
   listContentTemplates: async (workspaceId: string): Promise<ContentTemplate[]> => {
-    if (!isSupabaseConfigured || !supabase) {
-      throw new Error("Supabase is not configured. Cannot load content templates.");
-    }
+    if (!isSupabaseConfigured) return [];
 
     const { data, error } = await supabase
       .from('content_templates')

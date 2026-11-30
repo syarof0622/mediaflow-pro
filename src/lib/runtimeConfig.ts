@@ -7,11 +7,8 @@ export interface RuntimeConfig {
   DISTRIBUTION_MODE: 'customer' | 'owner' | 'development';
   DATABASE_VERSION?: string;
   VERIFIED_DOMAIN?: string;
-  // [SECURITY] LICENSE_ENFORCEMENT removed — enforcement is always on.
-  // It was previously a client-side toggle that could be set to false
-  // in runtime-config.json to bypass all license checks.
+  // These URLs are public endpoints. Secrets must never be added here.
   CPANEL_UPLOAD_URL?: string;
-  CPANEL_UPLOAD_KEY?: string;
   CPANEL_DELETE_URL?: string;
 }
 
@@ -42,7 +39,6 @@ export const loadRuntimeConfig = async (): Promise<boolean> => {
       DATABASE_VERSION: data.DATABASE_VERSION || '1.0.0',
       VERIFIED_DOMAIN: data.VERIFIED_DOMAIN || window.location.hostname,
       CPANEL_UPLOAD_URL: data.CPANEL_UPLOAD_URL,
-      CPANEL_UPLOAD_KEY: data.CPANEL_UPLOAD_KEY,
       CPANEL_DELETE_URL: data.CPANEL_DELETE_URL,
     };
     return true;
@@ -64,7 +60,6 @@ export const loadRuntimeConfig = async (): Promise<boolean> => {
           DATABASE_VERSION: data.DATABASE_VERSION || '1.0.0',
           VERIFIED_DOMAIN: data.VERIFIED_DOMAIN || window.location.hostname,
           CPANEL_UPLOAD_URL: data.CPANEL_UPLOAD_URL,
-          CPANEL_UPLOAD_KEY: data.CPANEL_UPLOAD_KEY,
           CPANEL_DELETE_URL: data.CPANEL_DELETE_URL,
         };
         console.debug("Loaded configuration from LocalStorage Setup Wizard");
@@ -87,7 +82,6 @@ export const loadRuntimeConfig = async (): Promise<boolean> => {
          DATABASE_VERSION: '1.0.0',
          VERIFIED_DOMAIN: 'localhost',
          CPANEL_UPLOAD_URL: import.meta.env.VITE_CPANEL_UPLOAD_URL,
-         CPANEL_UPLOAD_KEY: import.meta.env.VITE_CPANEL_UPLOAD_KEY,
          CPANEL_DELETE_URL: import.meta.env.VITE_CPANEL_DELETE_URL,
        };
        return true;

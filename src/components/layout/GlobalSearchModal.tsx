@@ -1,3 +1,5 @@
+import { isSupabaseConfigured } from '../../lib/supabase';
+import { useDemoStore } from '../../store/demoStore';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, X, FolderKanban, CheckSquare, Loader2 } from 'lucide-react';
@@ -15,8 +17,8 @@ export function GlobalSearchModal() {
   const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const { workspace: authWorkspace } = useAuthStore();
-  const { currentWorkspace } = useAppStore();
-  const workspace = authWorkspace || currentWorkspace;
+  const { currentWorkspace } = useDemoStore();
+  const workspace = (isSupabaseConfigured ? authWorkspace : currentWorkspace);
 
   useEffect(() => {
     const handleOpen = () => {
@@ -79,9 +81,9 @@ export function GlobalSearchModal() {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-start justify-center pt-16 sm:pt-24 px-4 bg-slate-900/50 backdrop-blur-sm" onClick={closeSearch}>
-      <div className="bg-white dark:bg-slate-900 w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden border border-slate-200 dark:border-slate-800 animate-in fade-in slide-in-from-top-4" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+    <div className="fixed inset-0 z-[100] flex items-end sm:items-start justify-center sm:pt-24 sm:px-4 bg-slate-950/55 backdrop-blur-sm" onClick={closeSearch}>
+      <div className="bg-white dark:bg-slate-900 w-full max-w-2xl min-h-[55dvh] sm:min-h-0 max-h-[calc(100dvh-0.5rem)] sm:max-h-none rounded-t-[28px] sm:rounded-2xl shadow-2xl overflow-hidden border border-slate-200 dark:border-slate-800 animate-in fade-in slide-in-from-bottom-4 sm:slide-in-from-top-4" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Workspace search">
+        <div className="flex items-center px-4 py-3.5 border-b border-slate-100 dark:border-slate-800">
           <Search size={20} className="text-slate-400 mr-3" />
           <input
             ref={inputRef}
@@ -92,12 +94,12 @@ export function GlobalSearchModal() {
             className="flex-1 bg-transparent border-none outline-none text-slate-900 dark:text-white placeholder-slate-400"
           />
           {isSearching && <Loader2 size={16} className="animate-spin text-slate-400 mr-2" />}
-          <button type="button" onClick={closeSearch} className="p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors">
+          <button type="button" onClick={closeSearch} className="w-10 h-10 -mr-2 flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors" aria-label="Close search">
             <X size={20} />
           </button>
         </div>
 
-        <div className="max-h-[60vh] overflow-y-auto pb-4">
+        <div className="max-h-[calc(100dvh-5rem)] sm:max-h-[60vh] overflow-y-auto overscroll-contain pb-[max(1rem,env(safe-area-inset-bottom))]">
           {!query.trim() && (
             <div className="p-8 text-center text-slate-400 text-sm">
               Start typing to search across your workspace
@@ -121,7 +123,7 @@ export function GlobalSearchModal() {
                         navigate(`/projects/${c.id}`);
                         closeSearch();
                       }}
-                      className="w-full text-left flex items-center gap-3 px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                      className="w-full min-h-14 text-left flex items-center gap-3 px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                     >
                       <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
                         <FolderKanban size={16} />
@@ -148,7 +150,7 @@ export function GlobalSearchModal() {
                         document.dispatchEvent(new CustomEvent('open-task-details', { detail: { taskId: t.id } }));
                         closeSearch();
                       }}
-                      className="w-full text-left flex items-center gap-3 px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                      className="w-full min-h-14 text-left flex items-center gap-3 px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                     >
                       <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                         <CheckSquare size={16} />

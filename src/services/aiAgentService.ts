@@ -5,6 +5,7 @@ import { sectionService } from './sectionService';
 import { goalService } from './goalService';
 import { subtaskService } from './subtaskService';
 import { Task } from '../types';
+import { useAuthStore } from '../store/authStore';
 
 export interface AIAgentRun {
   id: string;
@@ -35,100 +36,211 @@ export interface AIAgentAction {
   created_at?: string;
 }
 
+export interface BrainstormingBlueprintItem {
+  title: string;
+  description: string;
+  featureRef?: string;
+}
+
+export interface BrainstormingBlueprintSection {
+  title: string;
+  summary: string;
+  featureRef?: string;
+  items: BrainstormingBlueprintItem[];
+}
+
+export interface BrainstormingBlueprint {
+  title: string;
+  description: string;
+  layout: 'columns' | 'radial' | 'swimlane';
+  sections: BrainstormingBlueprintSection[];
+}
+
 const mockAgentRuns: AIAgentRun[] = [];
 const mockAgentActions: AIAgentAction[] = [];
 
 const GEMINI_MODELS = [
-  'gemini-3.5-flash',
-  'gemini-3.1-pro',
-  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash',
   'gemini-2.5-pro',
-  'gemini-2.5-flash'
+  'gemini-2.0-flash',
+  'gemini-3.1-pro',
+  'gemini-3.1-flash-lite'
 ];
 
-export const callGeminiAPI = async (activeApiKey: string, payload: any, preferredModels?: string[]) => {
-  // Relay API logic
-  const relayEnabled = localStorage.getItem('gemini_relay_enabled') === 'true';
-  const relayKeys = relayEnabled ? JSON.parse(localStorage.getItem('gemini_relay_keys') || '[]') : [];
-  const allKeys = [activeApiKey, ...relayKeys].filter(k => k && k.length >= 10);
-  
-  let lastError = null;
-  const modelsToTry = preferredModels && preferredModels.length > 0 ? preferredModels : GEMINI_MODELS;
+export const BRAINSTORM_FEATURE_CATALOG = [
+  { id: 'dashboard', label: 'Media Dashboard' },
+  { id: 'tasks', label: 'My Assignments' },
+  { id: 'projects', label: 'Campaigns' },
+  { id: 'reports', label: 'Media Reports' },
+  { id: 'brainstorming', label: 'Brainstorming' },
+  { id: 'chat', label: 'Team Chat' },
+  { id: 'ai_assistant', label: 'AI Assistant' },
+  { id: 'settings', label: 'Settings' },
+  { id: 'workspace_admin', label: 'Workspace Admin' },
+  { id: 'workload', label: 'Team Capacity' },
+  { id: 'goals', label: 'Publication Goals' },
+  { id: 'templates', label: 'Content Templates' },
+  { id: 'automations', label: 'Workflow Automation' },
+  { id: 'forms', label: 'Creative Requests' },
+  { id: 'media_programs', label: 'Media Programs' },
+  { id: 'inbox', label: 'Review Inbox' },
+];
 
-  for (let keyIndex = 0; keyIndex < allKeys.length; keyIndex++) {
-    const currentKey = allKeys[keyIndex];
-    let keyExhausted = false;
+function extractJsonBlock(raw: string): string {
+  const cleanText = raw.trim();
+  const match = cleanText.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if (match) return match[1].trim();
 
-    for (const model of modelsToTry) {
-      if (keyExhausted) break;
-      
-      try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${currentKey}`;
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 90000);
+  const firstBrace = cleanText.indexOf('{');
+  const firstBracket = cleanText.indexOf('[');
+  const start = (firstBrace !== -1 && firstBracket !== -1) ? Math.min(firstBrace, firstBracket) : Math.max(firstBrace, firstBracket);
+  if (start !== -1) return cleanText.substring(start);
+  return cleanText;
+}
 
-        const response = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal: controller.signal
-        });
-        clearTimeout(timeoutId);
-        
-        if (response.ok) {
-          return await response.json();
-        }
-        
-        const errorData = await response.json().catch(() => null);
-        const errorMsg = errorData?.error?.message || `HTTP ${response.status}`;
-        
-        if (response.status === 429 || errorMsg.toLowerCase().includes('quota') || errorMsg.toLowerCase().includes('limit')) {
-          if (errorMsg.includes('limit: 0')) {
-             console.warn(`Model ${model} not permitted (limit 0), falling back...`, errorMsg);
-             lastError = new Error(errorMsg);
-             continue; // try next model
-          }
-          console.warn(`🔄 Key ${keyIndex + 1} rate-limited, switching to next key...`);
-          keyExhausted = true; // exit model loop, go to next key
-          lastError = new Error(errorMsg);
-          break;
-        }
-        
-        if (response.status >= 500 || errorMsg.toLowerCase().includes('high demand') || errorMsg.toLowerCase().includes('not found') || errorMsg.toLowerCase().includes('overloaded')) {
-          console.warn(`Model ${model} failed, falling back...`, errorMsg);
-          lastError = new Error(errorMsg);
-          continue; // try next model
-        }
-        
-        throw new Error(errorMsg); // unhandled error, let catch block handle it
-      } catch (err: any) {
-        if (err.name === 'AbortError' || (err.message && err.message.includes('abort'))) {
-           err = new Error('High demand (timeout after 90s)');
-        }
-        
-        if (err.message.includes('429') || err.message.toLowerCase().includes('quota') || err.message.toLowerCase().includes('limit')) {
-          if (err.message.includes('limit: 0')) {
-             console.warn(`Model ${model} not permitted (limit 0), falling back...`, err);
-             lastError = err;
-             continue; // try next model
-          }
-          console.warn(`🔄 Key ${keyIndex + 1} rate-limited, switching to next key...`);
-          keyExhausted = true;
-          lastError = err;
-          break; // go to next key
-        }
-        
-        if (err.message.includes('Failed to fetch') || err.message.toLowerCase().includes('high demand') || err.message.toLowerCase().includes('not found') || err.message.toLowerCase().includes('overloaded')) {
-           console.warn(`Model ${model} fetch failed, falling back...`, err);
-           lastError = err;
-           continue; // try next model
-        }
-        throw err; // throw unexpected errors completely
+function parseJsonWithRecovery<T>(raw: string): T {
+  const cleaned = extractJsonBlock(raw);
+  const fixAndParseJSON = (jsonStr: string) => {
+    let inString = false;
+    let escapeNext = false;
+    let res = '';
+    const stack: string[] = [];
+
+    for (let i = 0; i < jsonStr.length; i++) {
+      const char = jsonStr[i];
+      if (escapeNext) { res += char; escapeNext = false; continue; }
+      if (char === '\\') { res += char; escapeNext = true; continue; }
+      if (char === '"') { inString = !inString; res += char; continue; }
+
+      if (!inString) {
+        if (char === '{') stack.push('}');
+        else if (char === '[') stack.push(']');
+        else if (char === '}' || char === ']') stack.pop();
+      }
+
+      if (inString) {
+        if (char === '\n') res += '\\n';
+        else if (char === '\r') continue;
+        else if (char === '\t') res += '\\t';
+        else if (char.charCodeAt(0) < 32) continue;
+        else res += char;
+      } else {
+        res += char;
       }
     }
+
+    if (inString) res += '"';
+    res = res.replace(/,\s*$/, '');
+    while (stack.length > 0) {
+      res += stack.pop();
+    }
+    res = res.replace(/,\s*([\]}])/g, '$1');
+    return JSON.parse(res);
+  };
+
+  return fixAndParseJSON(cleaned);
+}
+
+async function callAiProxy(model: string, operation: 'generateContent' | 'predict', payload: Record<string, any>) {
+  if (!isSupabaseConfigured || !supabase) throw new Error('AI proxy requires a configured Supabase session');
+  const workspaceId = useAuthStore.getState().workspace?.id;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!workspaceId || !session?.access_token) throw new Error('Please sign in and select a workspace before using AI');
+
+  let response: Response;
+  try {
+    response = await fetch('/api/ai-proxy.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ workspace_id: workspaceId, model, operation, payload }),
+    });
+  } catch (networkErr: any) {
+    throw new Error(`AI proxy network error: ${networkErr?.message || 'Server unreachable'}`);
   }
-  
-  throw lastError || new Error('All Gemini API keys and models exhausted');
+
+  const contentType = response.headers.get('content-type') || '';
+  const rawResponse = await response.text();
+
+  if (/^\s*</.test(rawResponse) || !contentType.includes('json')) {
+    throw new Error(`AI proxy terhalang proteksi server / WAF (HTTP ${response.status} non-JSON). Pastikan endpoint /api/* di-whitelist pada Cloudflare WAF.`);
+  }
+
+  let data: any = null;
+  try {
+    data = rawResponse ? JSON.parse(rawResponse) : null;
+  } catch {
+    throw new Error('AI proxy returned invalid JSON.');
+  }
+
+  if (!response.ok) throw new Error(data?.error?.message || data?.error || `HTTP ${response.status}`);
+  if (!data || typeof data !== 'object') throw new Error('AI proxy mengembalikan respons kosong.');
+  if (data.error) throw new Error(data.error?.message || String(data.error));
+  return data;
+}
+
+export const callGeminiAPI = async (activeApiKey: string, payload: any, preferredModels?: string[]) => {
+  if (!activeApiKey || activeApiKey.length < 10) throw new Error('AI key is not configured');
+  let lastError: Error | null = null;
+  const modelsToTry = preferredModels && preferredModels.length > 0 ? preferredModels : GEMINI_MODELS;
+  const isDirectClientKey = activeApiKey !== '__server_managed__' && activeApiKey.startsWith('AIza');
+
+  for (const model of modelsToTry) {
+    try {
+      let data: any;
+
+      if (isDirectClientKey) {
+        // Direct call to Google Gemini REST API
+        const directUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(activeApiKey)}`;
+        const res = await Promise.race([
+          fetch(directUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          }),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Direct AI timeout after 60s')), 60000))
+        ]);
+        data = await res.json();
+        if (!res.ok) throw new Error(data?.error?.message || `Direct Gemini API error: HTTP ${res.status}`);
+      } else {
+        // Use server-side proxy
+        try {
+          data = await Promise.race([
+            callAiProxy(model, 'generateContent', payload),
+            new Promise<never>((_, reject) => setTimeout(() => reject(new Error('High demand (timeout after 90s)')), 90000))
+          ]);
+        } catch (proxyError: any) {
+          // If proxy fails and user provided an API key that is not server_managed, attempt direct fallback
+          if (activeApiKey !== '__server_managed__' && activeApiKey.length > 20) {
+            console.warn('AI proxy failed, falling back to direct Gemini API call...', proxyError);
+            const directUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(activeApiKey)}`;
+            const res = await fetch(directUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            });
+            data = await res.json();
+            if (!res.ok) throw proxyError;
+          } else {
+            throw proxyError;
+          }
+        }
+      }
+
+      const contentParts = data?.candidates?.[0]?.content?.parts;
+      if (!Array.isArray(contentParts) || contentParts.length === 0) {
+        const blockReason = data?.promptFeedback?.blockReason;
+        if (blockReason) throw new Error(`AI response blocked: ${blockReason}`);
+        throw new Error(`AI model ${model} returned no content`);
+      }
+      return data;
+    } catch (error: any) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      const message = lastError.message.toLowerCase();
+      const canTryNextModel = ['not found', 'overloaded', 'high demand', 'limit', 'rate', 'unavailable', 'returned no content', 'internal', 'waf', 'proteksi'].some(reason => message.includes(reason));
+      if (!canTryNextModel || message.includes('blocked')) throw lastError;
+    }
+  }
+  throw lastError || new Error('All AI models failed');
 };
 
 export const aiAgentService = {
@@ -137,10 +249,10 @@ export const aiAgentService = {
    * Returns a base64 data URI of the generated image.
    */
   generateImage: async (prompt: string, apiKey: string = ''): Promise<string> => {
-    const activeApiKey = apiKey || import.meta.env.VITE_GEMINI_API_KEY;
+    const activeApiKey = apiKey;
     
     if (!activeApiKey || activeApiKey === 'MY_GEMINI_API_KEY' || activeApiKey.length < 10) {
-      throw new Error("API Key Gemini tidak ditemukan atau tidak valid. Harap tambahkan API key di pengaturan AI.");
+      throw new Error("Gemini API key not found or invalid. Please add your API key in AI settings.");
     }
     
     const IMAGEN_MODELS = [
@@ -151,50 +263,20 @@ export const aiAgentService = {
     ];
 
     const MULTIMODAL_MODELS = [
-      'nano-banana-2',
-      'gemini-3.1-flash-image',
-      'nano-banana-pro',
-      'nano-banana',
-      'gemini-3.5-flash',
-      'gemini-2.5-flash'
+      'gemini-2.5-flash',
+      'gemini-2.0-flash-exp-image-generation',
+      'gemini-3.1-flash-image'
     ];
 
-    // Relay API logic
-    const relayEnabled = localStorage.getItem('gemini_relay_enabled') === 'true';
-    const relayKeys = relayEnabled ? JSON.parse(localStorage.getItem('gemini_relay_keys') || '[]') : [];
-    const allKeys = [activeApiKey, ...relayKeys].filter(k => k && k.length >= 10);
+    let lastError: Error | null = null;
 
-    let lastError = null;
-
-    for (let keyIndex = 0; keyIndex < allKeys.length; keyIndex++) {
-      const currentKey = allKeys[keyIndex];
-      let keyExhausted = false;
-
-      // 1. Try Imagen 4 models via :predict
-      for (const model of IMAGEN_MODELS) {
-        if (keyExhausted) break;
+    // 1. Try Imagen models via the server-side proxy.
+    for (const model of IMAGEN_MODELS) {
         try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:predict?key=${currentKey}`;
-          const response = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
+          const data = await callAiProxy(model, 'predict', {
               instances: [{ prompt: prompt }],
               parameters: { sampleCount: 1, aspectRatio: "16:9" }
-            })
           });
-          
-          const data = await response.json();
-          if (!response.ok) {
-             const errorMsg = data?.error?.message || `HTTP ${response.status}`;
-             if (response.status === 429 || errorMsg.toLowerCase().includes('quota') || errorMsg.toLowerCase().includes('limit')) {
-                console.warn(`🔄 Image Key ${keyIndex + 1} rate-limited, switching to next key...`);
-                keyExhausted = true;
-                throw new Error(errorMsg); // Exit inner loop
-             }
-             if (response.status === 404 || response.status === 400) continue;
-             throw new Error(errorMsg);
-          }
           
           const base64Image = data?.predictions?.[0]?.bytesBase64Encoded;
           if (base64Image) return `data:image/jpeg;base64,${base64Image}`;
@@ -203,15 +285,10 @@ export const aiAgentService = {
         }
       }
 
-      // 2. Try multimodal Gemini models via :generateContent
-      for (const model of MULTIMODAL_MODELS) {
-        if (keyExhausted) break;
+    // 2. Try multimodal Gemini models via the same proxy.
+    for (const model of MULTIMODAL_MODELS) {
         try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${currentKey}`;
-          const response = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
+          const data = await callAiProxy(model, 'generateContent', {
               contents: [{
                 role: "user",
                 parts: [{ text: prompt }]
@@ -219,29 +296,13 @@ export const aiAgentService = {
               generationConfig: {
                 responseModalities: ["IMAGE"]
               }
-            })
           });
-          
-          const data = await response.json();
-          if (!response.ok) {
-             const errorMsg = data?.error?.message || `HTTP ${response.status}`;
-             if (response.status === 429 || errorMsg.toLowerCase().includes('quota') || errorMsg.toLowerCase().includes('limit')) {
-                console.warn(`🔄 Image Key ${keyIndex + 1} rate-limited, switching to next key...`);
-                keyExhausted = true;
-                throw new Error(errorMsg); // Exit inner loop
-             }
-             if (response.status === 404 || response.status === 400) continue;
-             throw new Error(errorMsg);
-          }
           
           const base64Image = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
           if (base64Image) return `data:image/jpeg;base64,${base64Image}`;
         } catch (err: any) {
           lastError = err;
         }
-      }
-      
-      // If we didn't exhaust the key (meaning models just failed or not found), and we have more keys, we try next key.
     }
 
     if (lastError) {
@@ -259,10 +320,10 @@ export const aiAgentService = {
    * Improves or rewrites the provided text using the Gemini API.
    */
   improveText: async (text: string, prompt: string, apiKey: string = ''): Promise<string> => {
-    const activeApiKey = apiKey || import.meta.env.VITE_GEMINI_API_KEY;
+    const activeApiKey = apiKey;
     
     if (!activeApiKey || activeApiKey === 'MY_GEMINI_API_KEY' || activeApiKey.length < 10) {
-      throw new Error("API Key Gemini tidak ditemukan atau tidak valid. Harap tambahkan API key di pengaturan AI.");
+      throw new Error("Gemini API key not found or invalid. Please add your API key in AI settings.");
     }
     
     const systemPrompt = `You are a helpful AI assistant in a project management app. 
@@ -277,7 +338,7 @@ IMPORTANT: You MUST respond in the EXACT SAME LANGUAGE as the user's input/promp
         contents: [{ parts: [{ text: `${systemPrompt}\n\n${userContent}` }] }]
       });
 
-      const resultText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      const resultText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
       
       if (!resultText) {
         throw new Error("Invalid response format from Gemini API");
@@ -294,10 +355,10 @@ IMPORTANT: You MUST respond in the EXACT SAME LANGUAGE as the user's input/promp
    * Generates a list of subtasks based on task description and context.
    */
   generateSubtasksForTask: async (title: string, description: string, comments: string, apiKey: string = ''): Promise<string[]> => {
-    const activeApiKey = apiKey || import.meta.env.VITE_GEMINI_API_KEY;
+    const activeApiKey = apiKey;
     
     if (!activeApiKey || activeApiKey === 'MY_GEMINI_API_KEY' || activeApiKey.length < 10) {
-      throw new Error("API Key Gemini tidak ditemukan atau tidak valid. Harap tambahkan API key di pengaturan AI.");
+      throw new Error("Gemini API key not found or invalid. Please add your API key in AI settings.");
     }
     
     const systemPrompt = `You are an expert project manager. Break down the following task into 3-6 actionable subtasks.
@@ -313,7 +374,7 @@ IMPORTANT: You MUST respond in the EXACT SAME LANGUAGE as the user's input/promp
         contents: [{ parts: [{ text: `${systemPrompt}\n\n${userContent}` }] }]
       });
 
-      const resultText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      const resultText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
       
       if (!resultText) throw new Error("Invalid response format from Gemini API");
 
@@ -335,10 +396,10 @@ IMPORTANT: You MUST respond in the EXACT SAME LANGUAGE as the user's input/promp
    * Generates a Campaign Plan by calling the Gemini API and parsing the JSON.
    */
   generateCampaignPlan: async (prompt: string, context: any, apiKey: string, knowledgeFiles: any[] = []): Promise<any> => {
-    const activeApiKey = apiKey || import.meta.env.VITE_GEMINI_API_KEY;
+    const activeApiKey = apiKey;
     
     if (!activeApiKey || activeApiKey === 'MY_GEMINI_API_KEY' || activeApiKey.length < 10) {
-      throw new Error("API Key Gemini tidak ditemukan atau tidak valid. Harap tambahkan API key di pengaturan AI.");
+      throw new Error("Gemini API key not found or invalid. Please add your API key in AI settings.");
     }
 
     const systemPrompt = `You are a super-powered Media Workflow Assistant. 
@@ -432,8 +493,8 @@ Create a realistic, extremely detailed, and professional high-level plan based o
           maxOutputTokens: 8192,
           responseMimeType: "application/json"
         }
-      }, ['gemini-3.5-flash', 'gemini-2.5-flash']);
-      let generatedText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      }, ['gemini-2.5-flash', 'gemini-2.5-pro']);
+      let generatedText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     
     if (!generatedText) {
       throw new Error("AI did not return any content.");
@@ -491,10 +552,22 @@ Create a realistic, extremely detailed, and professional high-level plan based o
 
     try {
       const plan = fixAndParseJSON(cleanText);
+      if (!plan || typeof plan !== 'object' || !plan.campaign || typeof plan.campaign !== 'object') {
+        throw new Error('Campaign object is missing');
+      }
+      if (!plan.campaign.title && !plan.campaign.name) {
+        throw new Error('Campaign title is missing');
+      }
+      plan.campaign.title = plan.campaign.title || plan.campaign.name;
+      plan.publication_goals = Array.isArray(plan.publication_goals) ? plan.publication_goals : [];
+      plan.meetings = Array.isArray(plan.meetings) ? plan.meetings : [];
+      plan.automations = Array.isArray(plan.automations) ? plan.automations : [];
+      plan.batch_plan = plan.batch_plan && typeof plan.batch_plan === 'object' ? plan.batch_plan : { batches: [] };
+      plan.batch_plan.batches = Array.isArray(plan.batch_plan.batches) ? plan.batch_plan.batches : [];
       return plan;
     } catch (e: any) {
       console.error("Invalid JSON from AI:", generatedText, e);
-      throw new Error(`AI returned invalid JSON format. Pastikan prompt Anda tidak menghasilkan terlalu banyak output yang terpotong.`);
+      throw new Error(`AI returned invalid JSON format. Make sure your prompt does not produce too much output, which gets truncated.`);
     }
     } catch (err: any) {
       throw err;
@@ -502,13 +575,149 @@ Create a realistic, extremely detailed, and professional high-level plan based o
   },
 
   /**
+   * Generate a Figma-like brainstorming blueprint that maps app features into
+   * a clean board structure with sections and connected ideas.
+   */
+  generateBrainstormBlueprint: async (
+    prompt: string,
+    context: {
+      workspace_name?: string;
+      board_name?: string;
+      board_description?: string;
+      existing_nodes?: string[];
+      current_features?: Array<{ id: string; label: string }>;
+    },
+    apiKey: string,
+    layout: 'columns' | 'radial' | 'swimlane' = 'columns'
+  ): Promise<BrainstormingBlueprint> => {
+    const activeApiKey = apiKey;
+
+    if (!activeApiKey || activeApiKey === 'MY_GEMINI_API_KEY' || activeApiKey.length < 10) {
+      throw new Error("Gemini API key not found or invalid. Please add your API key in AI settings.");
+    }
+
+    const featureCatalog = context.current_features && context.current_features.length > 0
+      ? context.current_features
+      : BRAINSTORM_FEATURE_CATALOG;
+
+    const systemPrompt = `You are a senior product designer creating a clean, Figma-like brainstorming board for a media operations app.
+Your job is to turn the user's prompt into a structured board blueprint that feels polished, practical, and easy to export.
+Use only the app feature catalog provided below. Do not invent unrelated modules.
+
+Design rules:
+- Keep titles short, clear, and professional.
+- Group ideas into 4 to 6 sections.
+- Each section should contain 3 to 5 actionable items.
+- The board should focus on existing app capabilities such as dashboard, tasks, campaigns, reports, chat, AI assistant, settings, and admin tools.
+- Output in the same language as the user's prompt.
+- Use plain, common names that a product team would actually use.
+- Keep the layout clean and balanced, like a FigJam/Figma brainstorming board.
+
+Output ONLY valid JSON matching the exact schema below. No markdown fences, no commentary.
+
+SCHEMA:
+{
+  "title": "string",
+  "description": "string",
+  "layout": "columns | radial | swimlane",
+  "sections": [
+    {
+      "title": "string",
+      "summary": "string",
+      "featureRef": "string (optional)",
+      "items": [
+        {
+          "title": "string",
+          "description": "string",
+          "featureRef": "string (optional)"
+        }
+      ]
+    }
+  ]
+}
+
+Feature Catalog:
+${JSON.stringify(featureCatalog)}
+
+Workspace Context:
+${JSON.stringify(context)}
+
+User Prompt:
+${prompt}
+
+Return a blueprint that can be directly turned into a visual board.`;
+
+    const data = await callGeminiAPI(activeApiKey, {
+      contents: [
+        {
+          role: 'user',
+          parts: [{ text: systemPrompt }],
+        }
+      ],
+      generationConfig: {
+        temperature: 0.65,
+        maxOutputTokens: 4096,
+        responseMimeType: 'application/json',
+      }
+    }, ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3.1-pro']);
+
+    const generatedText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!generatedText) {
+      throw new Error('AI did not return any content for brainstorming blueprint.');
+    }
+
+    try {
+      const parsed = parseJsonWithRecovery<BrainstormingBlueprint>(generatedText);
+
+      const layoutValue = ['columns', 'radial', 'swimlane'].includes(parsed.layout as string)
+        ? parsed.layout
+        : layout;
+
+      const sections = Array.isArray(parsed.sections)
+        ? parsed.sections
+            .filter(section => section && typeof section === 'object' && typeof section.title === 'string')
+            .map(section => ({
+              title: String(section.title).trim(),
+              summary: String(section.summary || '').trim(),
+              featureRef: typeof section.featureRef === 'string' ? section.featureRef : undefined,
+              items: Array.isArray(section.items)
+                ? section.items
+                    .filter((item: any) => item && typeof item === 'object' && typeof item.title === 'string')
+                    .slice(0, 5)
+                    .map((item: any) => ({
+                      title: String(item.title).trim(),
+                      description: String(item.description || '').trim(),
+                      featureRef: typeof item.featureRef === 'string' ? item.featureRef : undefined,
+                    }))
+                : [],
+            }))
+            .slice(0, 6)
+        : [];
+
+      if (sections.length === 0) {
+        throw new Error('AI returned an empty brainstorm structure.');
+      }
+
+      return {
+        title: parsed.title?.trim() || context.board_name || 'AI Brainstorm Board',
+        description: parsed.description?.trim() || 'Structured brainstorm generated by AI.',
+        layout: layoutValue,
+        sections,
+      };
+    } catch (error) {
+      console.error('Invalid JSON from brainstorming AI:', generatedText, error);
+      throw new Error('AI returned invalid JSON for brainstorming board.');
+    }
+  },
+
+  /**
    * Stage 2: Generate a specific batch of tasks based on the instruction
    */
   generateTaskBatch: async (campaignContext: any, batchInstruction: string, promptLanguage: string, apiKey: string, previousTasksContext: string = '', knowledgeFiles: any[] = [], detailLevel: 'short' | 'detailed' = 'detailed'): Promise<any> => {
-    const activeApiKey = apiKey || import.meta.env.VITE_GEMINI_API_KEY;
+    const activeApiKey = apiKey;
     
     if (!activeApiKey || activeApiKey === 'MY_GEMINI_API_KEY' || activeApiKey.length < 10) {
-      throw new Error("API Key Gemini tidak ditemukan atau tidak valid.");
+      throw new Error("Gemini API key not found or invalid.");
     }
 
     const detailInstruction = detailLevel === 'detailed' 
@@ -574,8 +783,8 @@ ${JSON.stringify(campaignContext)}`;
           maxOutputTokens: 8192,
           responseMimeType: "application/json"
         }
-      }, ['gemini-3.1-pro', 'gemini-2.5-pro', 'gemini-3.5-flash', 'gemini-2.5-flash']);
-      let generatedText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      }, ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-3.1-pro']);
+      let generatedText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     
       if (!generatedText) throw new Error("AI did not return any content for task batch.");
 
@@ -706,7 +915,7 @@ ${JSON.stringify(campaignContext)}`;
         }
 
         if (extractedTasks.length === 0) {
-           throw new Error("Format AI tidak sesuai: " + JSON.stringify(parsed).substring(0, 80));
+           throw new Error("AI format mismatch: " + JSON.stringify(parsed).substring(0, 80));
         }
         
         return extractedTasks;
@@ -813,16 +1022,16 @@ ${JSON.stringify(campaignContext)}`;
     try {
       // 1. Create Campaign (always required if executing a campaign plan)
       let campaignId = null;
-      if (selections['campaign'] && plan.campaign) {
+      if (selections['campaign']) {
         const campPayload = {
           workspace_id: workspaceId,
-          name: plan.campaign.title || 'AI Campaign',
-          description: plan.campaign.description,
-          campaign_type: plan.campaign.objective || 'Social Media',
+          name: plan.campaign?.title || 'AI Generated Campaign',
+          description: plan.campaign?.description || 'Campaign generated by AI Assistant',
+          campaign_type: plan.campaign?.objective || 'Social Media',
           owner_id: finalUserId,
           status: 'Planning',
-          start_date: plan.campaign.start_date || null,
-          due_date: plan.campaign.end_date || null
+          start_date: plan.campaign?.start_date || null,
+          due_date: plan.campaign?.end_date || null
         };
         const campaign = await campaignService.createCampaign(campPayload);
         campaignId = campaign.id;

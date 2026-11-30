@@ -1,7 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { Workspace, CampaignMember, Task } from '../types';
 import { decryptMessage, encryptMessage, generateEncryptionKey } from './encryptionService';
-import { generateSecureFileName } from '../lib/cryptoUtils';
 
 export interface ChatChannel {
   id: string;
@@ -76,6 +75,42 @@ export interface ChatMessage {
   parent_id?: string | null;
 }
 
+function normalizePrivateChannel(channel: ChatChannel, userId?: string): ChatChannel {
+  if (channel.channel_type !== 'private' || !userId) return channel;
+  const participantIds = Array.isArray(channel.metadata?.dm_user_ids) ? channel.metadata.dm_user_ids : [];
+  const partnerId = participantIds.find((participantId: string) => participantId !== userId);
+  return partnerId
+    ? { ...channel, metadata: { ...channel.metadata, dm_partner_id: partnerId } }
+    : channel;
+}
+
+function extractChatAttachmentPath(attachment: any): string | null {
+  if (typeof attachment?.storagePath === 'string' && attachment.storagePath) return attachment.storagePath;
+  if (typeof attachment?.url !== 'string') return null;
+  const match = attachment.url.match(/\/object\/(?:public|sign)\/chat-attachments\/([^?]+)/)
+    || attachment.url.match(/chat-attachments\/([^?]+)/);
+  return match?.[1] ? decodeURIComponent(match[1]) : null;
+}
+
+async function resolveChatAttachment(message: ChatMessage): Promise<ChatMessage> {
+  const attachment = message.metadata?.attachment;
+  const storagePath = extractChatAttachmentPath(attachment);
+  if (!attachment || !storagePath || !supabase) return message;
+
+  const { data, error } = await supabase.storage
+    .from('chat-attachments')
+    .createSignedUrl(storagePath, 60 * 60);
+  if (error || !data?.signedUrl) return message;
+
+  return {
+    ...message,
+    metadata: {
+      ...message.metadata,
+      attachment: { ...attachment, storagePath, url: data.signedUrl }
+    }
+  };
+}
+
 export const chatService = {
   listChatChannels: async (workspaceId: string): Promise<ChatChannel[]> => {
     if (!isSupabaseConfigured || !supabase) return [];
@@ -95,21 +130,40 @@ export const chatService = {
     
     if (!data) return [];
     
-    return data.filter((c: any) => {
+    const visibleChannels = data.filter((c: any) => {
       const isMember = c.chat_channel_members && c.chat_channel_members.some((m: any) => m.user_id === user?.id);
       
       // Always include if user is a member
       if (isMember) return true;
       
-      // If user is not a member, ONLY include the 'general' workspace channel by default
-      if (!c.is_private && c.name === 'general' && c.channel_type === 'workspace') return true;
+      // Include non-private workspace/campaign channels
+      if (!c.is_private && (c.channel_type === 'workspace' || c.channel_type === 'campaign')) return true;
       
       return false;
+    }).map((channel: ChatChannel) => normalizePrivateChannel(channel, user?.id));
+
+    const privatePartners = new Set<string>();
+    return visibleChannels.filter(channel => {
+      if (channel.channel_type !== 'private') return true;
+      const partnerId = channel.metadata?.dm_partner_id;
+      if (!partnerId) return true;
+      if (privatePartners.has(partnerId)) return false;
+      privatePartners.add(partnerId);
+      return true;
     });
+  },
+
+  getOrCreateCampaignChannel: async (workspaceId: string, campaignId: string, campaignName: string): Promise<ChatChannel> => {
+    if (!isSupabaseConfigured || !supabase) throw new Error('Supabase is not configured');
+    
+    // Import chatContextService lazily to avoid circular imports
+    const { chatContextService } = await import('./chatContextService');
+    return chatContextService.getOrCreateContextChannel('campaign', campaignId, workspaceId);
   },
 
   getChannel: async (channelId: string): Promise<ChatChannel | null> => {
     if (!isSupabaseConfigured || !supabase) return null;
+    const { data: { user } } = await supabase.auth.getUser();
     const { data, error } = await supabase
       .from('chat_channels')
       .select('*')
@@ -120,7 +174,7 @@ export const chatService = {
       console.error('Error fetching chat channel:', error);
       throw error;
     }
-    return data;
+    return data ? normalizePrivateChannel(data, user?.id) : null;
   },
 
   createChannel: async (payload: Partial<ChatChannel>): Promise<ChatChannel> => {
@@ -134,6 +188,10 @@ export const chatService = {
     const channelData = {
       ...payload,
       created_by: user?.id,
+      is_private: payload.is_private ?? false,
+      channel_type: payload.channel_type || 'workspace',
+      context_type: payload.context_type || (payload.campaign_id ? 'campaign' : (payload.team_id ? 'team' : null)),
+      context_id: payload.context_id || payload.campaign_id || payload.team_id || null,
       metadata: {
         ...(payload.metadata || {}),
         encryption_key: encryptionKey
@@ -153,12 +211,17 @@ export const chatService = {
 
     // Automatically join creator as owner/admin of this channel
     if (data && user?.id) {
-      await supabase.from('chat_channel_members').insert([{
+      const { error: memberError } = await supabase.from('chat_channel_members').insert([{
         workspace_id: data.workspace_id,
         channel_id: data.id,
         user_id: user.id,
         role: 'owner'
       }]);
+      if (memberError) {
+        // Avoid returning a channel the creator cannot subsequently open.
+        await supabase.from('chat_channels').delete().eq('id', data.id);
+        throw memberError;
+      }
     }
 
     return data;
@@ -278,7 +341,7 @@ export const chatService = {
       console.error('Error fetching chat messages:', error);
       throw error;
     }
-    return data || [];
+    return Promise.all((data || []).map((message: ChatMessage) => resolveChatAttachment(message)));
   },
 
   sendMessage: async (channelId: string, content: string, metadata = {}, parentId?: string | null): Promise<ChatMessage> => {
@@ -375,74 +438,88 @@ export const chatService = {
     if (!isSupabaseConfigured || !supabase) throw new Error('Supabase is not configured');
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error('Not authenticated');
+    const encryptionKey = await generateEncryptionKey();
+    const { data, error } = await supabase.rpc('get_or_create_private_channel', {
+      p_workspace_id: workspaceId,
+      p_target_user_id: targetUserId,
+      p_encryption_key: encryptionKey
+    });
 
-    // 1. Find if a private channel exists between these two users
-    const { data: myPrivateChannels, error: listError } = await supabase
-      .from('chat_channel_members')
-      .select('channel_id, chat_channels!inner(id, channel_type, workspace_id)')
-      .eq('user_id', user.id)
-      .eq('chat_channels.channel_type', 'private')
-      .eq('chat_channels.workspace_id', workspaceId);
+    if (error) {
+      const rpcUnavailable = error.code === 'PGRST202' || error.message?.toLowerCase().includes('get_or_create_private_channel');
+      if (!rpcUnavailable) {
+        console.error('Error creating private channel:', error);
+        throw error;
+      }
 
-    if (listError) {
-      console.error('Error listing private channels:', listError);
-      throw listError;
-    }
-
-    const channelIds = myPrivateChannels?.map(m => m.channel_id) || [];
-
-    if (channelIds.length > 0) {
-      const { data: sharedChannel, error: checkError } = await supabase
-        .from('chat_channel_members')
-        .select('channel_id, chat_channels(*)')
-        .in('channel_id', channelIds)
-        .eq('user_id', targetUserId)
+      const { data: membership } = await supabase
+        .from('workspace_members')
+        .select('role')
+        .eq('workspace_id', workspaceId)
+        .eq('user_id', user.id)
+        .eq('status', 'active')
         .maybeSingle();
 
-      if (checkError) {
-        console.error('Error checking shared channels:', checkError);
-        throw checkError;
+      if (!membership || !['owner', 'admin', 'editor'].includes(membership.role)) {
+        throw new Error('Private chat needs the database migration 049_private_chat_membership_rpc.sql.');
       }
 
-      if (sharedChannel && sharedChannel.chat_channels) {
-        return sharedChannel.chat_channels as any;
+      const { data: existingChannel, error: existingChannelError } = await supabase
+        .from('chat_channels')
+        .select('*')
+        .eq('workspace_id', workspaceId)
+        .eq('channel_type', 'private')
+        .contains('metadata', { dm_user_ids: [user.id, targetUserId] })
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      if (existingChannelError) throw existingChannelError;
+      if (existingChannel) return normalizePrivateChannel(existingChannel, user.id);
+
+      const [{ data: targetProfile }, { data: myProfile }] = await Promise.all([
+        supabase.from('profiles').select('full_name').eq('id', targetUserId).maybeSingle(),
+        supabase.from('profiles').select('full_name').eq('id', user.id).maybeSingle()
+      ]);
+      const targetName = targetProfile?.full_name || 'User';
+      const myName = myProfile?.full_name || 'Me';
+      const fallbackChannel = await chatService.createChannel({
+        workspace_id: workspaceId,
+        name: `${myName.split(' ')[0]} & ${targetName.split(' ')[0]}`,
+        description: 'Direct message thread',
+        channel_type: 'private',
+        is_private: true,
+        metadata: { dm_user_ids: [user.id, targetUserId], encryption_key: encryptionKey }
+      });
+      const { error: memberError } = await supabase.from('chat_channel_members').insert([{
+        workspace_id: workspaceId,
+        channel_id: fallbackChannel.id,
+        user_id: targetUserId,
+        role: 'member'
+      }]);
+      if (memberError) {
+        console.error('Error adding private chat recipient:', memberError);
+        throw new Error('Could not add the recipient to the private chat. Apply migration 049_private_chat_membership_rpc.sql.');
       }
+      return normalizePrivateChannel(fallbackChannel, user.id);
     }
 
-    // 2. If no private channel exists, create one
-    const { data: targetProfile } = await supabase
-      .from('profiles')
-      .select('full_name')
-      .eq('id', targetUserId)
-      .single();
+    const channel = (Array.isArray(data) ? data[0] : data) as ChatChannel | undefined;
+    if (!channel) throw new Error('Private channel was not returned');
+    return normalizePrivateChannel(channel, user.id);
+  },
 
-    const { data: myProfile } = await supabase
-      .from('profiles')
-      .select('full_name')
-      .eq('id', user.id)
-      .single();
-
-    const targetName = targetProfile?.full_name || 'User';
-    const myName = myProfile?.full_name || 'Me';
-
-    const newChan = await chatService.createChannel({
-      workspace_id: workspaceId,
-      name: `${myName.split(' ')[0]} & ${targetName.split(' ')[0]}`,
-      description: `Direct message thread between ${myName} and ${targetName}`,
-      channel_type: 'private',
-      is_private: true,
-      metadata: { dm_user_ids: [user.id, targetUserId], dm_partner_id: targetUserId }
-    } as any);
-
-    // Add target user as member
-    await supabase.from('chat_channel_members').insert([{
-      workspace_id: workspaceId,
-      channel_id: newChan.id,
-      user_id: targetUserId,
-      role: 'member'
-    }]);
-
-    return newChan;
+  subscribeToMyChannelMemberships: (workspaceId: string, userId: string, callback: () => void) => {
+    if (!isSupabaseConfigured || !supabase) return null;
+    return supabase
+      .channel(`chat-memberships-${workspaceId}-${userId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'chat_channel_members', filter: `user_id=eq.${userId}` },
+        payload => {
+          if ((payload.new as any)?.workspace_id === workspaceId || (payload.old as any)?.workspace_id === workspaceId) callback();
+        }
+      )
+      .subscribe();
   },
 
   editMessage: async (messageId: string, content: string): Promise<ChatMessage> => {
@@ -488,11 +565,13 @@ export const chatService = {
     if (!isSupabaseConfigured || !supabase) throw new Error('Supabase is not configured');
 
     // Check and remove attachment from storage if exists
-    const { data: msg } = await supabase.from('chat_messages').select('metadata').eq('id', messageId).single();
-    if (msg?.metadata?.attachment?.url) {
-      const urlMatches = msg.metadata.attachment.url.match(/chat-attachments\/(.+)$/);
-      if (urlMatches && urlMatches[1]) {
-        await supabase.storage.from('chat-attachments').remove([urlMatches[1]]);
+    const { data: msg } = await supabase.from('chat_messages').select('workspace_id, metadata').eq('id', messageId).single();
+    if (msg?.metadata?.attachment) {
+      const storagePath = extractChatAttachmentPath(msg.metadata.attachment);
+      if (storagePath) await supabase.storage.from('chat-attachments').remove([storagePath]);
+      else if (msg.metadata.attachment.url) {
+        const { storageService: storage } = await import('./storageService');
+        await storage.deleteFromCpanel(msg.metadata.attachment.url, msg.workspace_id).catch(() => false);
       }
     }
 
@@ -534,26 +613,10 @@ export const chatService = {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error('Not authenticated');
 
-    const { data: messages, error: fetchError } = await supabase
-      .from('chat_messages')
-      .select('id, metadata')
-      .eq('channel_id', channelId);
-
-    if (fetchError) throw fetchError;
-    if (!messages || messages.length === 0) return;
-
-    const messagesToUpdate = messages.filter(msg => {
-      const deletedFor = Array.isArray(msg.metadata?.deleted_for) ? msg.metadata.deleted_for : [];
-      return !deletedFor.includes(user.id);
+    const { error } = await supabase.rpc('hide_chat_channel_history', {
+      p_channel_id: channelId
     });
-
-    if (messagesToUpdate.length === 0) return;
-
-    await Promise.all(messagesToUpdate.map(async (msg) => {
-      return supabase.rpc('hide_chat_message', {
-        p_message_id: msg.id
-      });
-    }));
+    if (error) throw error;
   },
 
   addReaction: async (messageId: string, emoji: string): Promise<ChatMessageReaction> => {
@@ -744,8 +807,12 @@ export const chatService = {
         .single();
       const senderName = senderProfile?.full_name || user?.user_metadata?.full_name || 'A teammate';
 
-      const { data: profiles } = await supabase.from('profiles').select('id, full_name, email');
-      if (profiles) {
+      const { data: members } = await supabase
+        .from('workspace_members')
+        .select('profiles(id, full_name, email)')
+        .eq('workspace_id', channel?.workspace_id);
+      const profiles = (members || []).map(m => m.profiles).filter(Boolean) as any[];
+      if (profiles && profiles.length > 0) {
         for (const p of profiles) {
           if (p.id === user?.id) continue;
           
@@ -820,40 +887,25 @@ export const chatService = {
   },
 
   // ─── File Attachment Upload ────────────────────────────────────────────────
-  uploadFileAttachment: async (file: File, workspaceId: string): Promise<{ url: string; name: string; size: number; mimeType: string }> => {
-    const { storageService: storage } = await import('./storageService');
-    
-    if (storage.isCpanelStorageConfigured()) {
-      const publicUrl = await storage.uploadToCpanel(file, `comments/${workspaceId}`);
-      return { url: publicUrl, name: file.name, size: file.size, mimeType: file.type };
-    }
-
+  uploadFileAttachment: async (
+    file: File, 
+    workspaceId: string, 
+    channelId: string,
+    onProgress?: (percent: number) => void
+  ): Promise<{ url: string; storagePath?: string; name: string; size: number; mimeType: string }> => {
     if (!isSupabaseConfigured || !supabase) throw new Error('Supabase not configured');
 
-    const ext = file.name.split('.').pop() || 'bin';
-    const uniqueName = generateSecureFileName(Date.now().toString(), ext);
-    const path = `${workspaceId}/${uniqueName}`;
-
-    const { error: uploadError } = await supabase.storage
-      .from('chat-attachments')
-      .upload(path, file, { contentType: file.type, upsert: false });
-
-    if (uploadError) {
-      console.error('Storage upload error:', uploadError);
-      throw uploadError;
-    }
-
-    const { data: urlData } = supabase.storage
-      .from('chat-attachments')
-      .getPublicUrl(path);
-
-    return { url: urlData.publicUrl, name: file.name, size: file.size, mimeType: file.type };
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error('Not authenticated');
+    const { storageService: storage } = await import('./storageService');
+    const { url, storagePath } = await storage.uploadFile(file, workspaceId, `chat/${channelId}/${user.id}`, onProgress);
+    return { url, storagePath, name: file.name, size: file.size, mimeType: file.type };
   },
 
   sendMessageWithAttachment: async (
     channelId: string,
     content: string,
-    attachment: { url: string; name: string; size: number; mimeType: string },
+    attachment: { url: string; storagePath?: string; name: string; size: number; mimeType: string },
     parentId?: string | null
   ): Promise<ChatMessage> => {
     if (!isSupabaseConfigured || !supabase) throw new Error('Supabase not configured');
@@ -871,7 +923,16 @@ export const chatService = {
       finalContent = await encryptMessage(finalContent, encryptionKey);
     }
 
-    const attachmentType = attachment.mimeType.startsWith('image/') ? 'image' : 'pdf';
+    const mime = (attachment.mimeType || '').toLowerCase();
+    const attachmentType = mime.startsWith('image/')
+      ? 'image'
+      : mime.startsWith('video/')
+      ? 'video'
+      : mime.startsWith('audio/')
+      ? 'audio'
+      : mime === 'application/pdf' || attachment.name?.toLowerCase().endsWith('.pdf')
+      ? 'pdf'
+      : 'file';
 
     const { data, error } = await supabase
       .from('chat_messages')
@@ -889,6 +950,12 @@ export const chatService = {
 
     if (error) {
       console.error('Error sending message with attachment:', error);
+      if (attachment.storagePath) {
+        await supabase.storage.from('chat-attachments').remove([attachment.storagePath]).catch(() => null);
+      } else if (attachment.url && channel?.workspace_id) {
+        const { storageService: storage } = await import('./storageService');
+        await storage.deleteFromCpanel(attachment.url, channel.workspace_id).catch(() => false);
+      }
       throw error;
     }
     return data;
@@ -898,13 +965,13 @@ export const chatService = {
     if (!isSupabaseConfigured || !supabase) throw new Error('Supabase not configured');
     
     // Delete file from storage bucket if it exists
-    if (currentMetadata?.attachment?.url) {
+    if (currentMetadata?.attachment) {
       const attachmentUrl = currentMetadata.attachment.url;
-      const urlMatches = attachmentUrl.match(/chat-attachments\/(.+)$/);
-      
-      if (urlMatches && urlMatches[1]) {
-        await supabase.storage.from('chat-attachments').remove([urlMatches[1]]);
-      } else {
+      const storagePath = extractChatAttachmentPath(currentMetadata.attachment);
+
+      if (storagePath) {
+        await supabase.storage.from('chat-attachments').remove([storagePath]);
+      } else if (attachmentUrl) {
         // Might be a cPanel upload
         const { storageService: storage } = await import('./storageService');
         if (storage.isCpanelDeleteConfigured()) {

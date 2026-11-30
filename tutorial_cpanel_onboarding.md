@@ -1,10 +1,10 @@
-# 🚀 Panduan Lengkap Instalasi MediaFlow Pro (cPanel & Supabase)
+# 🚀 panduan lengkap instalasi mediaflow pro (cpanel & supabase)
 
 Selamat datang di panduan instalasi MediaFlow Pro! Dokumen ini akan membimbing Anda langkah demi langkah untuk menginstal aplikasi di *hosting* cPanel Anda, menghubungkannya ke Supabase, dan menyelesaikan pengaturan melalui *Onboarding Wizard*.
 
 ---
 
-## Tahap 1: Persiapan Database Supabase
+## tahap 1: persiapan database supabase
 
 Sebelum mengunggah aplikasi ke cPanel, Anda perlu menyiapkan *backend* (database) menggunakan Supabase.
 
@@ -28,7 +28,7 @@ Sebelum mengunggah aplikasi ke cPanel, Anda perlu menyiapkan *backend* (database
 
 ---
 
-## Tahap 2: Instalasi di cPanel
+## tahap 2: instalasi di cpanel
 
 Sekarang kita akan mengunggah *file* aplikasi web MediaFlow Pro ke *hosting* cPanel Anda.
 
@@ -59,7 +59,7 @@ Sekarang kita akan mengunggah *file* aplikasi web MediaFlow Pro ke *hosting* cPa
 
 ---
 
-## Tahap 3: Keamanan Server & DNS (Wajib)
+## tahap 3: keamanan server & dns (wajib)
 
 Untuk mencapai standar keamanan tingkat *Enterprise* dan menghindari pencurian data, Anda **wajib** melakukan pengaturan keamanan tambahan di cPanel dan manajemen DNS (Cloudflare/Provider Domain) Anda:
 
@@ -77,7 +77,7 @@ Untuk mencapai standar keamanan tingkat *Enterprise* dan menghindari pencurian d
 
 ---
 
-## Tahap 4: Pengaturan via Onboarding Wizard
+## tahap 4: pengaturan via onboarding wizard
 
 Setelah *file* terunggah dan keamanan dasar disetel, aplikasi web Anda kini sudah bisa diakses!
 
@@ -102,7 +102,7 @@ Setelah *file* terunggah dan keamanan dasar disetel, aplikasi web Anda kini suda
 
 ---
 
-## Tahap 4: Mengaktifkan Edge Functions (Fitur Email & Lisensi)
+## tahap 4: mengaktifkan edge functions (fitur email & lisensi)
 
 Agar fitur pengiriman email (SMTP), manajemen tiket, dan verifikasi lisensi berjalan lancar, Anda harus melakukan *deploy Edge Functions* dari terminal (Command Prompt/Mac Terminal) di komputer Anda, menggunakan *source code* (kode sumber) aplikasi.
 

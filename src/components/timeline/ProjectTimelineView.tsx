@@ -54,10 +54,10 @@ interface DependencyRelation {
 
 const getPriorityColor = (priority: string) => {
   switch (priority) {
-    case 'Urgent': return 'from-rose-500 to-red-600 dark:from-rose-600 dark:to-red-700 text-white';
-    case 'High': return 'from-amber-500 to-orange-600 dark:from-amber-600 dark:to-orange-700 text-white';
-    case 'Medium': return 'from-indigo-500 to-blue-600 dark:from-indigo-600 dark:to-blue-700 text-white';
-    default: return 'from-slate-400 to-slate-500 dark:from-slate-600 dark:to-slate-700 text-white';
+    case 'Urgent': return 'bg-rose-500 dark:bg-rose-600 text-white';
+    case 'High': return 'bg-amber-500 dark:bg-amber-600 text-white';
+    case 'Medium': return 'bg-indigo-600 text-white';
+    default: return 'bg-slate-400 dark:bg-slate-600 text-white';
   }
 };
 
@@ -467,13 +467,13 @@ export function ProjectTimelineView({ projectId, filterText = '' }: ProjectTimel
           
           <div className="hidden md:flex items-center gap-4 text-xs text-slate-400 font-medium">
              <div className="flex items-center gap-1.5">
-               <span className="w-3 h-3 rounded bg-gradient-to-r from-rose-500 to-red-600 block shadow-sm" /> Urgent
+               <span className="w-3 h-3 rounded bg-indigo-600 block shadow-sm" /> Urgent
              </div>
              <div className="flex items-center gap-1.5">
-               <span className="w-3 h-3 rounded bg-gradient-to-r from-amber-500 to-orange-600 block shadow-sm" /> High
+               <span className="w-3 h-3 rounded bg-indigo-600 block shadow-sm" /> High
              </div>
              <div className="flex items-center gap-1.5">
-               <span className="w-3 h-3 rounded bg-gradient-to-r from-indigo-500 to-blue-600 block shadow-sm" /> Medium
+               <span className="w-3 h-3 rounded bg-indigo-600 block shadow-sm" /> Medium
              </div>
           </div>
         </div>
@@ -714,10 +714,10 @@ export function ProjectTimelineView({ projectId, filterText = '' }: ProjectTimel
                         left: left, 
                         width: width
                       }}
-                      className="absolute h-8 rounded-full shadow-sm hover:shadow-md hover:scale-[1.01] hover:brightness-105 active:scale-100 transition-all select-none flex items-center justify-between px-3 cursor-pointer group bg-gradient-to-r relative overflow-hidden"
+                      className="absolute h-8 rounded-full shadow-sm hover:shadow-md hover:scale-[1.01] hover:brightness-105 active:scale-100 transition-all select-none flex items-center justify-between px-3 cursor-pointer group relative overflow-hidden"
                       onClick={() => setSelectedTask(task.id)}
                     >
-                      <div className={`absolute inset-0 bg-gradient-to-r ${barColor} opacity-90`} />
+                      <div className={`absolute inset-0 ${barColor} opacity-90`} />
 
                       <div className="relative z-10 flex items-center gap-1.5 min-w-0 pr-2">
                         {hasBlockers && <Clock size={12} className="text-white animate-pulse" />}

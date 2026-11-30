@@ -1,3 +1,5 @@
+import { isSupabaseConfigured } from '../lib/supabase';
+import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuthStore } from '../store/authStore';
 import { useAppStore } from '../store/appStore';
@@ -46,8 +48,8 @@ type TabType = 'capacity' | 'teams' | 'members' | 'invitations';
 // ============================================================================
 export function TeamCapacityPage() {
   const { workspace: authWorkspace, profile: currentUser, initialized } = useAuthStore();
-  const { currentWorkspace } = useAppStore();
-  const activeWorkspace = authWorkspace || currentWorkspace;
+  const { currentWorkspace } = useDemoStore();
+  const activeWorkspace = (isSupabaseConfigured ? authWorkspace : currentWorkspace);
 
   const [activeTab, setActiveTab] = useState<TabType>('capacity');
 
@@ -132,12 +134,12 @@ export function TeamCapacityPage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
+    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
       {/* Header */}
-      <div className="flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
-        <div>
+      <div className="page-command-bar flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
+        <div className="page-command-title">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
               <Users size={18} className="text-white" />
             </div>
             Team Capacity & Management
@@ -146,7 +148,7 @@ export function TeamCapacityPage() {
             Manage teams, members, workload, and campaign access in one workspace.
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0 w-full sm:w-auto justify-between sm:justify-start">
+        <div className="page-command-actions flex items-center gap-2 flex-shrink-0 w-full sm:w-auto justify-between sm:justify-start">
           <button type="button" 
             onClick={loadData}
             className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl text-sm font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition-all flex items-center gap-1.5"
@@ -316,7 +318,7 @@ function CapacityTab({ capacities, campaigns, allMembers, teams, teamMembersMapp
                     {member.avatar_url ? (
                       <img src={member.avatar_url} alt={member.full_name} className="w-11 h-11 rounded-full border-2 border-white shadow-sm object-cover flex-shrink-0" />
                     ) : (
-                      <div className="w-11 h-11 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold text-sm shadow-sm flex-shrink-0">
+                      <div className="w-11 h-11 rounded-full bg-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-sm flex-shrink-0">
                         {getInitials(member.full_name)}
                       </div>
                     )}
@@ -375,7 +377,7 @@ function CapacityTab({ capacities, campaigns, allMembers, teams, teamMembersMapp
                   {drawerMember.member.avatar_url ? (
                     <img src={drawerMember.member.avatar_url} alt="" className="w-10 h-10 rounded-full border shadow-sm object-cover" />
                   ) : (
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold text-sm shadow-sm">
+                    <div className="w-10 h-10 rounded-full bg-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-sm">
                       {getInitials(drawerMember.member.full_name)}
                     </div>
                   )}
@@ -755,14 +757,23 @@ function InvitationsTab({ invites, workspaceId, teams, campaigns, onRefresh }: {
     }
   };
 
-  const [confirmState, setConfirmState] = useState<{ isOpen: boolean; idToRevoke: string | null }>({ isOpen: false, idToRevoke: null });
+  const [confirmState, setConfirmState] = useState<{
+    isOpen: boolean;
+    id: string | null;
+    action: 'revoke' | 'delete';
+    token?: string;
+  }>({ isOpen: false, id: null, action: 'revoke' });
 
   const handleRevokeClick = (id: string) => {
-    setConfirmState({ isOpen: true, idToRevoke: id });
+    setConfirmState({ isOpen: true, id, action: 'revoke' });
+  };
+
+  const handleDeleteClick = (invite: InviteLink) => {
+    setConfirmState({ isOpen: true, id: invite.id, action: 'delete', token: invite.token });
   };
 
   const confirmRevoke = async () => {
-    const id = confirmState.idToRevoke;
+    const id = confirmState.id;
     if (!id) return;
     try {
       await inviteService.disableInviteLink(id);
@@ -771,7 +782,21 @@ function InvitationsTab({ invites, workspaceId, teams, campaigns, onRefresh }: {
     } catch (err: any) {
       showToast.error('Failed to revoke link.');
     } finally {
-      setConfirmState({ isOpen: false, idToRevoke: null });
+      setConfirmState({ isOpen: false, id: null, action: 'revoke' });
+    }
+  };
+
+  const confirmDelete = async () => {
+    const id = confirmState.id;
+    if (!id) return;
+    try {
+      await inviteService.deleteInviteLink(id);
+      showToast.success('Invite deleted.');
+      onRefresh();
+    } catch (err: any) {
+      showToast.error('Failed to delete link.');
+    } finally {
+      setConfirmState({ isOpen: false, id: null, action: 'revoke' });
     }
   };
 
@@ -807,6 +832,10 @@ function InvitationsTab({ invites, workspaceId, teams, campaigns, onRefresh }: {
                 {!inv.disabled && (
                   <button type="button" onClick={() => handleRevokeClick(inv.id)} className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-xs font-semibold rounded-lg text-rose-600 transition-colors">Revoke</button>
                 )}
+                <button type="button" onClick={() => handleDeleteClick(inv)} className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold rounded-lg text-slate-700 transition-colors flex items-center gap-1.5">
+                  <Trash2 size={13} />
+                  Delete
+                </button>
               </div>
             </div>
           ))
@@ -882,11 +911,14 @@ function InvitationsTab({ invites, workspaceId, teams, campaigns, onRefresh }: {
 
       <ConfirmDialog
         open={confirmState.isOpen}
-        title="Revoke Invite Link"
-        description="Are you sure you want to revoke this invite link? It will no longer work for new members."
-        confirmLabel="Revoke"
-        onConfirm={confirmRevoke}
-        onCancel={() => setConfirmState({ isOpen: false, idToRevoke: null })}
+        title={confirmState.action === 'delete' ? 'Delete Invite Link' : 'Revoke Invite Link'}
+        description={confirmState.action === 'delete'
+          ? `Delete ${confirmState.token ? `${window.location.origin}/invite/${confirmState.token}` : 'this generated invite link'}? This removes it permanently.`
+          : 'Are you sure you want to revoke this invite link? It will no longer work for new members.'}
+        confirmLabel={confirmState.action === 'delete' ? 'Delete' : 'Revoke'}
+        variant="danger"
+        onConfirm={confirmState.action === 'delete' ? confirmDelete : confirmRevoke}
+        onCancel={() => setConfirmState({ isOpen: false, id: null, action: 'revoke' })}
       />
     </div>
   );

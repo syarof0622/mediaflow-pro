@@ -1,3 +1,5 @@
+import { isSupabaseConfigured } from '../lib/supabase';
+import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuthStore } from '../store/authStore';
 import { useAppStore } from '../store/appStore';
@@ -13,6 +15,7 @@ import { showToast } from '../lib/toast';
 import { format, parseISO } from 'date-fns';
 import { useLicense } from '../contexts/LicenseContext';
 import { isOwnerMode } from '../lib/distributionMode';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 
 type Tab = 'overview' | 'members' | 'roles' | 'invitations' | 'activity' | 'settings';
 
@@ -50,11 +53,23 @@ function AdminSectionCard({ title, description, actions, children }: AdminSectio
   );
 }
 
+const AVAILABLE_FEATURES = [
+  { id: 'projects', label: 'Campaigns', desc: 'Manage marketing campaigns' },
+  { id: 'portfolios', label: 'Media Programs', desc: 'Group campaigns into portfolios' },
+  { id: 'goals', label: 'Publication Goals', desc: 'Track workspace objectives' },
+  { id: 'workload', label: 'Team Capacity', desc: 'Monitor member assignments' },
+  { id: 'reports', label: 'Media Reports', desc: 'Analytics and reporting tools' },
+  { id: 'automations', label: 'Workflow Automation', desc: 'Automate repetitive tasks' },
+  { id: 'forms', label: 'Creative Requests', desc: 'Intake forms for requests' },
+  { id: 'templates', label: 'Content Templates', desc: 'Reusable project templates' },
+  { id: 'brainstorming', label: 'Brainstorming', desc: 'AI-assisted idea generation' },
+];
+
 export function WorkspaceAdminPage() {
   const { workspace: authWorkspace, profile, workspaceRole } = useAuthStore();
-  const { currentWorkspace } = useAppStore();
+  const { currentWorkspace } = useDemoStore();
   const { details: licenseDetails, removeLicense } = useLicense();
-  const activeWorkspace = authWorkspace || currentWorkspace;
+  const activeWorkspace = (isSupabaseConfigured ? authWorkspace : currentWorkspace);
 
   // State
   const [activeTab, setActiveTab] = useState<Tab>('overview');
@@ -72,8 +87,10 @@ export function WorkspaceAdminPage() {
   const [workspaceName, setWorkspaceName] = useState('');
   const [workspaceSlug, setWorkspaceSlug] = useState('');
   const [workspaceLogo, setWorkspaceLogo] = useState('');
+  const [featureFlags, setFeatureFlags] = useState<Record<string, 'all' | 'owner_only' | 'hidden'>>({});
   const [isSavingInfo, setIsSavingInfo] = useState(false);
   const [memberToRemove, setMemberToRemove] = useState<WorkspaceMemberWithProfile | null>(null);
+  const [inviteToDelete, setInviteToDelete] = useState<InviteLink | null>(null);
 
   // Check Permissions
   const isAdmin = workspaceRole === 'owner' || workspaceRole === 'admin';
@@ -92,6 +109,7 @@ export function WorkspaceAdminPage() {
       setWorkspaceName(activeWorkspace.name || '');
       setWorkspaceSlug(activeWorkspace.slug || '');
       setWorkspaceLogo(activeWorkspace.logo_url || '');
+      setFeatureFlags(activeWorkspace.feature_flags || {});
 
       const [overviewData, membersData, invitesData, logsData] = await Promise.all([
         workspaceAdminService.getWorkspaceAdminOverview(activeWorkspace.id),
@@ -125,7 +143,8 @@ export function WorkspaceAdminPage() {
       const updates = { 
         name: workspaceName,
         slug: workspaceSlug.toLowerCase().replace(/\s+/g, '-'),
-        logo_url: workspaceLogo 
+        logo_url: workspaceLogo,
+        feature_flags: featureFlags
       };
       await workspaceAdminService.updateWorkspace(activeWorkspace.id, updates);
       showToast.success('Workspace info updated successfully.');
@@ -193,6 +212,19 @@ export function WorkspaceAdminPage() {
     }
   };
 
+  const handleDeleteInvite = async () => {
+    if (!isAdmin || !inviteToDelete) return;
+    try {
+      await workspaceAdminService.deleteInviteLink(inviteToDelete.id);
+      showToast.success('Invite link deleted.');
+      setInviteToDelete(null);
+      loadData();
+    } catch (err: any) {
+      console.error(err);
+      showToast.error('Failed to delete invite link.');
+    }
+  };
+
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
     showToast.success('Link copied to clipboard!');
@@ -250,12 +282,12 @@ export function WorkspaceAdminPage() {
   ] as const;
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
+    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
       {/* Header */}
-      <div className="flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
-        <div>
+      <div className="page-command-bar flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
+        <div className="page-command-title">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
               <Shield size={18} className="text-white" />
             </div>
             Workspace Admin
@@ -264,7 +296,7 @@ export function WorkspaceAdminPage() {
             Manage <strong className="text-slate-700 dark:text-slate-300">{activeWorkspace?.name}</strong> workspace members, roles, and administrative settings.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="page-command-actions flex items-center gap-3">
           <span className="bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 border border-indigo-200 dark:border-indigo-800">
             <KeyRound size={12} /> {workspaceRole}
           </span>
@@ -368,7 +400,7 @@ export function WorkspaceAdminPage() {
                   </div>
                   
                   {isOwnerMode() ? (
-                    <div className="bg-gradient-to-r from-indigo-50 to-blue-50 dark:from-indigo-900/20 dark:to-blue-900/20 rounded-2xl border border-indigo-100 dark:border-indigo-800 p-5">
+                    <div className="bg-indigo-50 dark:bg-indigo-900/20 rounded-2xl border border-indigo-100 dark:border-indigo-800 p-5">
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         <div>
                           <p className="text-[10px] text-indigo-500 dark:text-indigo-400 uppercase font-bold tracking-wider mb-1">Customer / Plan</p>
@@ -717,6 +749,14 @@ export function WorkspaceAdminPage() {
                               Revoke
                            </button>
                          )}
+                         <button
+                           type="button"
+                           onClick={() => setInviteToDelete(inv)}
+                           className="px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 dark:text-slate-300 dark:border-slate-700 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5"
+                         >
+                           <Trash2 size={14} />
+                           Delete
+                         </button>
                       </div>
                    </div>
                 )})}
@@ -731,6 +771,16 @@ export function WorkspaceAdminPage() {
             </AdminSectionCard>
           </div>
         )}
+
+        <ConfirmDialog
+          open={Boolean(inviteToDelete)}
+          title="Delete Invite Link"
+        description={`Delete the generated invite link${inviteToDelete ? ` for ${window.location.origin}/invite/${inviteToDelete.token}` : ''}? This removes the link permanently and will also remove its acceptance history.`}
+        confirmLabel="Delete"
+        variant="danger"
+        onConfirm={handleDeleteInvite}
+        onCancel={() => setInviteToDelete(null)}
+      />
 
         {/* TAB E: ACTIVITY LOG */}
         {activeTab === 'activity' && (
@@ -811,7 +861,34 @@ export function WorkspaceAdminPage() {
                       />
                    </div>
 
-                   <div className="pt-4">
+                   <div className="pt-6 border-t border-slate-200 dark:border-slate-800">
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-white mb-4">Feature Flags & Early Access</h4>
+                      <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">
+                        Control which modules are visible to your team. Useful for hiding unused features or testing them as an admin before a wider rollout.
+                      </p>
+                      
+                      <div className="space-y-4">
+                        {AVAILABLE_FEATURES.map(feature => (
+                          <div key={feature.id} className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            <div>
+                              <p className="font-bold text-slate-900 dark:text-white text-sm">{feature.label}</p>
+                              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{feature.desc}</p>
+                            </div>
+                            <select
+                              value={featureFlags[feature.id] || 'all'}
+                              onChange={(e) => setFeatureFlags(prev => ({ ...prev, [feature.id]: e.target.value as any }))}
+                              className="px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white text-sm font-medium outline-none focus:ring-2 focus:ring-indigo-500 min-w-[160px]"
+                            >
+                              <option value="all">Available to All</option>
+                              <option value="owner_only">Owner/Admin Only</option>
+                              <option value="hidden">Disabled / Hidden</option>
+                            </select>
+                          </div>
+                        ))}
+                      </div>
+                   </div>
+
+                   <div className="pt-6">
                      <button
                         type="submit"
                         disabled={isSavingInfo || !workspaceName.trim() || !workspaceSlug.trim()}

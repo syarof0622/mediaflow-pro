@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "schema:sync": "node scripts/sync_schema_remediation.mjs",
+    "test:contracts": "node scripts/verify_security_contracts.mjs",
     "seed": "tsx scripts/seed_demo_data.ts",
     "inspect": "node scripts/inspect_db.js",
     "test-fetch": "node -e \"fetch('https://rlkzxtdouqjcycwqamwy.supabase.co/rest/v1/', { headers: { apikey: process.env.VITE_SUPABASE_ANON_KEY } }).then(r => r.json()).then(console.log).catch(console.error)\"",
@@ -37,7 +39,7 @@
     "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
-    "react-quill-new": "^3.8.3",
+    "react-quill-new": "3.7.0",
     "react-router-dom": "^7.18.0",
     "recharts": "^3.8.1",
     "rehype-sanitize": "^6.0.0",
@@ -54,5 +56,8 @@
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
     "vite": "^6.2.3"
+  },
+  "overrides": {
+    "quill": "2.0.2"
   }
 }

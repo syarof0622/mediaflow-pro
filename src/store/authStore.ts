@@ -1,6 +1,14 @@
+import { clearQueryCache } from '../lib/queryCache';
+import { profileService } from '../services/profileService';
+import { useAppStore } from './appStore';
 import { create } from 'zustand';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { UserProfile } from '../types';
+import { activityService } from '../services/activityService';
+
+let initialization: Promise<void> | null = null;
+let authSubscription: { unsubscribe: () => void } | null = null;
+let authRevision = 0;
 
 export interface WorkspaceInfo {
   id: string;
@@ -11,6 +19,7 @@ export interface WorkspaceInfo {
   member_role?: string; // The current user's role in this workspace
   license_plan?: string;
   license_status?: string;
+  feature_flags?: any;
 }
 
 interface AuthState {
@@ -35,7 +44,12 @@ interface AuthState {
 async function fetchAllWorkspaces(): Promise<WorkspaceInfo[]> {
   if (!supabase) return [];
   try {
-    const { data, error } = await supabase.rpc('list_my_workspaces');
+    let { data, error } = await supabase.rpc('get_my_workspaces');
+    if (error || !data) {
+      const fallbackRpc = await supabase.rpc('list_my_workspaces');
+      data = fallbackRpc.data;
+      error = fallbackRpc.error;
+    }
     if (error || !data) {
       // Fallback: manual query
       const { data: memberRows } = await supabase
@@ -69,7 +83,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   loading: true,
   initialized: false,
 
-  initialize: async () => {
+  initialize: () => {
+    if (initialization) return initialization;
+    initialization = (async () => {
     if (!isSupabaseConfigured || !supabase) {
       set({ loading: false, initialized: true });
       return;
@@ -187,28 +203,70 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({ session: null, profile: null, workspace: null, workspaceRole: null, allWorkspaces: [], loading: false, initialized: true });
     }
 
-    // Subscribe to auth changes
-    supabase.auth.onAuthStateChange(async (event, session) => {
-      set({ session });
-      if (session) {
-        const { profile, workspace, workspaceRole, allWorkspaces } = await ensureProfileAndWorkspace(session);
-        set({ profile, workspace, workspaceRole, allWorkspaces });
-      } else {
-        set({ profile: null, workspace: null, workspaceRole: null, allWorkspaces: [] });
-        localStorage.removeItem('activeWorkspaceId');
-      }
-    });
+    // Keep the callback synchronous: Supabase auth callbacks run under its auth lock.
+    if (!authSubscription) {
+      const { data } = supabase.auth.onAuthStateChange((event, session) => {
+        if (event === 'INITIAL_SESSION') return;
+        const revision = ++authRevision;
+        if (get().session?.user?.id !== session?.user?.id) {
+          clearQueryCache();
+          profileService.clearCache();
+          useAppStore.setState({ selectedTaskId: null, pinnedProjectIds: [], pinnedTaskIds: [] });
+        }
+        set({ session });
+        if (!session) {
+          set({ profile: null, workspace: null, workspaceRole: null, allWorkspaces: [], loading: false });
+          localStorage.removeItem('activeWorkspaceId');
+          return;
+        }
+        if (event === 'TOKEN_REFRESHED' && get().profile?.id === session.user.id) return;
+        set({ loading: true });
+        setTimeout(() => {
+          void ensureProfileAndWorkspace(session).then(context => {
+            if (revision === authRevision) set({ ...context, loading: false });
+          }).catch(error => {
+            console.error('Failed to refresh session context:', error);
+            if (revision === authRevision) set({ loading: false });
+          });
+        }, 0);
+      });
+      authSubscription = data.subscription;
+    }
+    })().finally(() => { initialization = null; });
+    return initialization;
   },
 
   signOut: async () => {
-    if (!isSupabaseConfigured || !supabase) return;
-    await supabase.auth.signOut();
+    ++authRevision;
+    clearQueryCache();
+    profileService.clearCache();
+    useAppStore.setState({ selectedTaskId: null, pinnedProjectIds: [], pinnedTaskIds: [] });
+    const currentWorkspace = get().workspace;
+    const currentProfile = get().profile;
+
+    if (currentWorkspace?.id && currentProfile?.id) {
+      void activityService.logActivity({
+        workspace_id: currentWorkspace.id,
+        actor_id: currentProfile.id,
+        entity_type: 'system',
+        entity_id: currentWorkspace.id,
+        action: 'signed_out',
+        metadata: {
+          note: 'User signed out from the application.',
+          workspace_name: currentWorkspace.name,
+        },
+      });
+    }
+
+    if (isSupabaseConfigured && supabase) {
+      await supabase.auth.signOut();
+    }
     localStorage.removeItem('activeWorkspaceId');
     localStorage.removeItem('mfp_license_token');
     localStorage.removeItem('mfp_install_id');
     localStorage.removeItem('gemini_api_key');
     // [SECURITY] Complete cleanup — these were previously missed
-    localStorage.removeItem('mfp_setup_config'); // Contains Supabase URL + anon key
+    // Installation configuration is not session data; retain it across logout.
     localStorage.removeItem('pendingInviteToken');
     localStorage.removeItem('mediaflow_install_id');
     set({ session: null, profile: null, workspace: null, workspaceRole: null, allWorkspaces: [] });
@@ -225,6 +283,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
    * Persists the selection to localStorage.
    */
   switchWorkspace: (workspace: WorkspaceInfo) => {
+    clearQueryCache();
+    profileService.clearCache();
+    useAppStore.setState({ selectedTaskId: null });
     localStorage.setItem('activeWorkspaceId', workspace.id);
     set({ 
       workspace, 
@@ -237,6 +298,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
    */
   refreshWorkspaces: async () => {
     const allWorkspaces = await fetchAllWorkspaces();
-    set({ allWorkspaces });
+    const active = allWorkspaces.find(workspace => workspace.id === get().workspace?.id);
+    set({ allWorkspaces, ...(active ? { workspace: active, workspaceRole: active.member_role || 'member' } : {}) });
   },
 }));

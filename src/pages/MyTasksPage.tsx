@@ -37,12 +37,14 @@ function SortableTaskRow({ task, onClick, onCheck }: { key?: React.Key, task: Ta
     <div 
       ref={setNodeRef}
       style={style}
-      className="flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-xl border border-slate-100 dark:border-slate-800 hover:border-indigo-100 dark:hover:border-indigo-900/50 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 cursor-pointer group transition-all shadow-sm hover:shadow-md bg-white dark:bg-slate-900 gap-4 sm:gap-0"
+      className="mobile-record-card relative overflow-hidden flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-2xl sm:rounded-xl border border-slate-100 dark:border-slate-800 hover:border-indigo-100 dark:hover:border-indigo-900/50 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 cursor-pointer group transition-all shadow-sm hover:shadow-md bg-white dark:bg-slate-900 gap-4 sm:gap-0"
       onClick={onClick}
     >
-      <div className="flex items-start sm:items-center gap-4">
+      <div className="absolute left-0 top-0 h-full w-1 bg-indigo-500/40 sm:hidden" />
+
+      <div className="flex items-start sm:items-center gap-3 sm:gap-4 min-w-0">
         <div 
-          className="mt-1 sm:mt-0 cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-500 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
+          className="mt-1 sm:mt-0 cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-500 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity shrink-0"
           style={{ touchAction: 'none' }}
           {...attributes} 
           {...listeners}
@@ -55,14 +57,23 @@ function SortableTaskRow({ task, onClick, onCheck }: { key?: React.Key, task: Ta
             e.stopPropagation(); 
             onCheck(task);
           }}
-          className={`mt-0.5 sm:mt-0 transition-transform active:scale-90 ${task.status === 'Published' || task.status === 'Approved' ? 'text-emerald-500' : 'text-slate-300 hover:text-indigo-500'}`}
+          className={`mt-0.5 sm:mt-0 transition-transform active:scale-90 shrink-0 ${task.status === 'Published' || task.status === 'Approved' ? 'text-emerald-500' : 'text-slate-300 hover:text-indigo-500'}`}
         >
           <CheckCircle2 size={24} className={task.status === 'Published' || task.status === 'Approved' ? "fill-emerald-50 text-emerald-500 dark:fill-emerald-900/20" : ""} />
         </button>
-        <div>
-          <p className={`text-[15px] font-semibold transition-colors ${task.status === 'Published' || task.status === 'Approved' ? 'text-slate-400 line-through' : 'text-slate-900 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400'}`}>{task.title}</p>
-          <div className="flex items-center gap-2 mt-1.5">
-            <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider ${
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-3">
+            <p className={`text-[15px] font-semibold leading-5 transition-colors break-words ${task.status === 'Published' || task.status === 'Approved' ? 'text-slate-400 line-through' : 'text-slate-900 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400'}`}>{task.title}</p>
+            <div className={`sm:hidden shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold ${
+              task.status === 'In Review' ? 'bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400 border border-blue-200 dark:border-blue-500/20' :
+              task.status === 'Published' || task.status === 'Approved' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200 dark:border-emerald-500/20' :
+              'bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
+            }`}>
+              {task.status}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 mt-2">
+            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
               task.priority === 'High' || task.priority === 'Urgent' ? 'bg-rose-100 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400' :
               task.priority === 'Medium' ? 'bg-amber-100 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400' :
               'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
@@ -70,7 +81,7 @@ function SortableTaskRow({ task, onClick, onCheck }: { key?: React.Key, task: Ta
               {task.priority || 'Normal'}
             </span>
             {task.channel && (
-               <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-purple-100 text-purple-600 dark:bg-purple-500/10 dark:text-purple-400">
+               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-purple-100 text-purple-600 dark:bg-purple-500/10 dark:text-purple-400">
                  {task.channel}
                </span>
             )}
@@ -78,14 +89,14 @@ function SortableTaskRow({ task, onClick, onCheck }: { key?: React.Key, task: Ta
         </div>
       </div>
       
-      <div className="flex items-center justify-between sm:justify-end gap-6 ml-12 sm:ml-0">
+      <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-6 ml-10 sm:ml-0">
         {task.due_date && (
           <div className={`flex items-center gap-1.5 text-xs font-medium ${new Date(task.due_date) < new Date() && task.status !== 'Published' && task.status !== 'Approved' ? 'text-rose-500' : 'text-slate-500 dark:text-slate-400'}`}>
             <Clock size={14} />
             <span>{new Date(task.due_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
           </div>
         )}
-        <div className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+        <div className={`hidden sm:inline-flex px-2.5 py-1 rounded-lg text-xs font-bold ${
           task.status === 'In Review' ? 'bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400 border border-blue-200 dark:border-blue-500/20' :
           task.status === 'Published' || task.status === 'Approved' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200 dark:border-emerald-500/20' :
           'bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
@@ -220,12 +231,12 @@ export function MyTasksPage() {
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
+    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
       {/* Header */}
-      <div className="flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col gap-4 z-10 relative">
+      <div className="hidden sm:flex flex-shrink-0 px-6 py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex-col gap-4 z-10 relative">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
               <CheckSquare size={18} className="text-white" />
             </div>
             My Assignments
@@ -236,8 +247,44 @@ export function MyTasksPage() {
         </div>
       </div>
 
+      {/* Mobile hero */}
+      <div className="sm:hidden px-4 pt-4">
+        <div className="mobile-section-card p-4 space-y-4">
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-indigo-600 dark:text-indigo-300">
+            <CheckSquare size={13} />
+            My Assignments
+          </div>
+          <div>
+            <h1 className="text-[1.55rem] leading-8 font-semibold tracking-tight text-slate-950 dark:text-white">
+              Your work queue, cleaned up.
+            </h1>
+            <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">
+              Tasks assigned to you, grouped by what needs attention now.
+            </p>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-800/50 px-3 py-2.5">
+              <p className="text-[10px] uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">Total</p>
+              <p className="mt-1 text-lg font-semibold text-slate-950 dark:text-white">{tasks.length}</p>
+            </div>
+            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-800/50 px-3 py-2.5">
+              <p className="text-[10px] uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">Today</p>
+              <p className="mt-1 text-lg font-semibold text-slate-950 dark:text-white">
+                {tasks.filter(t => t.due_date && t.due_date.split('T')[0] === new Date().toISOString().split('T')[0]).length}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-800/50 px-3 py-2.5">
+              <p className="text-[10px] uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">Upcoming</p>
+              <p className="mt-1 text-lg font-semibold text-slate-950 dark:text-white">
+                {tasks.filter(t => t.due_date && t.due_date.split('T')[0] > new Date().toISOString().split('T')[0]).length}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Tabs */}
-      <div className="px-4 sm:px-6 border-b border-slate-200 dark:border-slate-800 overflow-x-auto scrollbar-hide">
+      <div className="mobile-segment-tabs px-4 sm:px-6 border-b border-slate-200 dark:border-slate-800 overflow-x-auto scrollbar-hide sticky top-0 z-20 backdrop-blur-sm">
         <div className="flex gap-6 min-w-max">
           <TabButton 
             active={activeTab === 'recently'} 
@@ -260,12 +307,16 @@ export function MyTasksPage() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6">
-        <div className="max-w-4xl mx-auto space-y-2">
+      <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 pb-[calc(12rem+env(safe-area-inset-bottom))] sm:pb-6">
+        <div className="space-y-3">
           {isLoading ? (
              <TasksSkeleton />
           ) : myTasks.length === 0 ? (
-            <div className="text-center py-10 text-slate-500">No tasks found for this filter.</div>
+            <div className="mobile-section-card text-center py-10 px-6 text-slate-500 dark:text-slate-400">
+              <CheckSquare className="mx-auto mb-3 text-slate-300 dark:text-slate-600" size={28} />
+              <p className="font-medium text-slate-700 dark:text-slate-200">No tasks found for this filter.</p>
+              <p className="mt-1 text-sm">Try another tab to see a different set of assignments.</p>
+            </div>
           ) : (
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
               <div className="space-y-3">

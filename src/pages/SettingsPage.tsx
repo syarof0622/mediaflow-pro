@@ -1,3 +1,5 @@
+import { isSupabaseConfigured } from '../lib/supabase';
+import { useDemoStore } from '../store/demoStore';
 import { useNavigate } from 'react-router-dom';
 import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../store/authStore';
@@ -5,7 +7,8 @@ import { useAppStore } from '../store/appStore';
 import { 
   User, Building, Bell, Palette, Blocks, AlertTriangle,
   Loader2, Save, Terminal, Lock, Plus, X, Key,
-  Database, RefreshCw, Download, Upload, Mail, Settings
+  Database, RefreshCw, Download, Upload, Mail, Settings,
+  ChevronUp, ChevronDown, RotateCcw, Eye, Link2
 } from 'lucide-react';
 import { settingsService, UserPreferences } from '../services/settingsService';
 import { SystemLogsTab } from '../components/settings/SystemLogsTab';
@@ -14,27 +17,23 @@ import { showToast } from '../lib/toast';
 import { storageService } from '../services/storageService';
 import { exportService } from '../services/exportService';
 import { workspaceService } from '../services/workspaceService';
+import { accountService, type AccountDeletionImpact } from '../services/accountService';
+import { systemLogService } from '../services/systemLogService';
 import { useLicense } from '../contexts/LicenseContext';
 import { isPlanAtLeast } from '../lib/permissions';
 import { upgradeCenterService } from '../services/upgradeCenterService';
 import { emailService } from '../services/emailService';
 import { taskService } from '../services/taskService';
+import { DEFAULT_LANDING_PAGE_CONFIG, type LandingPageLink } from '../store/appStore';
 
 type Tab = 'profile' | 'workspace' | 'notifications' | 'appearance' | 'integrations' | 'system_logs' | 'danger';
 
 export function SettingsPage() {
   const navigate = useNavigate();
-  const { workspace: authWorkspace, profile, session, updateProfile, refreshWorkspaces } = useAuthStore();
-  const { 
-    currentWorkspace, 
-    isFloatingTimerOpen, 
-    toggleFloatingTimer,
-    themeColor,
-    setThemeColor,
-    landingPageConfig,
-    updateLandingPageConfig
-  } = useAppStore();
-  const activeWorkspace = authWorkspace || currentWorkspace;
+  const { workspace: authWorkspace, profile, session, updateProfile, refreshWorkspaces, allWorkspaces } = useAuthStore();
+  const { isFloatingTimerOpen, toggleFloatingTimer, themeColor, setThemeColor, landingPageConfig, updateLandingPageConfig } = useAppStore();
+  const { currentWorkspace } = useDemoStore();
+  const activeWorkspace = (isSupabaseConfigured ? authWorkspace : currentWorkspace);
   const { details: licenseDetails } = useLicense();
   const currentPlan = licenseDetails?.plan || 'Free';
   const hasStandardPlan = isPlanAtLeast(currentPlan, 'Standard');
@@ -60,6 +59,8 @@ export function SettingsPage() {
   const [integrations, setIntegrations] = useState<any>(null);
 
   const isAdmin = role === 'owner' || role === 'admin';
+  const ownedWorkspaces = allWorkspaces.filter(workspace => workspace.owner_id === profile?.id);
+  const deleteAccountPhrase = 'DELETE MY ACCOUNT';
 
   // Danger Zone States
   const [workspaceMembers, setWorkspaceMembers] = useState<any[]>([]);
@@ -71,6 +72,10 @@ export function SettingsPage() {
   const [showDeleteWorkspaceModal, setShowDeleteWorkspaceModal] = useState(false);
   const [deleteWorkspaceConfirmText, setDeleteWorkspaceConfirmText] = useState('');
   const [isDeletingWorkspace, setIsDeletingWorkspace] = useState(false);
+  const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
+  const [deleteAccountConfirmText, setDeleteAccountConfirmText] = useState('');
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [deleteAccountImpact, setDeleteAccountImpact] = useState<AccountDeletionImpact | null>(null);
 
   // App Connection Settings (SMTP)
   const [connectionSettings, setConnectionSettings] = useState<any>(null);
@@ -87,13 +92,14 @@ export function SettingsPage() {
     }
     setIsLoading(true);
     try {
-      const [fetchedProfile, fetchedWorkspace, fetchedPrefs, fetchedRole, fetchedMembers, appSettings] = await Promise.all([
+      const [fetchedProfile, fetchedWorkspace, fetchedPrefs, fetchedRole, fetchedMembers, appSettings, aiServiceStatus] = await Promise.all([
         settingsService.getProfile(profile.id),
         settingsService.getWorkspaceSettings(activeWorkspace.id),
         settingsService.getUserPreferences(activeWorkspace.id),
         settingsService.getCurrentUserWorkspaceRole(activeWorkspace.id),
         workspaceService.getWorkspaceMembers(activeWorkspace.id),
-        activeWorkspace.id ? upgradeCenterService.getAppConnectionSettings(activeWorkspace.id) : null
+        activeWorkspace.id ? upgradeCenterService.getAppConnectionSettings(activeWorkspace.id) : null,
+        settingsService.getAiServiceStatus(activeWorkspace.id)
       ]);
 
       setProfileData(fetchedProfile || {
@@ -121,7 +127,7 @@ export function SettingsPage() {
       };
       
       setPreferences({ ...defaultPrefs, ...fetchedPrefs });
-      setIntegrations(settingsService.getIntegrationStatus({ ...defaultPrefs, ...fetchedPrefs }));
+      setIntegrations(settingsService.getIntegrationStatus({ ...defaultPrefs, ...fetchedPrefs }, aiServiceStatus));
       
       if (fetchedPrefs?.theme) {
         setTheme(fetchedPrefs.theme);
@@ -131,18 +137,6 @@ export function SettingsPage() {
         setCompactMode(fetchedPrefs.compact_mode);
         localStorage.setItem('compact_mode', fetchedPrefs.compact_mode ? 'true' : 'false');
       }
-      if (fetchedPrefs?.gemini_api_key) {
-        localStorage.setItem('gemini_api_key', fetchedPrefs.gemini_api_key);
-      }
-      
-      if (fetchedPrefs?.gemini_relay_enabled) {
-        localStorage.setItem('gemini_relay_enabled', 'true');
-        localStorage.setItem('gemini_relay_keys', JSON.stringify(fetchedPrefs.gemini_relay_keys || []));
-      } else {
-        localStorage.removeItem('gemini_relay_enabled');
-        localStorage.removeItem('gemini_relay_keys');
-      }
-
     } catch (err) {
       console.error(err);
       showToast.error('Failed to load settings.');
@@ -163,6 +157,13 @@ export function SettingsPage() {
       await settingsService.updateProfile(profile.id, profileData);
       updateProfile(profileData);
       showToast.success('Profile updated successfully.');
+      void systemLogService.recordEvent({
+        workspaceId: activeWorkspace?.id || profile.id,
+        actorId: profile.id,
+        action: 'settings_updated',
+        entityType: 'profile',
+        metadata: { section: 'profile', fields: Object.keys(profileData || {}) },
+      });
       loadData();
     } catch (err) {
       showToast.error('Failed to update profile.');
@@ -176,18 +177,14 @@ export function SettingsPage() {
     if (!file || !profile?.id) return;
     setIsUploadingAvatar(true);
     try {
-      // Delete old avatar if it exists to prevent orphaned files
-      if (profileData.avatar_url && profileData.avatar_url.includes('/storage/')) {
-        await storageService.deleteFromCpanel(profileData.avatar_url);
-      } else if (profileData.avatar_url && !profileData.avatar_url.includes('http')) {
-        // If it was a supabase path
-        await taskService.deleteMediaAsset('dummy', profileData.avatar_url).catch(() => {});
-      }
-
+      const previousAvatarUrl = profileData.avatar_url;
       const url = await storageService.uploadAvatar(file, profile.id);
-      setProfileData({ ...profileData, avatar_url: url });
       await settingsService.updateProfile(profile.id, { avatar_url: url });
+      setProfileData({ ...profileData, avatar_url: url });
       updateProfile({ avatar_url: url });
+      if (previousAvatarUrl && previousAvatarUrl !== url) {
+        await storageService.deleteFile(previousAvatarUrl).catch(() => false);
+      }
       showToast.success('Avatar uploaded successfully');
     } catch (err: any) {
       console.error(err);
@@ -202,10 +199,7 @@ export function SettingsPage() {
     if (!file || !activeWorkspace?.id) return;
     setIsUploadingFavicon(true);
     try {
-      if (workspaceData.seo_favicon_url && workspaceData.seo_favicon_url.includes('/storage/')) {
-        await storageService.deleteFromCpanel(workspaceData.seo_favicon_url).catch(() => {});
-      }
-      const url = await storageService.uploadWorkspaceAsset(file, activeWorkspace.id);
+      const url = await storageService.uploadWorkspaceAsset(file, activeWorkspace.id, `branding/${activeWorkspace.id}`);
       setWorkspaceData({ ...workspaceData, seo_favicon_url: url });
       showToast.success('Favicon uploaded successfully');
     } catch (err: any) {
@@ -221,10 +215,7 @@ export function SettingsPage() {
     if (!file || !activeWorkspace?.id) return;
     setIsUploadingOgImage(true);
     try {
-      if (workspaceData.seo_og_image_url && workspaceData.seo_og_image_url.includes('/storage/')) {
-        await storageService.deleteFromCpanel(workspaceData.seo_og_image_url).catch(() => {});
-      }
-      const url = await storageService.uploadWorkspaceAsset(file, activeWorkspace.id);
+      const url = await storageService.uploadWorkspaceAsset(file, activeWorkspace.id, `branding/${activeWorkspace.id}`);
       setWorkspaceData({ ...workspaceData, seo_og_image_url: url });
       showToast.success('OG Image uploaded successfully');
     } catch (err: any) {
@@ -241,7 +232,13 @@ export function SettingsPage() {
     try {
       // The exportService handles the download internally
       await exportService.exportWorkspaceData(activeWorkspace.id, activeWorkspace.name);
-      
+      void systemLogService.recordEvent({
+        workspaceId: activeWorkspace.id,
+        actorId: profile.id,
+        action: 'exported_workspace_data',
+        entityType: 'workspace',
+        metadata: { scope: 'workspace_backup', workspace_name: activeWorkspace.name },
+      });
       showToast.success('Export completed successfully');
     } catch (err: any) {
       showToast.error(err.message || 'Failed to export workspace data');
@@ -310,6 +307,13 @@ export function SettingsPage() {
         }
       });
       setConnectionSettings(newSettings);
+      void systemLogService.recordEvent({
+        workspaceId: activeWorkspace.id,
+        actorId: profile?.id,
+        action: 'settings_updated',
+        entityType: 'integrations',
+        metadata: { section: 'smtp', service: 'smtp' },
+      });
       showToast.success('SMTP configuration saved successfully');
     } catch (err: any) {
       console.error(err);
@@ -331,6 +335,13 @@ export function SettingsPage() {
         templateData: { workspaceName: workspaceData.name || 'Workspace' }
       });
       if (result.success) {
+        void systemLogService.recordEvent({
+          workspaceId: activeWorkspace.id,
+          actorId: profile.id,
+          action: 'smtp_test_sent',
+          entityType: 'integrations',
+          metadata: { recipient: profile.email },
+        });
         showToast.success('Test email sent! Please check your inbox.');
       } else {
         throw new Error(result.error);
@@ -353,6 +364,13 @@ export function SettingsPage() {
     setIsTransferring(true);
     try {
       await workspaceService.transferOwnership(activeWorkspace.id, transferToUserId);
+      void systemLogService.recordEvent({
+        workspaceId: activeWorkspace.id,
+        actorId: profile?.id,
+        action: 'settings_updated',
+        entityType: 'workspace',
+        metadata: { section: 'ownership', workspace_name: workspaceData.name, new_owner_id: transferToUserId },
+      });
       showToast.success('Ownership transferred successfully!');
       setShowTransferModal(false);
       setTransferToUserId('');
@@ -376,6 +394,13 @@ export function SettingsPage() {
     setIsDeletingWorkspace(true);
     try {
       await workspaceService.deleteWorkspace(activeWorkspace.id);
+      void systemLogService.recordEvent({
+        workspaceId: activeWorkspace.id,
+        actorId: profile?.id,
+        action: 'workspace_deleted',
+        entityType: 'workspace',
+        metadata: { workspace_name: workspaceData.name },
+      });
       showToast.success('Workspace deleted successfully.');
       setShowDeleteWorkspaceModal(false);
       
@@ -389,12 +414,69 @@ export function SettingsPage() {
     }
   };
 
+  const handleOpenDeleteAccountModal = async () => {
+    if (!profile?.id) return;
+    setShowDeleteAccountModal(true);
+    setDeleteAccountConfirmText('');
+
+    try {
+      const impact = await accountService.getDeletionImpact(profile.id);
+      setDeleteAccountImpact(impact);
+    } catch (err) {
+      console.error(err);
+      setDeleteAccountImpact(null);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!profile?.id || isDeletingAccount) return;
+
+    if (deleteAccountConfirmText.trim().toUpperCase() !== deleteAccountPhrase) {
+      showToast.error(`Type ${deleteAccountPhrase} to confirm.`);
+      return;
+    }
+
+    if (ownedWorkspaces.length > 0) {
+      showToast.error('Transfer ownership of your workspaces before deleting your account.');
+      return;
+    }
+
+    setIsDeletingAccount(true);
+    try {
+      await accountService.deleteCurrentAccount(profile.id, profileData.avatar_url);
+      void systemLogService.recordEvent({
+        workspaceId: activeWorkspace?.id || profile.id,
+        actorId: profile.id,
+        action: 'account_deleted',
+        entityType: 'account',
+        metadata: { note: 'Current account deleted.' },
+      });
+      showToast.success('Account deleted successfully.');
+      setShowDeleteAccountModal(false);
+      setDeleteAccountConfirmText('');
+      setDeleteAccountImpact(null);
+      navigate('/');
+    } catch (err: any) {
+      console.error(err);
+      showToast.error(err.message || 'Failed to delete account');
+    } finally {
+      setIsDeletingAccount(false);
+    }
+  };
+
   const handleIntegrationsSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeWorkspace?.id || !isAdmin) return;
     setIsSaving(true);
     try {
       await settingsService.updateWorkspaceSettings(activeWorkspace.id, workspaceData);
+      void systemLogService.recordEvent({
+        workspaceId: activeWorkspace.id,
+        actorId: profile?.id,
+        action: 'settings_updated',
+        entityType: 'workspace',
+        metadata: { section: 'integrations', fields: Object.keys(workspaceData || {}) },
+      });
       showToast.success('Workspace updated successfully.');
       loadData();
     } catch (err) {
@@ -410,6 +492,13 @@ export function SettingsPage() {
     setIsSaving(true);
     try {
       await settingsService.updateWorkspaceSettings(activeWorkspace.id, workspaceData);
+      void systemLogService.recordEvent({
+        workspaceId: activeWorkspace.id,
+        actorId: profile?.id,
+        action: 'settings_updated',
+        entityType: 'workspace',
+        metadata: { section: 'workspace', fields: Object.keys(workspaceData || {}) },
+      });
       showToast.success('Workspace updated successfully.');
       loadData();
     } catch (err) {
@@ -425,20 +514,19 @@ export function SettingsPage() {
     setIsSaving(true);
     try {
       await settingsService.updateUserPreferences(activeWorkspace.id, preferences);
-      setIntegrations(settingsService.getIntegrationStatus(preferences));
-      if (preferences.gemini_api_key) {
-        localStorage.setItem('gemini_api_key', preferences.gemini_api_key);
-      } else {
-        localStorage.removeItem('gemini_api_key');
-      }
-      
-      if (preferences.gemini_relay_enabled && preferences.gemini_relay_keys) {
-        localStorage.setItem('gemini_relay_enabled', 'true');
-        localStorage.setItem('gemini_relay_keys', JSON.stringify(preferences.gemini_relay_keys));
-      } else {
-        localStorage.removeItem('gemini_relay_enabled');
-        localStorage.removeItem('gemini_relay_keys');
-      }
+      const [refreshedPreferences, aiServiceStatus] = await Promise.all([
+        settingsService.getUserPreferences(activeWorkspace.id),
+        settingsService.getAiServiceStatus(activeWorkspace.id)
+      ]);
+      setPreferences(refreshedPreferences);
+      setIntegrations(settingsService.getIntegrationStatus(refreshedPreferences, aiServiceStatus));
+      void systemLogService.recordEvent({
+        workspaceId: activeWorkspace.id,
+        actorId: profile?.id,
+        action: 'settings_updated',
+        entityType: 'preferences',
+        metadata: { section: 'preferences' },
+      });
       showToast.success('Preferences saved successfully.');
     } catch (err) {
       showToast.error('Failed to save preferences.');
@@ -470,6 +558,43 @@ export function SettingsPage() {
     }
   };
 
+  const landingPageLinks = landingPageConfig.menuLinks.length > 0
+    ? landingPageConfig.menuLinks
+    : DEFAULT_LANDING_PAGE_CONFIG.menuLinks;
+
+  const updateLandingPageLink = (index: number, key: keyof LandingPageLink, value: string) => {
+    const nextLinks = [...landingPageLinks];
+    nextLinks[index] = { ...nextLinks[index], [key]: value };
+    updateLandingPageConfig({ menuLinks: nextLinks });
+  };
+
+  const addLandingPageLink = () => {
+    updateLandingPageConfig({
+      menuLinks: [
+        ...landingPageLinks,
+        { label: 'New Section', href: '#new-section' }
+      ]
+    });
+  };
+
+  const removeLandingPageLink = (index: number) => {
+    updateLandingPageConfig({
+      menuLinks: landingPageLinks.filter((_, linkIndex) => linkIndex !== index)
+    });
+  };
+
+  const moveLandingPageLink = (index: number, direction: -1 | 1) => {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= landingPageLinks.length) return;
+    const nextLinks = [...landingPageLinks];
+    [nextLinks[index], nextLinks[targetIndex]] = [nextLinks[targetIndex], nextLinks[index]];
+    updateLandingPageConfig({ menuLinks: nextLinks });
+  };
+
+  const resetLandingPageConfig = () => {
+    updateLandingPageConfig(DEFAULT_LANDING_PAGE_CONFIG);
+  };
+
   if (isLoading) {
     return (
       <div className="h-[calc(100vh-64px)] flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-900/50">
@@ -499,10 +624,10 @@ export function SettingsPage() {
 
   tabs.push({ id: 'danger', label: 'Danger Zone', icon: AlertTriangle });
 
-  const SETTINGS_SHELL = "h-full overflow-y-auto w-full max-w-[1080px] mx-auto px-6 py-8 pb-24";
-  const SETTINGS_GRID = "grid grid-cols-1 md:grid-cols-[260px_minmax(0,1fr)] gap-8 md:gap-12 items-start";
-  const SETTINGS_PANEL = "w-full rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-4 sm:p-8 lg:p-12 min-h-[740px]";
-  const SETTINGS_INNER_SECTION = "rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/30 p-6";
+  const SETTINGS_SHELL = "h-full overflow-y-auto overscroll-contain w-full max-w-[1080px] mx-auto px-4 sm:px-6 pt-4 sm:py-8 pb-52 sm:pb-10";
+  const SETTINGS_GRID = "grid grid-cols-1 md:grid-cols-[260px_minmax(0,1fr)] gap-4 sm:gap-8 md:gap-12 items-start";
+  const SETTINGS_PANEL = "w-full rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-4 sm:p-8 lg:p-12 min-h-0 md:min-h-[740px]";
+  const SETTINGS_INNER_SECTION = "rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/30 p-4 sm:p-6";
   const SETTINGS_FORM_WIDTH = "w-full";
 
   const INPUT_CLASS = "h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm text-slate-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800/50 dark:text-white dark:focus:border-indigo-400 dark:focus:ring-indigo-900/30 transition-all";
@@ -513,10 +638,10 @@ export function SettingsPage() {
   return (
     <div className="flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
       {/* Header */}
-      <div className="flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
+      <div className="hidden sm:flex flex-shrink-0 px-6 py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
               <Settings size={18} className="text-white" />
             </div>
             Settings
@@ -785,7 +910,7 @@ export function SettingsPage() {
                         </div>
                         <label className="absolute inset-0 w-full h-full rounded-xl cursor-pointer bg-black/50 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-xs font-bold">
                           <span className="mb-1">Upload</span>
-                          <input type="file" accept=".ico,.png,.svg" className="hidden" onChange={handleFaviconUpload} disabled={isUploadingFavicon} />
+                          <input type="file" accept=".ico,.png" className="hidden" onChange={handleFaviconUpload} disabled={isUploadingFavicon} />
                         </label>
                       </div>
                       <div className="flex-1">
@@ -1065,48 +1190,180 @@ export function SettingsPage() {
                 </div>
 
                 <div className={SETTINGS_INNER_SECTION}>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4">Landing Page Configuration</h3>
-                  
-                  <div className="space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-5">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Layout Template</label>
-                      <div className="grid grid-cols-3 gap-3">
-                        {['default', 'split', 'minimalist'].map(tpl => (
-                          <button type="button"
-                            key={tpl}
-                            onClick={() => updateLandingPageConfig({ template: tpl as any })}
-                            className={`p-3 rounded-xl border transition-all text-left ${
-                              landingPageConfig.template === tpl 
-                                ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-900/20' 
-                                : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">Landing Page Configuration</h3>
+                      <p className="text-xs text-slate-500 mt-1.5 max-w-2xl">
+                        Control the public hero, navigation links, and layout template used on the landing page.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={resetLandingPageConfig}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:border-slate-300 dark:hover:border-slate-600 transition-colors self-start"
+                    >
+                      <RotateCcw size={14} />
+                      Reset defaults
+                    </button>
+                  </div>
+
+                  <div className="space-y-6">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">Layout Template</label>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        {[
+                          { id: 'default', title: 'Balanced hero', description: 'Best for general product storytelling and conversions.' },
+                          { id: 'split', title: 'Split showcase', description: 'Pairs the copy with a visual mockup for more visual impact.' },
+                          { id: 'minimalist', title: 'Minimalist editorial', description: 'Quiet layout with strong typography and fewer distractions.' }
+                        ].map((tpl) => (
+                          <button
+                            type="button"
+                            key={tpl.id}
+                            onClick={() => updateLandingPageConfig({ template: tpl.id as any })}
+                            className={`rounded-2xl border p-3.5 text-left transition-all hover:-translate-y-0.5 ${
+                              landingPageConfig.template === tpl.id
+                                ? 'border-indigo-600 bg-indigo-50/60 shadow-sm shadow-indigo-600/10 dark:bg-indigo-900/20'
+                                : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900/40 dark:hover:border-slate-600'
                             }`}
                           >
-                            <span className="text-sm font-bold capitalize text-slate-700 dark:text-slate-300 block mb-1">{tpl}</span>
-                            <div className="w-full h-12 bg-slate-100 dark:bg-slate-800 rounded overflow-hidden flex items-center justify-center text-[8px] text-slate-400">
-                              Preview
+                            <div className="flex items-center justify-between gap-3 mb-2">
+                              <span className="text-sm font-bold text-slate-900 dark:text-white capitalize">{tpl.id}</span>
+                              {landingPageConfig.template === tpl.id && (
+                                <span className="text-[10px] font-bold uppercase tracking-wide text-indigo-600 dark:text-indigo-300">Active</span>
+                              )}
                             </div>
+                            <div className="h-16 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-2 flex items-end gap-1.5 overflow-hidden">
+                              {tpl.id === 'split' ? (
+                                <>
+                                  <div className="w-1/2 h-full rounded-lg bg-indigo-100 dark:bg-indigo-900/50" />
+                                  <div className="w-1/2 h-3/4 rounded-lg bg-white dark:bg-slate-900/80 border border-slate-100 dark:border-slate-700" />
+                                </>
+                              ) : tpl.id === 'minimalist' ? (
+                                <div className="w-full space-y-2 p-1">
+                                  <div className="h-2.5 w-3/4 rounded-full bg-slate-200 dark:bg-slate-700" />
+                                  <div className="h-2.5 w-5/6 rounded-full bg-slate-100 dark:bg-slate-800" />
+                                  <div className="h-8 w-28 rounded-xl bg-slate-900 dark:bg-white" />
+                                </div>
+                              ) : (
+                                <div className="w-full space-y-2 p-1">
+                                  <div className="h-3 w-4/5 rounded-full bg-indigo-100 dark:bg-indigo-900/40" />
+                                  <div className="h-2.5 w-full rounded-full bg-slate-200 dark:bg-slate-700" />
+                                  <div className="h-2.5 w-3/4 rounded-full bg-slate-100 dark:bg-slate-800" />
+                                </div>
+                              )}
+                            </div>
+                            <p className="mt-2 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
+                              {tpl.description}
+                            </p>
                           </button>
                         ))}
                       </div>
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Hero Title</label>
-                      <input 
-                        type="text" 
-                        value={landingPageConfig.heroTitle}
-                        onChange={(e) => updateLandingPageConfig({ heroTitle: e.target.value })}
-                        className="w-full p-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white"
-                      />
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className={LABEL_CLASS}>Hero Title</label>
+                        <input 
+                          type="text" 
+                          value={landingPageConfig.heroTitle}
+                          onChange={(e) => updateLandingPageConfig({ heroTitle: e.target.value })}
+                          className={INPUT_CLASS}
+                          placeholder="Tell the story your visitors should see first"
+                        />
+                      </div>
+
+                      <div>
+                        <label className={LABEL_CLASS}>Hero Subtitle</label>
+                        <textarea 
+                          value={landingPageConfig.heroSubtitle}
+                          onChange={(e) => updateLandingPageConfig({ heroSubtitle: e.target.value })}
+                          className={`${INPUT_CLASS} min-h-[120px] resize-y py-3`}
+                          placeholder="Explain the value in one concise paragraph"
+                        />
+                      </div>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Hero Subtitle</label>
-                      <textarea 
-                        value={landingPageConfig.heroSubtitle}
-                        onChange={(e) => updateLandingPageConfig({ heroSubtitle: e.target.value })}
-                        className="w-full p-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white min-h-[80px]"
-                      />
+                      <div className="flex items-center justify-between gap-3 mb-3">
+                        <div>
+                          <label className={LABEL_CLASS}>Navigation links</label>
+                          <p className="text-xs text-slate-500">
+                            These links appear in the landing page header and mobile drawer.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={addLandingPageLink}
+                          className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-slate-800 transition-colors dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100"
+                        >
+                          <Plus size={14} />
+                          Add link
+                        </button>
+                      </div>
+
+                      <div className="space-y-3">
+                        {landingPageLinks.length > 0 ? landingPageLinks.map((link, index) => (
+                          <div
+                            key={`${link.label}-${index}`}
+                            className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/40 p-3 sm:p-4"
+                          >
+                            <div className="flex items-center justify-between gap-2 mb-3">
+                              <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wide">
+                                <Link2 size={13} />
+                                Link {index + 1}
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => moveLandingPageLink(index, -1)}
+                                  disabled={index === 0}
+                                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
+                                  aria-label="Move link up"
+                                >
+                                  <ChevronUp size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => moveLandingPageLink(index, 1)}
+                                  disabled={index === landingPageLinks.length - 1}
+                                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
+                                  aria-label="Move link down"
+                                >
+                                  <ChevronDown size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => removeLandingPageLink(index)}
+                                  className="p-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-rose-900/40 dark:bg-rose-950/20 dark:hover:bg-rose-950/35"
+                                  aria-label="Remove link"
+                                >
+                                  <X size={14} />
+                                </button>
+                              </div>
+                            </div>
+                            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                              <input
+                                type="text"
+                                value={link.label}
+                                onChange={(e) => updateLandingPageLink(index, 'label', e.target.value)}
+                                className={INPUT_CLASS}
+                                placeholder="Link label"
+                              />
+                              <input
+                                type="text"
+                                value={link.href}
+                                onChange={(e) => updateLandingPageLink(index, 'href', e.target.value)}
+                                className={INPUT_CLASS}
+                                placeholder="#section or /page"
+                              />
+                            </div>
+                          </div>
+                        )) : (
+                          <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/70 dark:bg-slate-900/30 p-5 text-sm text-slate-500">
+                            No links yet. Add one so visitors can jump straight to the sections you want to highlight.
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1129,7 +1386,10 @@ export function SettingsPage() {
                
                {/* UI Preview Card */}
                <div className="pt-6">
-                 <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4">Preview</h3>
+                 <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
+                   <Eye size={14} />
+                   Preview
+                 </h3>
                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden select-none">
                     <div className={`border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex items-center gap-3 ${compactMode ? 'p-2' : 'p-4'}`}>
                        <div className="w-3 h-3 rounded-full bg-rose-400" />
@@ -1207,15 +1467,22 @@ export function SettingsPage() {
                                       </div>
                                       <button
                                         type="button"
-                                        onClick={() => {
+                                        onClick={async () => {
                                           const newPrefs = { ...preferences, gemini_api_key: '' };
                                           setPreferences(newPrefs);
                                           if (activeWorkspace?.id) {
-                                            settingsService.updateUserPreferences(activeWorkspace.id, newPrefs)
-                                              .then(() => {
-                                                setIntegrations(settingsService.getIntegrationStatus(newPrefs));
-                                                showToast.success('API Key disconnected');
-                                              });
+                                            try {
+                                              await settingsService.updateUserPreferences(activeWorkspace.id, newPrefs);
+                                              const [refreshed, aiServiceStatus] = await Promise.all([
+                                                settingsService.getUserPreferences(activeWorkspace.id),
+                                                settingsService.getAiServiceStatus(activeWorkspace.id)
+                                              ]);
+                                              setPreferences(refreshed);
+                                              setIntegrations(settingsService.getIntegrationStatus(refreshed, aiServiceStatus));
+                                              showToast.success('API Key disconnected');
+                                            } catch {
+                                              showToast.error('Failed to disconnect API Key');
+                                            }
                                           }
                                         }}
                                         className="h-9 px-4 bg-rose-50 hover:bg-rose-100 text-rose-600 dark:bg-rose-900/20 dark:hover:bg-rose-900/40 dark:text-rose-400 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ml-2"
@@ -1281,7 +1548,7 @@ export function SettingsPage() {
                             <div className="space-y-3 mt-4">
                               <div className="flex items-center justify-between">
                                 <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                                  Backup Keys ({(preferences.gemini_relay_keys?.length || 0)}/10)
+                                  Backup Keys ({preferences.gemini_relay_key_count || 0} stored, {(preferences.gemini_relay_keys?.length || 0)} new)
                                 </span>
                               </div>
                               
@@ -1474,7 +1741,7 @@ export function SettingsPage() {
               </div>
               <div>
                 <h2 className="text-2xl font-bold text-slate-950 dark:text-white">Danger Zone</h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Review sensitive workspace and account actions. Destructive actions are disabled in this MVP.</p>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Review sensitive workspace and account actions. Destructive changes require the correct role and confirmation.</p>
               </div>
             </div>
             
@@ -1513,7 +1780,6 @@ export function SettingsPage() {
                         setIsExporting(true); // Re-use loading state
                         try {
                           const text = await file.text();
-                          const { exportService } = await import('../services/exportService');
                           await exportService.importWorkspaceData(activeWorkspace.id, text);
                           showToast.success('Data imported successfully!');
                           // Trigger a reload to show imported data
@@ -1549,7 +1815,7 @@ export function SettingsPage() {
                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-rose-100 dark:border-rose-900/30">
                   <div className="flex-1 sm:pr-4">
                     <h4 className="font-bold text-rose-600 dark:text-rose-500">Delete Workspace</h4>
-                    <p className="text-xs text-rose-500/70 mt-1 leading-relaxed">Permanently remove this workspace and all its data. Disabled to prevent accidental data loss.</p>
+                    <p className="text-xs text-rose-500/70 mt-1 leading-relaxed">Permanently remove this workspace and all its data. Owner confirmation is required before continuing.</p>
                   </div>
                   <button type="button" 
                     onClick={() => setShowDeleteWorkspaceModal(true)}
@@ -1562,10 +1828,14 @@ export function SettingsPage() {
                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pt-2">
                   <div className="flex-1 sm:pr-4">
                     <h4 className="font-bold text-rose-600 dark:text-rose-500">Delete Account</h4>
-                    <p className="text-xs text-rose-500/70 mt-1 leading-relaxed">Permanently delete your personal profile and data. Disabled until account deletion flow is safely implemented.</p>
+                    <p className="text-xs text-rose-500/70 mt-1 leading-relaxed">Permanently remove your profile, memberships, and personal activity. Transfer any workspaces you own before continuing.</p>
                   </div>
-                  <button type="button" disabled className="w-full sm:w-auto justify-center shrink-0 h-10 px-4 bg-rose-100 dark:bg-rose-900/30 text-rose-500 dark:text-rose-400 rounded-lg text-sm font-bold cursor-not-allowed border border-rose-200 dark:border-rose-800 flex items-center">
-                    Disabled for MVP
+                  <button type="button"
+                    onClick={handleOpenDeleteAccountModal}
+                    className="w-full sm:w-auto justify-center shrink-0 h-10 px-4 bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 rounded-lg text-sm font-bold border border-rose-200 dark:border-rose-800 hover:bg-rose-200 dark:hover:bg-rose-900/50 transition-colors flex items-center gap-2"
+                  >
+                    <AlertTriangle size={16} />
+                    Delete Account
                   </button>
                </div>
              </div>
@@ -1581,7 +1851,7 @@ export function SettingsPage() {
               </div>
               <div>
                 <h2 className="text-2xl font-bold text-slate-950 dark:text-white">System Debug Logs</h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Review system errors and debugging information (Visible to Owners & Admins only).</p>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Review recorded errors, navigation traces, and key workspace events. Visible to Owners &amp; Admins only.</p>
               </div>
             </div>
             
@@ -1701,6 +1971,93 @@ export function SettingsPage() {
               >
                 {isDeletingWorkspace ? <Loader2 size={16} className="animate-spin" /> : null}
                 Delete Workspace
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Account Modal */}
+      {showDeleteAccountModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-rose-200 dark:border-rose-900/50 w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="p-6 space-y-4">
+              <div className="w-12 h-12 bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 rounded-full flex items-center justify-center mb-4">
+                <AlertTriangle size={24} />
+              </div>
+              <h3 className="text-xl font-bold text-slate-900 dark:text-white">Delete Account</h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                This will remove your personal profile and workspace memberships. Type the confirmation phrase below to continue.
+              </p>
+
+              {deleteAccountImpact && (
+                <div className="space-y-3 mt-4 rounded-2xl border border-rose-200/80 dark:border-rose-900/40 bg-rose-50/50 dark:bg-rose-950/20 p-4">
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="rounded-xl bg-white/80 dark:bg-slate-900/60 border border-rose-100 dark:border-rose-900/30 p-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-rose-500/80">Owned</p>
+                      <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">{deleteAccountImpact.ownedWorkspaces.length}</p>
+                    </div>
+                    <div className="rounded-xl bg-white/80 dark:bg-slate-900/60 border border-rose-100 dark:border-rose-900/30 p-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-rose-500/80">Memberships</p>
+                      <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">{deleteAccountImpact.membershipCount}</p>
+                    </div>
+                    <div className="rounded-xl bg-white/80 dark:bg-slate-900/60 border border-rose-100 dark:border-rose-900/30 p-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-rose-500/80">Tasks</p>
+                      <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">{deleteAccountImpact.authoredTaskCount}</p>
+                    </div>
+                  </div>
+
+                  {ownedWorkspaces.length > 0 ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/80 dark:border-amber-900/40 dark:bg-amber-900/20 px-3 py-3">
+                      <p className="text-sm font-semibold text-amber-900 dark:text-amber-100">Transfer ownership first</p>
+                      <p className="mt-1 text-xs leading-relaxed text-amber-800/80 dark:text-amber-200/80">
+                        You still own {ownedWorkspaces.length} workspace{ownedWorkspaces.length > 1 ? 's' : ''}. Move them to another owner before deleting this account.
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {ownedWorkspaces.map(workspace => (
+                          <span key={workspace.id} className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-slate-900/80 border border-amber-200 dark:border-amber-900/40 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-100">
+                            {workspace.name}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs leading-relaxed text-rose-600/80 dark:text-rose-300/80">
+                      No owned workspaces found. You can proceed once you confirm the phrase below.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="space-y-3 mt-4">
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Type confirmation phrase</label>
+                <input
+                  type="text"
+                  value={deleteAccountConfirmText}
+                  onChange={(e) => setDeleteAccountConfirmText(e.target.value)}
+                  placeholder={deleteAccountPhrase}
+                  className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500 text-sm dark:text-white"
+                />
+              </div>
+            </div>
+            <div className="p-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-700 flex gap-3">
+              <button type="button"
+                onClick={() => {
+                  setShowDeleteAccountModal(false);
+                  setDeleteAccountConfirmText('');
+                  setDeleteAccountImpact(null);
+                }}
+                className="flex-1 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+              >
+                Cancel
+              </button>
+              <button type="button"
+                onClick={handleDeleteAccount}
+                disabled={deleteAccountConfirmText.trim().toUpperCase() !== deleteAccountPhrase || ownedWorkspaces.length > 0 || isDeletingAccount}
+                className="flex-1 px-4 py-2 text-sm font-semibold text-white bg-rose-600 rounded-xl hover:bg-rose-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              >
+                {isDeletingAccount ? <Loader2 size={16} className="animate-spin" /> : null}
+                Delete Account
               </button>
             </div>
           </div>

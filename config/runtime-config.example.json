@@ -1,6 +1,8 @@
 {
   "SUPABASE_URL": "https://your-project.supabase.co",
   "SUPABASE_ANON_KEY": "your-anon-key",
+  "CPANEL_UPLOAD_URL": "/api/upload.php",
+  "CPANEL_DELETE_URL": "/api/delete.php",
   "LICENSE_SERVER_URL": "",
   "APP_ID": "mediaflow-pro",
   "APP_VERSION": "1.0.0",

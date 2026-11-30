@@ -1,8 +1,10 @@
-import { supabase } from '../lib/supabase';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { BrainstormingBoard } from '../types/brainstorming';
 
 export const brainstormingService = {
   async listBoards(workspaceId: string): Promise<BrainstormingBoard[]> {
+    if (!isSupabaseConfigured) return [];
+
     const { data, error } = await supabase
       .from('brainstorming_boards')
       .select(`
@@ -54,7 +56,7 @@ export const brainstormingService = {
     // 1. Fetch board to get nodes (and imageUrls) to delete associated files
     const { data: board } = await supabase
       .from('brainstorming_boards')
-      .select('nodes')
+      .select('nodes, workspace_id')
       .eq('id', boardId)
       .single();
 
@@ -85,9 +87,9 @@ export const brainstormingService = {
       
       if (cpanelUrlsToDelete.length > 0) {
         const { storageService: storage } = await import('./storageService');
-        if (storage.isCpanelDeleteConfigured()) {
+        {
           for (const url of cpanelUrlsToDelete) {
-             await storage.deleteFromCpanel(url);
+             await storage.deleteFile(url, board.workspace_id);
           }
         }
       }

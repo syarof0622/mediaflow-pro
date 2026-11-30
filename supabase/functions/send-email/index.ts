@@ -156,6 +156,10 @@ serve(async (req) => {
       throw new Error('Unauthorized');
     }
 
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+    if (!serviceRoleKey) throw new Error('Service configuration unavailable');
+    const serviceClient = createClient(Deno.env.get('SUPABASE_URL') ?? '', serviceRoleKey);
+
     // Get request body
     const body = await req.json();
     const { workspaceId, to, subject, templateType, templateData } = body;
@@ -164,14 +168,72 @@ serve(async (req) => {
       throw new Error('Missing required fields');
     }
 
+    if (!['test', 'task_assigned', 'alert'].includes(templateType)
+        || subject.length > 180
+        || JSON.stringify(templateData || {}).length > 20000) {
+      throw new Error('Invalid email request');
+    }
+
     // [SECURITY] Validate email format for 'to' field
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(to)) {
       throw new Error('Invalid recipient email address');
     }
 
+    const { data: membership } = await serviceClient
+      .from('workspace_members')
+      .select('role')
+      .eq('workspace_id', workspaceId)
+      .eq('user_id', user.id)
+      .eq('status', 'active')
+      .maybeSingle();
+    if (!membership) throw new Error('Forbidden');
+
+    const normalizedRecipient = to.trim().toLowerCase();
+    const callerEmail = (user.email || '').trim().toLowerCase();
+    let recipientAllowed = normalizedRecipient === callerEmail;
+    if (!recipientAllowed) {
+      const { data: recipientProfile } = await serviceClient
+        .from('profiles')
+        .select('id')
+        .ilike('email', normalizedRecipient)
+        .maybeSingle();
+      if (recipientProfile?.id) {
+        const { data: recipientMembership } = await serviceClient
+          .from('workspace_members')
+          .select('id')
+          .eq('workspace_id', workspaceId)
+          .eq('user_id', recipientProfile.id)
+          .eq('status', 'active')
+          .maybeSingle();
+        recipientAllowed = Boolean(recipientMembership);
+      }
+    }
+    if (!recipientAllowed) throw new Error('Recipient is not an active workspace member');
+
+    if (templateType === 'test'
+        && (!['owner', 'admin'].includes(membership.role) || normalizedRecipient !== callerEmail)) {
+      throw new Error('Forbidden');
+    }
+
+    const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const { count } = await serviceClient
+      .from('integration_request_log')
+      .select('id', { count: 'exact', head: true })
+      .eq('workspace_id', workspaceId)
+      .eq('user_id', user.id)
+      .eq('operation', 'send-email')
+      .gte('created_at', since);
+    if ((count || 0) >= 30) throw new Error('Too many email requests');
+
+    await serviceClient.from('integration_request_log').insert({
+      workspace_id: workspaceId,
+      user_id: user.id,
+      operation: 'send-email'
+    });
+
     // Fetch SMTP Config from app_connection_settings
-    const { data: connSettings, error: connError } = await supabaseClient
+    const { data: connSettings, error: connError } = await serviceClient
       .from('app_connection_settings')
       .select('metadata')
       .eq('workspace_id', workspaceId)

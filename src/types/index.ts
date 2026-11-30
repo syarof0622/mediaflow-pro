@@ -26,6 +26,7 @@ export interface Workspace {
   seo_description?: string;
   seo_favicon_url?: string;
   seo_og_image_url?: string;
+  feature_flags?: Record<string, 'all' | 'owner_only' | 'hidden'>;
 }
 
 export interface Team {
@@ -55,6 +56,7 @@ export interface Project {
   workspace_id: string;
   team_id?: string;
   name: string;
+  slug?: string;
   description?: string;
   owner_id?: string;
   status: ProjectStatus | string;

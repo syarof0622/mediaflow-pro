@@ -10,6 +10,10 @@ coverage/
 
 # Live config (customer uploads their own)
 config/runtime-config.json
+config/storage-config.php
+
+# Rate limiter cache
+cache/
 
 # Node.js server (not used in static deploy)
 app.js
@@ -24,3 +28,8 @@ test_supabase.js
 test_supabase.mjs
 scratch_test_supabase.js
 package.deploy.json
+
+# Deployment archives & local symlinks
+*.zip
+*.tar.gz
+{{pkgetc}}/

@@ -107,16 +107,30 @@ export function ProjectCalendarView({ projectId, filterText = '' }: ProjectCalen
   const filteredTasks = tasks.filter(t => {
      let match = true;
      if (filterText) {
-        const text = filterText.toLowerCase();
-        if (!t.title.toLowerCase().includes(text) && !(t.description || '').toLowerCase().includes(text)) match = false;
+        const text = filterText.toLowerCase().trim();
+        const titleMatch = t.title.toLowerCase().includes(text);
+        const descMatch = (t.description || '').toLowerCase().includes(text);
+        const channelMatch = (t.channel || '').toLowerCase().includes(text);
+        if (!titleMatch && !descMatch && !channelMatch) match = false;
      }
-     if (statusFilter !== 'All' && t.status !== statusFilter) match = false;
-     if (channelFilter !== 'All' && t.channel !== channelFilter) match = false;
+     if (statusFilter !== 'All') {
+        const normStatus = (t.status || '').toLowerCase().trim();
+        const normFilter = statusFilter.toLowerCase().trim();
+        if (normStatus !== normFilter) match = false;
+     }
+     if (channelFilter !== 'All') {
+        const normChan = (t.channel || '').toLowerCase().trim();
+        const normFilter = channelFilter.toLowerCase().trim();
+        if (normChan !== normFilter) match = false;
+     }
      return match;
   });
 
-  const channels = Array.from(new Set(tasks.map(t => t.channel).filter(Boolean))) as string[];
-  const statuses = Array.from(new Set(tasks.map(t => t.status).filter(Boolean))) as string[];
+  const DEFAULT_CHANNELS = ['Instagram', 'TikTok', 'YouTube', 'Website', 'Press Release', 'WhatsApp Channel', 'Newsletter'];
+  const channels = Array.from(new Set([...DEFAULT_CHANNELS, ...tasks.map(t => t.channel).filter(Boolean)])) as string[];
+
+  const DEFAULT_STATUSES: string[] = ['Idea', 'Draft', 'In Design', 'In Review', 'Needs Revision', 'Approved', 'Scheduled', 'Published', 'Archived'];
+  const statuses = Array.from(new Set([...DEFAULT_STATUSES, ...tasks.map(t => t.status).filter(Boolean)])) as string[];
 
   if (isLoading) {
     return (
@@ -151,7 +165,7 @@ export function ProjectCalendarView({ projectId, filterText = '' }: ProjectCalen
           <select 
             value={channelFilter}
             onChange={(e) => setChannelFilter(e.target.value)}
-            className="px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-1 focus:ring-indigo-500 dark:text-slate-200"
+            className="px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-1 focus:ring-indigo-500 dark:text-slate-200 cursor-pointer font-medium"
           >
              <option value="All">All Channels</option>
              {channels.map(c => <option key={c} value={c}>{c}</option>)}
@@ -159,7 +173,7 @@ export function ProjectCalendarView({ projectId, filterText = '' }: ProjectCalen
           <select 
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-1 focus:ring-indigo-500 dark:text-slate-200"
+            className="px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-1 focus:ring-indigo-500 dark:text-slate-200 cursor-pointer font-medium"
           >
              <option value="All">All Statuses</option>
              {statuses.map(s => <option key={s} value={s}>{s}</option>)}
@@ -175,8 +189,24 @@ export function ProjectCalendarView({ projectId, filterText = '' }: ProjectCalen
                 <div className="w-12 h-12 bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 rounded-full flex items-center justify-center mx-auto mb-4">
                    <CalendarIcon size={24} />
                 </div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">No Scheduled Content</h3>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">There is no content scheduled for this campaign yet. Click any date on the calendar to schedule new content.</p>
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">
+                  {(statusFilter !== 'All' || channelFilter !== 'All') ? 'No Matching Content' : 'No Scheduled Content'}
+                </h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">
+                  {(statusFilter !== 'All' || channelFilter !== 'All') 
+                    ? `No content found matching status "${statusFilter !== 'All' ? statusFilter : channelFilter}".`
+                    : 'There is no content scheduled for this campaign yet. Click any date on the calendar to schedule new content.'
+                  }
+                </p>
+                {(statusFilter !== 'All' || channelFilter !== 'All') && (
+                  <button 
+                    type="button" 
+                    onClick={() => { setStatusFilter('All'); setChannelFilter('All'); }}
+                    className="px-4 py-2 text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/40 dark:text-indigo-300 rounded-xl transition-colors cursor-pointer"
+                  >
+                    Reset Filters
+                  </button>
+                )}
              </div>
           </div>
         )}
@@ -210,11 +240,11 @@ export function ProjectCalendarView({ projectId, filterText = '' }: ProjectCalen
                      handleEmptyDateClick(day);
                   }
                 }}
-                className={`min-h-[90px] sm:min-h-[120px] p-1.5 sm:p-2 border-r border-b border-slate-100 dark:border-slate-800 transition-colors cursor-pointer group hover:bg-slate-50/80 dark:hover:bg-slate-800/30 ${
+                className={`flex flex-col overflow-hidden min-h-[90px] sm:min-h-[120px] p-1.5 sm:p-2 border-r border-b border-slate-100 dark:border-slate-800 transition-colors cursor-pointer group hover:bg-slate-50/80 dark:hover:bg-slate-800/30 ${
                   !isCurrentMonth ? 'bg-slate-50/50 dark:bg-slate-900/50' : 'bg-white dark:bg-slate-900'
                 }`}
               >
-                <div className="flex items-center justify-between mb-1 sm:mb-2">
+                <div className="flex items-center justify-between mb-1 sm:mb-2 flex-shrink-0">
                   <div className={`w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center rounded-full text-xs sm:text-sm ${
                     isTodayDate 
                       ? 'bg-indigo-600 text-white font-bold' 
@@ -229,7 +259,7 @@ export function ProjectCalendarView({ projectId, filterText = '' }: ProjectCalen
                   </button>
                 </div>
                 
-                <div className="space-y-1 day-empty-area h-full">
+                <div className="space-y-1 day-empty-area flex-1 overflow-y-auto min-h-0 scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-700 pr-0.5 pb-1">
                   {dayMeetings.map(meeting => (
                     <div 
                       key={meeting.id}

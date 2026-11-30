@@ -1,5 +1,5 @@
+import { refreshStorageUrl, parseSupabaseFile } from './storageFallback';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import { generateSecureFileName } from '../lib/cryptoUtils';
 import { Task } from '../types';
 import { mockTasks } from '../data/mockData';
 import { notificationService } from './notificationService';
@@ -278,29 +278,29 @@ export const taskService = {
       // 1. Fetch assets associated with the task to delete their physical files
       const { data: assets } = await supabase
         .from('media_assets')
-        .select('storage_path, file_url')
+        .select('storage_path, file_url, workspace_id')
         .eq('task_id', id);
 
       // 2. Delete files from storage using the API (Supabase prevents direct SQL deletion)
       if (assets && assets.length > 0) {
         const { storageService: storage } = await import('./storageService');
-        const paths = assets.map(a => a.storage_path).filter(Boolean) as string[];
-        const supabasePaths = paths.filter(p => !p.startsWith('cpanel_upload_'));
-        const cpanelPaths = paths.filter(p => p.startsWith('cpanel_upload_'));
+        const privateAssets = assets.filter(a => parseSupabaseFile(a.file_url)?.bucket === 'private-media');
+        for (const asset of privateAssets) await storage.deleteFile(asset.file_url, asset.workspace_id);
+        const cpanelAssets = assets.filter(a =>
+          (a.storage_path && a.storage_path.startsWith('cpanel_upload_')) || storage.isCpanelFileUrl(a.file_url)
+        );
+        const supabasePaths = assets
+          .filter(a => !cpanelAssets.includes(a) && !privateAssets.includes(a))
+          .map(a => a.storage_path)
+          .filter(Boolean) as string[];
         
         if (supabasePaths.length > 0) {
           await supabase.storage.from('media-assets').remove(supabasePaths);
         }
         
-        if (cpanelPaths.length > 0 && storage.isCpanelDeleteConfigured()) {
-          // Find the actual file URLs from the assets to pass to deleteFromCpanel
-          const cpanelUrls = assets
-            .filter(a => a.storage_path && a.storage_path.startsWith('cpanel_upload_'))
-            .map(a => a.file_url)
-            .filter(Boolean) as string[];
-            
-          for (const url of cpanelUrls) {
-             await storage.deleteFromCpanel(url);
+        if (cpanelAssets.length > 0 && storage.isCpanelDeleteConfigured()) {
+          for (const asset of cpanelAssets) {
+             if (asset.file_url && asset.workspace_id) await storage.deleteFromCpanel(asset.file_url, asset.workspace_id);
           }
         }
       }
@@ -314,7 +314,7 @@ export const taskService = {
         
       if (error) throw error;
       if (!data || data.length === 0) {
-        throw new Error("Gagal menghapus task. Pastikan Anda memiliki izin (Creator/Assignee).");
+        throw new Error("Failed to delete task. Make sure you have permission (Creator/Assignee).");
       }
       campaignService.recalculateCampaignProgress(data[0].campaign_id).catch(console.warn);
       return;
@@ -418,7 +418,7 @@ export const taskService = {
       .eq('asset_type', 'task_attachment')
       .order('created_at', { ascending: false });
     if (error) throw error;
-    return data || [];
+    return Promise.all((data || []).map(async asset => ({ ...asset, file_url: await refreshStorageUrl(asset.file_url), thumbnail_url: asset.thumbnail_url ? await refreshStorageUrl(asset.thumbnail_url) : asset.thumbnail_url })));
   },
 
   getCampaignMediaAssets: async (campaignId: string) => {
@@ -459,10 +459,10 @@ export const taskService = {
       .eq('campaign_id', campaignId)
       .order('created_at', { ascending: false });
     if (error) throw error;
-    return data || [];
+    return Promise.all((data || []).map(async asset => ({ ...asset, file_url: await refreshStorageUrl(asset.file_url), thumbnail_url: asset.thumbnail_url ? await refreshStorageUrl(asset.thumbnail_url) : asset.thumbnail_url })));
   },
 
-  uploadMediaAsset: async (workspaceId: string, campaignId: string | null, taskId: string | null, file: File, uploaderId: string, assetType: string = 'task_attachment') => {
+  uploadMediaAsset: async (workspaceId: string, campaignId: string | null, taskId: string | null, file: File, uploaderId: string, assetType: string = 'task_attachment', onProgress?: (percent: number) => void) => {
     if (!isSupabaseConfigured || !supabase) throw new Error('Supabase not configured');
     
     const fileExt = file.name.split('.').pop() || 'tmp';
@@ -470,41 +470,12 @@ export const taskService = {
     // Import storageService to check and use cPanel if available
     const { storageService: storage } = await import('./storageService');
     
-    let publicUrl = '';
-    let filePath = '';
-    
-    if (storage.isCpanelStorageConfigured()) {
-      let folderPath = `workspaces/${workspaceId}`;
-      if (taskId) {
-        folderPath = `tasks/${taskId}`;
-      } else if (campaignId) {
-        folderPath = `campaigns/${campaignId}`;
-      }
-      
-      publicUrl = await storage.uploadToCpanel(file, folderPath);
-      // We still need a reference path for DB
-      filePath = `cpanel_upload_${Date.now()}`;
-    } else {
-      const fileName = generateSecureFileName(Date.now().toString(), fileExt);
-      
-      let folderPath = `${workspaceId}`;
-      if (campaignId) folderPath += `/campaigns/${campaignId}`;
-      if (taskId) folderPath += `/tasks/${taskId}`;
-      
-      filePath = `${folderPath}/${fileName}`;
+    let resourcePath = 'assets';
+    if (taskId) resourcePath = `tasks/${taskId}`;
+    else if (campaignId) resourcePath = `campaigns/${campaignId}`;
 
-      const { error: uploadError } = await supabase.storage
-        .from('media-assets')
-        .upload(filePath, file);
-
-      if (uploadError) throw uploadError;
-
-      const { data: urlData } = supabase.storage
-        .from('media-assets')
-        .getPublicUrl(filePath);
-        
-      publicUrl = urlData.publicUrl;
-    }
+    const { url: publicUrl, thumbnail_url: thumbnailUrl, storagePath } = await storage.uploadFile(file, workspaceId, resourcePath, onProgress);
+    const filePath = storagePath || storage.getCpanelStoragePath(publicUrl) || `cpanel_upload_${Date.now()}`;
 
     const { data: assetData, error: assetError } = await supabase
       .from('media_assets')
@@ -515,6 +486,7 @@ export const taskService = {
         uploaded_by: uploaderId,
         file_name: file.name,
         file_url: publicUrl,
+        thumbnail_url: thumbnailUrl !== publicUrl ? thumbnailUrl : null,
         storage_path: filePath,
         file_type: fileExt,
         mime_type: file.type,
@@ -524,27 +496,42 @@ export const taskService = {
       .select()
       .single();
 
-    if (assetError) throw assetError;
+    if (assetError) {
+      await storage.deleteFile(publicUrl, workspaceId).catch(() => false);
+      throw assetError;
+    }
     return assetData;
   },
 
   deleteMediaAsset: async (id: string, storagePath?: string, fileUrl?: string) => {
     if (!isSupabaseConfigured || !supabase) return;
     
-    if (storagePath && storagePath.startsWith('cpanel_upload_')) {
-      const { storageService: storage } = await import('./storageService');
-      if (storage.isCpanelDeleteConfigured() && fileUrl) {
-         await storage.deleteFromCpanel(fileUrl);
+    const { storageService: storage } = await import('./storageService');
+    try {
+      if (fileUrl && (parseSupabaseFile(fileUrl) || storage.isCpanelFileUrl(fileUrl))) {
+        await storage.deleteFile(fileUrl).catch(e => console.warn('Storage delete warning:', e));
+      } else if (storagePath) {
+        await supabase.storage.from('media-assets').remove([storagePath]).catch(() => null);
+        await supabase.storage.from('private-media').remove([storagePath]).catch(() => null);
       }
-    } else if (storagePath) {
-      await supabase.storage.from('media-assets').remove([storagePath]).catch(console.error);
+    } catch (e) {
+      console.warn('Non-fatal error cleaning storage file:', e);
     }
-    
+
     const { error } = await supabase
       .from('media_assets')
       .delete()
       .eq('id', id);
       
+    if (error) throw error;
+  },
+
+  updateMediaAssetName: async (id: string, newFileName: string) => {
+    if (!isSupabaseConfigured || !supabase) return;
+    const { error } = await supabase
+      .from('media_assets')
+      .update({ file_name: newFileName, updated_at: new Date().toISOString() })
+      .eq('id', id);
     if (error) throw error;
   },
 
@@ -558,6 +545,20 @@ export const taskService = {
       .order('created_at', { ascending: false });
     if (error) throw error;
     return data || [];
+  },
+
+  getTaskActivityLogsPage: async (taskId: string, offset: number, limit: number) => {
+    if (!isSupabaseConfigured || !supabase) return { data: [], hasMore: false };
+    const { data, error } = await supabase
+      .from('activity_logs')
+      .select('*, profiles(full_name, avatar_url, email)')
+      .eq('entity_id', taskId)
+      .eq('entity_type', 'task')
+      .order('created_at', { ascending: false })
+      .range(offset, offset + limit);
+    if (error) throw error;
+    const logs = data || [];
+    return { data: logs.slice(0, limit), hasMore: logs.length > limit };
   },
 
   createActivityLog: async (workspaceId: string, actorId: string, entityId: string, action: string, metadata: any = {}) => {

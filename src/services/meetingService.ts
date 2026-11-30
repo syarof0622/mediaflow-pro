@@ -141,12 +141,16 @@ export const meetingService = {
 
     // Automatically add creator as an accepted participant
     if (data && user?.id) {
-      await supabase.from('meeting_participants').insert([{
+      const { error: participantError } = await supabase.from('meeting_participants').insert([{
         workspace_id: data.workspace_id,
         meeting_id: data.id,
         user_id: user.id,
         response_status: 'accepted'
       }]);
+      if (participantError) {
+        await supabase.from('meetings').delete().eq('id', data.id);
+        throw participantError;
+      }
     }
 
     return data;

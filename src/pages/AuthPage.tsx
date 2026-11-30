@@ -1,3 +1,4 @@
+import { useDemoStore } from '../store/demoStore';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -16,7 +17,7 @@ export function AuthPage() {
   const [rememberMe, setRememberMe] = useState(false);
   
   const navigate = useNavigate();
-  const { currentUser } = useAppStore(); // fallback if mock
+  const { currentUser } = useDemoStore(); // fallback if mock
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,11 +97,11 @@ export function AuthPage() {
             alt="Workspace" 
             className="w-full h-full object-cover opacity-40"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-slate-900/50 via-slate-900/20 to-slate-900/80"></div>
+          <div className="absolute inset-0 bg-slate-900/50"></div>
         </div>
         
         <div className="relative z-10 flex items-center gap-2 font-bold text-2xl tracking-tight">
-          <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center shadow-lg">
+          <div className="w-10 h-10 rounded-lg bg-indigo-600 flex items-center justify-center shadow-lg">
             <Sparkles size={20} strokeWidth={2.5} />
           </div>
           MediaFlow Pro

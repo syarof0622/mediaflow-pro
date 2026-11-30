@@ -12,6 +12,10 @@ export interface BrainstormingNode {
     imageFit?: 'cover' | 'contain';
     url?: string;
     fontWeight?: 'normal' | 'bold';
+    kind?: 'root' | 'section' | 'idea' | 'note';
+    featureRef?: string;
+    source?: 'manual' | 'ai';
+    summary?: string;
   };
 }
 

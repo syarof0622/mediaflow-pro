@@ -1,3 +1,4 @@
+import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
@@ -18,6 +19,7 @@ import { chatContextService } from '../services/chatContextService';
 import { meetingService } from '../services/meetingService';
 import { mediaProgramService } from '../services/mediaProgramService';
 import { taskService } from '../services/taskService';
+import { notificationService } from '../services/notificationService';
 import { showToast } from '../lib/toast';
 import { format, formatDistanceToNow, parseISO, differenceInSeconds } from 'date-fns';
 import { getInitials } from '../lib/utils';
@@ -28,8 +30,8 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
   const navigate = useNavigate();
   const { workspace: authWorkspace, profile, session, workspaceRole } = useAuthStore();
   const currentUserId = session?.user?.id || profile?.id || null;
-  const { currentWorkspace: mockWorkspace } = useAppStore();
-  const activeWorkspace = authWorkspace || mockWorkspace;
+  const { currentWorkspace: mockWorkspace } = useDemoStore();
+  const activeWorkspace = (isSupabaseConfigured ? authWorkspace : mockWorkspace);
 
   const [widgetChannelId, setWidgetChannelId] = useState<string>('');
   const currentChannelId = isWidget ? widgetChannelId : (searchParams.get('channel') || '');
@@ -220,6 +222,9 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
   // Message Reply Thread State
   const [replyingToMessage, setReplyingToMessage] = useState<ChatMessage | null>(null);
 
+  // File Upload Progress State
+  const [uploadProgressPercent, setUploadProgressPercent] = useState<number | null>(null);
+
   const handleOpenDirectMessage = async (targetUserId: string) => {
     if (!activeWorkspace?.id) return;
     try {
@@ -228,7 +233,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
       setSearchParams({ channel: channel.id });
     } catch (err) {
       console.error('Failed to open private chat:', err);
-      showToast.error('Could not open private chat.');
+      showToast.error(err instanceof Error ? err.message : 'Could not open private chat.');
     }
   };
 
@@ -248,7 +253,6 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
         entity_id: activeWorkspace.id
       };
       
-      const { notificationService } = await import('../services/notificationService');
       await notificationService.createNotification(payload);
       showToast.success(
         messageType === 'mention' 
@@ -482,6 +486,18 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
   useEffect(() => {
     loadChannels();
   }, [activeWorkspace?.id]);
+
+  useEffect(() => {
+    if (!activeWorkspace?.id || !profile?.id) return;
+    const subscription = chatService.subscribeToMyChannelMemberships(
+      activeWorkspace.id,
+      profile.id,
+      () => void loadChannels()
+    );
+    return () => {
+      void subscription?.unsubscribe();
+    };
+  }, [activeWorkspace?.id, profile?.id]);
 
   // Load messages & members for the active channel
   useEffect(() => {
@@ -772,20 +788,20 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
       // — File attachment message —
       if (hasFile && pendingFile) {
         setIsUploadingFile(true);
-        let attachmentMeta: { url: string; name: string; size: number; mimeType: string };
+        setUploadProgressPercent(0);
+        let attachmentMeta: { url: string; storagePath?: string; name: string; size: number; mimeType: string };
         try {
-          attachmentMeta = await chatService.uploadFileAttachment(pendingFile.file, activeWorkspace!.id);
-        } catch (_uploadErr) {
-          // Fallback: use the object URL (local preview only, won't persist across sessions)
-          attachmentMeta = {
-            url: pendingFile.previewUrl,
-            name: pendingFile.file.name,
-            size: pendingFile.file.size,
-            mimeType: pendingFile.file.type
-          };
-          showToast.error('Storage bucket not configured — file is only visible in this session.');
+          attachmentMeta = await chatService.uploadFileAttachment(
+            pendingFile.file, 
+            activeWorkspace!.id, 
+            currentChannelId,
+            (percent) => setUploadProgressPercent(percent)
+          );
+        } catch (uploadError) {
+          throw uploadError instanceof Error ? uploadError : new Error('Attachment upload failed');
         } finally {
           setIsUploadingFile(false);
+          setUploadProgressPercent(null);
         }
         sentMsg = await chatService.sendMessageWithAttachment(
           currentChannelId,
@@ -1043,10 +1059,10 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     <div className={`flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-950 relative ${isWidget ? 'h-full w-full' : 'flex-1 h-full'}`}>
       
       {!isWidget && (
-        <div className="flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
+        <div className="page-command-title-only flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-              <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+              <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
                 <MessageSquare size={18} className="text-white" />
               </div>
               Team Chat
@@ -1809,27 +1825,40 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
               )}
               {/* Pending file preview */}
               {pendingFile && (
-                <div className="absolute bottom-full left-4 right-4 mb-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 flex items-center justify-between z-30 shadow-md animate-in fade-in duration-200">
-                  <div className="flex items-center gap-3 min-w-0">
-                    {pendingFile.type === 'image' ? (
-                      <img src={pendingFile.previewUrl} alt="preview" className="w-12 h-12 object-cover rounded-lg border border-slate-200 dark:border-slate-700 shrink-0" />
-                    ) : (
-                      <div className="w-12 h-12 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 rounded-lg flex items-center justify-center shrink-0">
-                        <FileText size={20} className="text-rose-500" />
+                <div className="absolute bottom-full left-4 right-4 mb-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 flex flex-col gap-2 z-30 shadow-md animate-in fade-in duration-200">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {pendingFile.type === 'image' ? (
+                        <img src={pendingFile.previewUrl} alt="preview" className="w-12 h-12 object-cover rounded-lg border border-slate-200 dark:border-slate-700 shrink-0" />
+                      ) : (
+                        <div className="w-12 h-12 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 rounded-lg flex items-center justify-center shrink-0">
+                          <FileText size={20} className="text-rose-500" />
+                        </div>
+                      )}
+                      <div className="text-left min-w-0">
+                        <p className="text-xs font-bold text-slate-800 dark:text-white truncate">{pendingFile.file.name}</p>
+                        <p className="text-[10px] text-slate-400">{(pendingFile.file.size / 1024).toFixed(0)} KB · {pendingFile.type.toUpperCase()}</p>
                       </div>
-                    )}
-                    <div className="text-left min-w-0">
-                      <p className="text-xs font-bold text-slate-800 dark:text-white truncate">{pendingFile.file.name}</p>
-                      <p className="text-[10px] text-slate-400">{(pendingFile.file.size / 1024).toFixed(0)} KB · {pendingFile.type.toUpperCase()}</p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => { URL.revokeObjectURL(pendingFile.previewUrl); setPendingFile(null); }}
+                      className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-slate-400 hover:text-slate-600 shrink-0"
+                    >
+                      <X size={16} />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => { URL.revokeObjectURL(pendingFile.previewUrl); setPendingFile(null); }}
-                    className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-slate-400 hover:text-slate-600 shrink-0"
-                  >
-                    <X size={16} />
-                  </button>
+                  {uploadProgressPercent !== null && (
+                    <div className="w-full flex flex-col gap-1 pt-1.5 border-t border-slate-100 dark:border-slate-700">
+                      <div className="flex justify-between items-center text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                        <span>Uploading attachment...</span>
+                        <span>{uploadProgressPercent}%</span>
+                      </div>
+                      <div className="w-full h-2 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
+                        <div className="h-full bg-indigo-600 rounded-full transition-all duration-150" style={{ width: `${uploadProgressPercent}%` }} />
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
               {showMentionDropdown && (
@@ -1883,7 +1912,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/*,application/pdf"
+                    accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar,.7z,.txt,.csv,.json,.svg,.psd,.ai"
                     className="hidden"
                     onChange={handleFileSelect}
                   />

@@ -1,3 +1,5 @@
+import { isSupabaseConfigured } from '../lib/supabase';
+import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect, FormEvent } from 'react';
 import { useAuthStore } from '../store/authStore';
 import { useAppStore } from '../store/appStore';
@@ -11,8 +13,8 @@ import { PageShell } from '../components/layout/PageShell';
 
 export function ProjectListPage() {
   const { workspace: authWorkspace, profile } = useAuthStore();
-  const { currentWorkspace: mockWorkspace } = useAppStore();
-  const workspace = authWorkspace || mockWorkspace;
+  const { currentWorkspace: mockWorkspace } = useDemoStore();
+  const workspace = (isSupabaseConfigured ? authWorkspace : mockWorkspace);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -152,12 +154,12 @@ export function ProjectListPage() {
 
   if (isLoading) {
     return (
-      <div className="flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden">
-        <div className="flex-shrink-0 px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
+      <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden">
+        <div className="flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <div className="flex flex-row items-center justify-end sm:justify-between gap-4">
+            <div className="hidden sm:block">
               <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-                <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+                <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
                   <FolderKanban size={18} className="text-white" />
                 </div>
                 Campaigns
@@ -171,7 +173,7 @@ export function ProjectListPage() {
             </button>
           </div>
         </div>
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
           <CampaignsSkeleton />
         </div>
       </div>
@@ -182,11 +184,11 @@ export function ProjectListPage() {
     <>
       <div className="flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden">
         {/* Header */}
-        <div className="flex-shrink-0 px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <div className="page-command-bar flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
+            <div className="page-command-title">
               <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-                <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+                <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
                   <FolderKanban size={18} className="text-white" />
                 </div>
                 Campaigns
@@ -197,7 +199,7 @@ export function ProjectListPage() {
             </div>
             <button type="button"
               onClick={openCreateModal}
-              className="px-4 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 active:bg-indigo-800 transition-all flex items-center justify-center sm:justify-start gap-1.5 shadow-sm shadow-indigo-600/20 w-full sm:w-auto"
+              className="px-4 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 active:bg-indigo-800 transition-all flex items-center justify-center sm:justify-start gap-1.5 shadow-sm shadow-indigo-600/15 w-full sm:w-auto"
             >
               <Plus size={16} /> New Campaign
             </button>
@@ -229,12 +231,12 @@ export function ProjectListPage() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
               {campaigns.map((campaign) => (
                 <div
                   key={campaign.id}
                   onClick={() => navigate(`/projects/${campaign.id}`)}
-                  className="border border-slate-200 dark:border-slate-800 rounded-2xl p-6 bg-white dark:bg-slate-900 hover:shadow-xl hover:border-indigo-100 dark:hover:border-slate-700 transition-all group relative cursor-pointer flex flex-col h-full"
+                  className="mobile-record-card border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6 bg-white dark:bg-slate-900 hover:shadow-xl hover:border-indigo-100 dark:hover:border-slate-700 transition-all group relative cursor-pointer flex flex-col h-full"
                 >
                   <div className="flex items-start justify-between mb-4">
                     <div
@@ -247,13 +249,15 @@ export function ProjectListPage() {
                     <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                       <button type="button"
                         onClick={(e) => openEditModal(e, campaign)}
-                        className="p-1.5 text-slate-400 hover:text-indigo-600 bg-slate-50 hover:bg-indigo-50 rounded-lg"
+                        className="w-10 h-10 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center text-slate-400 hover:text-indigo-600 bg-slate-50 hover:bg-indigo-50 rounded-xl sm:rounded-lg"
+                        aria-label={`Edit ${campaign.name}`}
                       >
                         <Edit2 size={14} />
                       </button>
                       <button type="button"
                         onClick={(e) => handleDelete(e, campaign.id)}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 bg-slate-50 hover:bg-rose-50 rounded-lg"
+                        className="w-10 h-10 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center text-slate-400 hover:text-rose-600 bg-slate-50 hover:bg-rose-50 rounded-xl sm:rounded-lg"
+                        aria-label={`Delete ${campaign.name}`}
                       >
                         <Trash2 size={14} />
                       </button>
@@ -308,8 +312,8 @@ export function ProjectListPage() {
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-[95vw] sm:max-w-lg md:max-w-2xl shadow-2xl shrink-0 border border-slate-200 dark:border-slate-800 flex flex-col max-h-[90vh]">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-t-[1.75rem] sm:rounded-2xl w-full max-w-full sm:max-w-lg md:max-w-2xl shadow-2xl shrink-0 border border-slate-200 dark:border-slate-800 flex flex-col max-h-[92dvh] sm:max-h-[90vh]">
             <div className="flex items-center justify-between p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800">
               <h2 className="text-xl font-bold dark:text-white">{editingCampaign ? 'Edit Campaign' : 'New Campaign'}</h2>
               <button type="button" disabled={isSaving} onClick={() => setModalOpen(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 p-1 rounded-lg">
@@ -317,7 +321,7 @@ export function ProjectListPage() {
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-6 space-y-5">
+            <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="md:col-span-2">
                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Campaign Name</label>

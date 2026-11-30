@@ -1,0 +1,18 @@
+# Assets may be read publicly, but must never be executable by Apache/PHP.
+Options -ExecCGI -Indexes
+<IfModule mod_php.c>
+  php_flag engine off
+</IfModule>
+RemoveHandler .php .phtml .php3 .php4 .php5 .pht .phar
+RemoveType .php .phtml .php3 .php4 .php5 .pht .phar
+AddType text/plain .php .phtml .php3 .php4 .php5 .pht .phar
+
+<IfModule mod_headers.c>
+  Header set Access-Control-Allow-Origin "*"
+  Header set Access-Control-Allow-Methods "GET, OPTIONS"
+  <FilesMatch "\.(pdf|PDF)$">
+    Header set Content-Type "application/pdf"
+    Header set Content-Disposition "inline"
+    Header unset X-Frame-Options
+  </FilesMatch>
+</IfModule>

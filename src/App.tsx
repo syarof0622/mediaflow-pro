@@ -1,3 +1,4 @@
+import { useDemoStore } from './store/demoStore';
 import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AppLayout } from './components/layout/AppLayout';
@@ -32,6 +33,8 @@ const UpgradeCenterPage = React.lazy(() => import('./pages/UpgradeCenterPage').t
 const ActivateLicensePage = React.lazy(() => import('./pages/ActivateLicensePage').then(module => ({ default: module.ActivateLicensePage })));
 const LicenseLockedPage = React.lazy(() => import('./pages/LicenseLockedPage').then(module => ({ default: module.LicenseLockedPage })));
 const SupportCenterPage = React.lazy(() => import('./pages/SupportCenterPage').then(module => ({ default: module.SupportCenterPage })));
+const TermsOfServicePage = React.lazy(() => import('./pages/TermsOfServicePage').then(module => ({ default: module.TermsOfServicePage })));
+const PrivacyPolicyPage = React.lazy(() => import('./pages/PrivacyPolicyPage').then(module => ({ default: module.PrivacyPolicyPage })));
 import { useAuthStore } from './store/authStore';
 import { useAppStore } from './store/appStore';
 import { useWorkspaceSEO } from './hooks/useWorkspaceSEO';
@@ -49,6 +52,7 @@ import {
 import { Loader2 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { errorLogService } from './services/errorLogService';
+import { systemLogService } from './services/systemLogService';
 import { RequirePlan } from './components/layout/RequirePlan';
 
 // ─── Theme Injector ──────────────────────────────────────────────
@@ -78,6 +82,44 @@ function ThemeInjector() {
       }
     `}} />
   );
+}
+
+function SystemAuditTracker() {
+  const location = useLocation();
+  const { workspace, profile, initialized, loading } = useAuthStore();
+  const { currentWorkspace } = useDemoStore();
+  const activeWorkspace = (isSupabaseConfigured ? workspace : currentWorkspace);
+  const lastPathRef = React.useRef<string>('');
+  const bootLoggedRef = React.useRef(false);
+
+  useEffect(() => {
+    if (!initialized || loading || !activeWorkspace?.id || !profile?.id) return;
+
+    const currentPath = `${location.pathname}${location.search}`;
+    if (lastPathRef.current === currentPath) return;
+    lastPathRef.current = currentPath;
+
+    void systemLogService.recordPageView(activeWorkspace.id, profile.id, location.pathname, document.title);
+  }, [activeWorkspace?.id, initialized, loading, location.pathname, location.search, profile?.id]);
+
+  useEffect(() => {
+    if (!initialized || loading || bootLoggedRef.current || !activeWorkspace?.id || !profile?.id) return;
+
+    bootLoggedRef.current = true;
+    void systemLogService.recordEvent({
+      workspaceId: activeWorkspace.id,
+      actorId: profile.id,
+      action: 'app_loaded',
+      entityType: 'system',
+      metadata: {
+        note: 'Application shell loaded successfully.',
+        path: `${location.pathname}${location.search}`,
+        page_title: document.title,
+      },
+    });
+  }, [activeWorkspace?.id, initialized, loading, location.pathname, location.search, profile?.id]);
+
+  return null;
 }
 
 // ─── Auth Guards ─────────────────────────────────────────────────
@@ -171,13 +213,35 @@ function SuperAdminProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function FeatureGuard({ featureId, children }: { featureId: string; children: React.ReactNode }) {
+  const { profile, workspaceRole, workspace: authWorkspace } = useAuthStore();
+  const { currentWorkspace } = useDemoStore();
+  const activeWorkspace = (isSupabaseConfigured ? authWorkspace : currentWorkspace);
+
+  if (!isSupabaseConfigured) return <>{children}</>;
+  if (profile?.is_super_admin) return <>{children}</>;
+  if (!activeWorkspace) return <>{children}</>;
+
+  const flag = activeWorkspace.feature_flags?.[featureId] || 'all';
+  
+  if (flag === 'hidden') {
+    return <Navigate to="/dashboard" replace />;
+  }
+  
+  if (flag === 'owner_only' && workspaceRole !== 'owner' && workspaceRole !== 'admin') {
+    return <Navigate to="/access-denied" replace />;
+  }
+
+  return <>{children}</>;
+}
+
 // ─── App ─────────────────────────────────────────────────────────
 
 export default function App() {
   const { initialize, workspace: authWorkspace } = useAuthStore();
-  const { currentWorkspace } = useAppStore();
+  const { currentWorkspace } = useDemoStore();
   
-  const activeWorkspace = authWorkspace || currentWorkspace;
+  const activeWorkspace = (isSupabaseConfigured ? authWorkspace : currentWorkspace);
   useWorkspaceSEO(activeWorkspace);
 
   useEffect(() => {
@@ -217,6 +281,7 @@ export default function App() {
     <BrowserRouter>
       <ErrorBoundary>
         <ThemeInjector />
+        <SystemAuditTracker />
         <React.Suspense fallback={
           <div className="h-screen w-full flex items-center justify-center bg-slate-50 dark:bg-slate-900">
             <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
@@ -236,8 +301,12 @@ export default function App() {
         <Route path="/activate-license" element={<ActivateLicensePage />} />
         <Route path="/license-locked" element={<LicenseLockedPage />} />
         <Route path="/access-denied" element={<AccessDeniedPage />} />
+        <Route path="/term-of-service" element={<TermsOfServicePage />} />
+        <Route path="/term-service" element={<Navigate to="/term-of-service" replace />} />
+        <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
         
         {/* ── Public Share Routes ── */}
+        <Route path="/share/c/:permalink" element={<PublicProjectPage />} />
         <Route path="/share/p/:projectId" element={<PublicProjectPage />} />
         
         <Route element={
@@ -254,31 +323,37 @@ export default function App() {
           <Route path="/my-tasks" element={<MyTasksPage />} />
           <Route path="/inbox" element={<InboxPage />} />
           <Route path="/chat" element={<ChatPage />} />
-          <Route path="/projects" element={<ProjectListPage />} />
-          <Route path="/projects/:projectId" element={<ProjectPage />} />
+          <Route path="/projects" element={<FeatureGuard featureId="projects"><ProjectListPage /></FeatureGuard>} />
+          <Route path="/projects/:projectId" element={<FeatureGuard featureId="projects"><ProjectPage /></FeatureGuard>} />
           <Route path="/ai" element={<RequirePlan plan="Pro"><AiAssistantPage /></RequirePlan>} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/help" element={<HelpCenterPage />} />
 
           {/* ── Forms: visible to all workspace members ── */}
-          <Route path="/forms" element={<RequirePlan plan="Enterprise"><CreativeRequestsPage /></RequirePlan>} />
-          <Route path="/brainstorming" element={<RequirePlan plan="Pro"><BrainstormingPage /></RequirePlan>} />
-          <Route path="/brainstorming/:id" element={<RequirePlan plan="Pro"><BrainstormingBoardPage /></RequirePlan>} />
+          <Route path="/forms" element={<FeatureGuard featureId="forms"><RequirePlan plan="Enterprise"><CreativeRequestsPage /></RequirePlan></FeatureGuard>} />
+          <Route path="/brainstorming" element={<FeatureGuard featureId="brainstorming"><RequirePlan plan="Pro"><BrainstormingPage /></RequirePlan></FeatureGuard>} />
+          <Route path="/brainstorming/:id" element={<FeatureGuard featureId="brainstorming"><RequirePlan plan="Pro"><BrainstormingBoardPage /></RequirePlan></FeatureGuard>} />
 
           {/* ── Editor+ only routes ── */}
           <Route path="/portfolios" element={
             <RoleProtectedRoute permissionCheck={canViewMediaPrograms}>
-              <RequirePlan plan="Enterprise"><MediaProgramsPage /></RequirePlan>
+              <FeatureGuard featureId="portfolios">
+                <RequirePlan plan="Enterprise"><MediaProgramsPage /></RequirePlan>
+              </FeatureGuard>
             </RoleProtectedRoute>
           } />
           <Route path="/goals" element={
             <RoleProtectedRoute permissionCheck={canViewGoals}>
-              <RequirePlan plan="Standard"><GoalsPage /></RequirePlan>
+              <FeatureGuard featureId="goals">
+                <RequirePlan plan="Standard"><GoalsPage /></RequirePlan>
+              </FeatureGuard>
             </RoleProtectedRoute>
           } />
           <Route path="/templates" element={
             <RoleProtectedRoute permissionCheck={canViewTemplates}>
-              <RequirePlan plan="Basic"><TemplatesPage /></RequirePlan>
+              <FeatureGuard featureId="templates">
+                <RequirePlan plan="Basic"><TemplatesPage /></RequirePlan>
+              </FeatureGuard>
             </RoleProtectedRoute>
           } />
           <Route path="/admin/upgrade-center" element={
@@ -288,17 +363,23 @@ export default function App() {
           } />
           <Route path="/reports" element={
             <RoleProtectedRoute permissionCheck={canViewReports}>
-              <RequirePlan plan="Standard"><ReportsPage /></RequirePlan>
+              <FeatureGuard featureId="reports">
+                <RequirePlan plan="Standard"><ReportsPage /></RequirePlan>
+              </FeatureGuard>
             </RoleProtectedRoute>
           } />
           <Route path="/workload" element={
             <RoleProtectedRoute permissionCheck={canViewTeamCapacity}>
-              <RequirePlan plan="Enterprise"><TeamCapacityPage /></RequirePlan>
+              <FeatureGuard featureId="workload">
+                <RequirePlan plan="Enterprise"><TeamCapacityPage /></RequirePlan>
+              </FeatureGuard>
             </RoleProtectedRoute>
           } />
           <Route path="/automations" element={
             <RoleProtectedRoute permissionCheck={canViewAutomations}>
-              <RequirePlan plan="Pro"><AutomationsPage /></RequirePlan>
+              <FeatureGuard featureId="automations">
+                <RequirePlan plan="Pro"><AutomationsPage /></RequirePlan>
+              </FeatureGuard>
             </RoleProtectedRoute>
           } />
 

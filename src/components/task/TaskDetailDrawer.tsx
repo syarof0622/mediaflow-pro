@@ -1,5 +1,6 @@
+import { useDemoStore } from '../../store/demoStore';
 import React, { useEffect, useState, useRef } from 'react';
-import { X, Calendar, User, Tag, AlignLeft, CheckSquare, Paperclip, MessageSquare, Clock, ArrowRight, MoreHorizontal, Maximize2, Minimize2, GitMerge, FileText, Share2, CheckCircle2, Plus, Download, Sparkles, Copy, Printer, Globe, GitBranch, ArrowUpCircle, ClipboardList, CornerUpRight, Megaphone, MonitorPlay, PenTool, Layout, ChevronDown, Link as LinkIcon, Film, Trash2, GripVertical, Youtube, Instagram, Twitter, Facebook, Folder } from 'lucide-react';
+import { X, Calendar, User, Tag, AlignLeft, CheckSquare, Paperclip, MessageSquare, Clock, ArrowRight, MoreHorizontal, Maximize2, Minimize2, GitMerge, FileText, Share2, CheckCircle2, Plus, Download, Sparkles, Copy, Printer, Globe, GitBranch, ArrowUpCircle, ClipboardList, CornerUpRight, Megaphone, MonitorPlay, PenTool, Layout, ChevronDown, Link as LinkIcon, Film, Video, Trash2, GripVertical, Youtube, Instagram, Twitter, Facebook, Folder, Loader2 } from 'lucide-react';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -22,6 +23,7 @@ import { notificationService } from '../../services/notificationService';
 import { campaignService } from '../../services/campaignService';
 import { workspaceService } from '../../services/workspaceService';
 import { aiAgentService } from '../../services/aiAgentService';
+import { settingsService } from '../../services/settingsService';
 import { CustomDatePickerPopover } from '../ui/CustomDatePicker';
 import { Task, UserProfile } from '../../types';
 import { showToast } from '../../lib/toast';
@@ -29,6 +31,107 @@ import { TaskMediaLink, taskMediaService } from '../../services/taskMediaService
 import { MediaReviewModal } from './MediaReviewModal';
 import { detectMediaPlatform, fetchUrlTitle } from '../../utils/mediaEmbed';
 import { FilePreviewModal } from '../ui/FilePreviewModal';
+import { SafeImage, SafeThumbnailImage, createThumbnailBlob } from '../ui/SafeImage';
+
+const ACTIVITY_PAGE_SIZE = 15;
+
+function TaskAttachmentItemCard({
+  asset,
+  onClick,
+  onDelete
+}: {
+  asset: any;
+  onClick: () => void;
+  onDelete: (e: React.MouseEvent) => void;
+}) {
+  const ext = (asset.file_type || asset.file_name.split('.').pop() || 'file').toLowerCase();
+  const isImage = Boolean(asset.file_type?.match(/png|jpg|jpeg|gif|webp|svg/i) || ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'].includes(ext));
+  const isPdf = ext === 'pdf' || asset.file_name.toLowerCase().endsWith('.pdf');
+  const isVideo = ['mp4', 'webm', 'mov', 'avi', 'mkv'].includes(ext);
+  const isSpreadsheet = ['xls', 'xlsx', 'csv'].includes(ext);
+
+  return (
+    <button 
+      type="button" 
+      onClick={onClick} 
+      className="flex flex-col gap-2 group shrink-0 w-32 relative text-left cursor-pointer"
+    >
+      <div className="w-32 h-24 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden flex items-center justify-center relative shadow-xs group-hover:shadow-md transition-all duration-200">
+        {isImage ? (
+          <>
+            <SafeThumbnailImage 
+              src={asset.thumbnail_url || asset.file_url} 
+              alt={asset.file_name} 
+              maxDimension={320} 
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
+              fallbackText="Re-upload image" 
+            />
+            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 text-[8px] font-black tracking-wider bg-slate-900/75 text-white backdrop-blur-md rounded-md z-10 uppercase">
+              {ext || 'IMG'}
+            </span>
+          </>
+        ) : isPdf ? (
+          <div className="w-full h-full flex flex-col items-center justify-center p-2 relative overflow-hidden bg-rose-50/60 dark:bg-rose-950/20">
+            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 text-[8px] font-black tracking-wider bg-rose-600 text-white rounded-md z-10 uppercase">
+              PDF
+            </span>
+            <div className="w-10 h-13 bg-white dark:bg-slate-800 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center p-1.5 group-hover:scale-105 transition-transform">
+              <FileText size={18} className="text-rose-600 dark:text-rose-400 mb-1" />
+              <div className="w-6 h-0.5 bg-slate-200 dark:bg-slate-700 rounded-full mb-0.5" />
+              <div className="w-4 h-0.5 bg-slate-100 dark:bg-slate-700/60 rounded-full" />
+            </div>
+          </div>
+        ) : isVideo ? (
+          <div className="w-full h-full flex flex-col items-center justify-center p-2 relative overflow-hidden bg-indigo-50/60 dark:bg-indigo-950/20">
+            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 text-[8px] font-black tracking-wider bg-indigo-600 text-white rounded-md z-10 uppercase">
+              {ext || 'MP4'}
+            </span>
+            <div className="w-10 h-10 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center justify-center text-indigo-600 dark:text-indigo-400 group-hover:scale-105 transition-transform">
+              <Video size={18} />
+            </div>
+          </div>
+        ) : isSpreadsheet ? (
+          <div className="w-full h-full flex flex-col items-center justify-center p-2 relative overflow-hidden bg-emerald-50/60 dark:bg-emerald-950/20">
+            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 text-[8px] font-black tracking-wider bg-emerald-600 text-white rounded-md z-10 uppercase">
+              {ext || 'XLS'}
+            </span>
+            <div className="w-10 h-13 bg-white dark:bg-slate-800 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center p-1.5 group-hover:scale-105 transition-transform">
+              <FileText size={18} className="text-emerald-600 dark:text-emerald-400 mb-1" />
+              <div className="w-6 h-0.5 bg-slate-200 dark:bg-slate-700 rounded-full mb-0.5" />
+              <div className="w-4 h-0.5 bg-slate-100 dark:bg-slate-700/60 rounded-full" />
+            </div>
+          </div>
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center p-2 relative overflow-hidden bg-slate-100/60 dark:bg-slate-800/40">
+            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 text-[8px] font-black tracking-wider bg-slate-700 text-white rounded-md z-10 uppercase">
+              {ext || 'DOC'}
+            </span>
+            <div className="w-10 h-13 bg-white dark:bg-slate-800 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center p-1.5 group-hover:scale-105 transition-transform">
+              <FileText size={18} className="text-indigo-600 dark:text-indigo-400 mb-1" />
+              <div className="w-6 h-0.5 bg-slate-200 dark:bg-slate-700 rounded-full mb-0.5" />
+              <div className="w-4 h-0.5 bg-slate-100 dark:bg-slate-700/60 rounded-full" />
+            </div>
+          </div>
+        )}
+
+        <div className="absolute inset-0 bg-slate-950/20 opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
+      </div>
+
+      <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate w-full" title={asset.file_name}>
+        {asset.file_name}
+      </div>
+
+      <button 
+        type="button" 
+        onClick={onDelete}
+        className="absolute top-1 right-1 p-1 bg-white/90 dark:bg-slate-800/90 shadow-xs border border-slate-200 dark:border-slate-700 rounded-md text-slate-400 hover:text-rose-500 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-all z-20 hover:scale-110"
+        title="Delete attachment"
+      >
+        <Trash2 size={12} />
+      </button>
+    </button>
+  );
+}
 
 function FilePreview({ file, onRemove }: { file: File, onRemove: () => void }) {
   const [url, setUrl] = useState('');
@@ -179,7 +282,8 @@ interface TaskDetailDrawerProps {
 }
 
 export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
-  const { setSelectedTask, projects } = useAppStore();
+  const { setSelectedTask } = useAppStore();
+  const { projects } = useDemoStore();
   const { profile: currentUser } = useAuthStore();
   
   const [task, setTask] = useState<Task | null>(null);
@@ -189,6 +293,8 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
   const [mediaAssets, setMediaAssets] = useState<any[]>([]);
   const [dependencies, setDependencies] = useState<any>({ blockedBy: [], blocking: [] });
   const [activityLogs, setActivityLogs] = useState<any[]>([]);
+  const [hasMoreActivity, setHasMoreActivity] = useState(false);
+  const [isLoadingMoreActivity, setIsLoadingMoreActivity] = useState(false);
   const [campaignTasks, setCampaignTasks] = useState<Task[]>([]);
   const [subtasks, setSubtasks] = useState<Task[]>([]);
   const [lineage, setLineage] = useState<Task[]>([]);
@@ -207,6 +313,9 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
   // Media Link Editing State
   const [editingMediaLinkId, setEditingMediaLinkId] = useState<string | null>(null);
   const [editingMediaLinkTitle, setEditingMediaLinkTitle] = useState('');
+  
+  // Upload progress state
+  const [uploadProgress, setUploadProgress] = useState<{ fileName: string; percent: number } | null>(null);
   
   // Custom styles for ReactQuill to match the app
   useEffect(() => {
@@ -331,6 +440,8 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
   useEffect(() => {
     if (!taskId) {
       setTask(null);
+      setActivityLogs([]);
+      setHasMoreActivity(false);
       return;
     }
     const loadTaskData = async () => {
@@ -340,11 +451,11 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
         setTask(foundTask);
         
         // Fetch all related data in parallel
-        const [c, a, d, l, ct, st, lin, ctx, ml] = await Promise.all([
+        const [c, a, d, activityPage, ct, st, lin, ctx, ml] = await Promise.all([
           taskService.getTaskComments(taskId),
           taskService.getTaskMediaAssets(taskId),
           taskService.getTaskDependencies(taskId),
-          taskService.getTaskActivityLogs(taskId),
+          taskService.getTaskActivityLogsPage(taskId, 0, ACTIVITY_PAGE_SIZE),
           taskService.listTasksByCampaign(foundTask.project_id),
           taskService.getSubtasks(taskId),
           taskService.getTaskLineage(taskId),
@@ -355,7 +466,8 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
         setComments(c);
         setMediaAssets(a);
         setDependencies(d);
-        setActivityLogs(l);
+        setActivityLogs(activityPage.data);
+        setHasMoreActivity(activityPage.hasMore);
         setCampaignTasks(ct);
         setSubtasks(st);
         setLineage(lin);
@@ -397,6 +509,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const commentFileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const activityScrollRef = useRef<HTMLDivElement>(null);
   const [pendingCommentFiles, setPendingCommentFiles] = useState<File[]>([]);
 
   // Mention & Reply State
@@ -496,6 +609,35 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
     }
   };
 
+  const refreshActivityLogs = async () => {
+    if (!taskId) return;
+    const activityPage = await taskService.getTaskActivityLogsPage(taskId, 0, ACTIVITY_PAGE_SIZE);
+    setActivityLogs(activityPage.data);
+    setHasMoreActivity(activityPage.hasMore);
+  };
+
+  const loadMoreActivityLogs = async () => {
+    if (!taskId || isLoadingMoreActivity || !hasMoreActivity) return;
+    setIsLoadingMoreActivity(true);
+    try {
+      const activityPage = await taskService.getTaskActivityLogsPage(taskId, activityLogs.length, ACTIVITY_PAGE_SIZE);
+      setActivityLogs(prev => [...prev, ...activityPage.data]);
+      setHasMoreActivity(activityPage.hasMore);
+    } catch (err) {
+      console.error('Failed to load more activity logs:', err);
+    } finally {
+      setIsLoadingMoreActivity(false);
+    }
+  };
+
+  const handleDrawerScroll = () => {
+    const container = activityScrollRef.current;
+    if (!container || activityFilter !== 'All') return;
+    if (container.scrollHeight - container.scrollTop - container.clientHeight < 200) {
+      void loadMoreActivityLogs();
+    }
+  };
+
   const handleCreateSubtask = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!newSubtaskTitle.trim() || !task || !currentUser) return;
@@ -538,7 +680,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
       
       await Promise.all([
         fetchSubtasks(),
-        taskService.getTaskActivityLogs(task.id).then(setActivityLogs)
+        refreshActivityLogs()
       ]);
       document.dispatchEvent(new CustomEvent('task-created', { detail: { projectId: task.project_id } }));
       showToast.success('Subtask added');
@@ -552,19 +694,27 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
 
   const handleAddMediaLink = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newMediaUrl.trim() || !task || !currentUser) return;
+    let rawUrl = newMediaUrl.trim();
+    if (!rawUrl || !task || !currentUser) return;
+    
+    // Auto prefix protocol if missing (e.g. drive.google.com/...)
+    if (!/^https?:\/\//i.test(rawUrl)) {
+      rawUrl = `https://${rawUrl}`;
+    }
+
     setIsAddingMediaLink(true);
     try {
-      const platform = detectMediaPlatform(newMediaUrl);
+      const platform = detectMediaPlatform(rawUrl);
+      const title = await fetchUrlTitle(rawUrl);
       const added = await taskMediaService.addMediaLink({
         workspace_id: task.workspace_id,
         task_id: task.id,
-        url: newMediaUrl.trim(),
+        url: rawUrl,
         platform,
-        title: await fetchUrlTitle(newMediaUrl.trim()),
+        title: title || rawUrl,
         added_by: currentUser.id
       });
-      setMediaLinks(prev => [...prev, added]);
+      setMediaLinks(prev => [added, ...prev]);
       setNewMediaUrl('');
       showToast.success('Media link added');
       await taskService.createActivityLog(
@@ -573,9 +723,9 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
         task.id,
         `added a media link`
       );
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      showToast.error('Failed to add media link');
+      showToast.error(err.message || 'Failed to add media link');
     } finally {
       setIsAddingMediaLink(false);
     }
@@ -644,7 +794,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
 
       await Promise.all([
         fetchSubtasks(),
-        taskService.getTaskActivityLogs(task.id).then(setActivityLogs)
+        refreshActivityLogs()
       ]);
       document.dispatchEvent(new CustomEvent('task-created', { detail: { projectId: task.project_id } }));
     } catch (err: any) {
@@ -687,7 +837,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
 
       await Promise.all([
         fetchSubtasks(),
-        taskService.getTaskActivityLogs(task.id).then(setActivityLogs)
+        refreshActivityLogs()
       ]);
       document.dispatchEvent(new CustomEvent('task-created', { detail: { projectId: task.project_id } }));
     } catch (err: any) {
@@ -711,7 +861,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
       setSubtaskToDelete(null);
       await Promise.all([
         fetchSubtasks(),
-        taskService.getTaskActivityLogs(task.id).then(setActivityLogs)
+        refreshActivityLogs()
       ]);
       document.dispatchEvent(new CustomEvent('task-created', { detail: { projectId: task.project_id } }));
       showToast.success('Subtask deleted');
@@ -814,8 +964,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
             task.id,
             actionLabels.join(', ')
          );
-         const l = await taskService.getTaskActivityLogs(task.id);
-         setActivityLogs(l);
+         await refreshActivityLogs();
       }
     } catch (err: any) {
          console.error('Failed to update task:', err);
@@ -910,14 +1059,46 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
   const handleAIAction = async (actionType: 'custom' | 'summarize' | 'subtasks' | 'edits' | 'generate_image') => {
     try {
       setIsAILoading(true);
-      const apiKey = localStorage.getItem('gemini_api_key') || import.meta.env.VITE_GEMINI_API_KEY || '';
+      const preferences = task?.workspace_id
+        ? await settingsService.getUserPreferences(task.workspace_id)
+        : {};
+      const apiKey = preferences.gemini_api_key || '';
       const currentDesc = isEditingDescription ? descriptionRef.current : (task?.description || '');
-      
+
+      // ─── Build full task context ─────────────────────────────────
+      const campaignCtx = campaignName ? `Campaign: ${campaignName}` : '';
+
+      const lineageCtx = lineage.length > 0
+        ? `Parent Task Chain:\n${lineage.map((l, i) => `  ${'  '.repeat(i)}→ [${l.title}] ${l.description ? `- ${l.description.replace(/<[^>]+>/g, '').slice(0, 200)}` : ''}`).join('\n')}`
+        : '';
+
+      const currentTaskCtx = [
+        `Task Title: ${task?.title || ''}`,
+        `Status: ${task?.status || ''}`,
+        `Priority: ${task?.priority || ''}`,
+        task?.due_date ? `Due Date: ${task.due_date}` : '',
+        `Description:\n${currentDesc.replace(/<[^>]+>/g, '').trim() || '(no description)'}`,
+      ].filter(Boolean).join('\n');
+
+      const subtasksCtx = subtasks.length > 0
+        ? `Subtasks (${subtasks.length}):\n${subtasks.map(s =>
+            `  - [${s.status}] ${s.title}${s.description ? `: ${s.description.replace(/<[^>]+>/g, '').slice(0, 150)}` : ''}`
+          ).join('\n')}`
+        : '';
+
+      const commentsCtx = comments.length > 0
+        ? `Discussion / Comments:\n${comments.map(c => `  ${c.user_profile?.full_name || 'User'}: ${c.content}`).join('\n')}`
+        : '';
+
+      const fullContext = [campaignCtx, lineageCtx, currentTaskCtx, subtasksCtx, commentsCtx]
+        .filter(Boolean)
+        .join('\n\n');
+      // ─────────────────────────────────────────────────────────────
+
       if (actionType === 'generate_image') {
          let prompt = aiPromptText;
          if (!prompt.trim()) {
-           // Default context-based prompt
-           prompt = `A creative conceptual image representing the following topic: ${task?.title}. High quality, professional digital art, 4k.`;
+           prompt = `A creative conceptual image representing the following task: "${task?.title}"${campaignName ? ` from campaign "${campaignName}"` : ''}. High quality, professional digital art, 4k.`;
          }
          const base64Image = await aiAgentService.generateImage(prompt, apiKey);
          const imageHtml = `\\n\\n<img src="${base64Image}" alt="AI Generated Image for: ${task?.title}" />\\n\\n`;
@@ -926,9 +1107,13 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
          setIsEditingDescription(true);
          showToast.success('Image generated and added to description');
       } else if (actionType === 'subtasks') {
-         const commentsText = comments.map(c => `${c.user_profile?.full_name}: ${c.content}`).join('\\n');
-         const newSubtasks = await aiAgentService.generateSubtasksForTask(task?.title || '', currentDesc, commentsText, apiKey);
-         
+         const newSubtasks = await aiAgentService.generateSubtasksForTask(
+           task?.title || '',
+           fullContext,
+           commentsCtx,
+           apiKey
+         );
+
          if (newSubtasks && newSubtasks.length > 0 && task && currentUser) {
             for (const st of newSubtasks) {
                await taskService.createTask({
@@ -948,12 +1133,14 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
       } else {
          let prompt = aiPromptText;
          if (actionType === 'summarize') {
-            const commentsText = comments.map(c => `${c.user_profile?.full_name}: ${c.content}`).join('\\n');
-            prompt = `Summarize the task discussion and description into a concise actionable summary. Focus on the main objectives, decisions made, and next steps. Use Markdown bullet points.\\n\\nTask Title: ${task?.title}\\nComments:\\n${commentsText}`;
+            prompt = `You are a project management assistant. Based on the full task context below, write a concise actionable summary. Focus on: main objectives, current progress, blockers, and next steps. Use Markdown bullet points.\n\n${fullContext}`;
          } else if (actionType === 'edits') {
-            prompt = `Improve the formatting, fix any grammatical errors, and make the description more professional. Use good Markdown structure.`;
+            prompt = `You are a professional editor. Improve the description below: fix grammar, improve clarity, and use clean Markdown structure. Keep all original intent intact. Context for reference:\n${campaignCtx}\n${lineageCtx}\n${subtasksCtx}`;
          } else if (!prompt.trim()) {
             return;
+         } else {
+            // Custom prompt: prepend full context so AI has background
+            prompt = `${prompt}\n\n--- Task Context ---\n${fullContext}`;
          }
 
          const newText = await aiAgentService.improveText(currentDesc, prompt, apiKey);
@@ -963,7 +1150,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
          setIsEditingDescription(true);
          showToast.success('Description updated by AI');
       }
-      
+
       setAiPromptText('');
       setIsAIPromptOpen(false);
     } catch (err: any) {
@@ -983,19 +1170,21 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
         if (pendingCommentFiles.length > 0) {
            const uploadedFiles = [];
            for (const file of pendingCommentFiles) {
+               setUploadProgress({ fileName: file.name, percent: 0 });
                const newAsset = await taskService.uploadMediaAsset(
                   task.workspace_id,
                   task.project_id,
                   task.id,
                   file,
                   currentUser.id,
-                  'comment_attachment'
+                  'comment_attachment',
+                  (percent) => setUploadProgress({ fileName: file.name, percent })
                );
                uploadedFiles.push({ name: file.name, url: newAsset.file_url, type: file.type });
            }
            
            const links = uploadedFiles.map(f => {
-              const isImage = f.type ? f.type.startsWith('image/') : f.name?.match(/\\.(jpg|jpeg|png|gif|webp)$/i);
+              const isImage = f.type ? f.type.startsWith('image/') : f.name?.match(/\.(jpg|jpeg|png|gif|webp)$/i);
               return isImage ? `![${f.name}](${f.url})` : `[File: ${f.name}](${f.url})`;
            }).join('\n');
            
@@ -1031,18 +1220,18 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
           }
         }
         
-        const [c, l] = await Promise.all([
+        const [c] = await Promise.all([
           taskService.getTaskComments(task.id),
-          taskService.getTaskActivityLogs(task.id)
+          refreshActivityLogs()
         ]);
         setComments(c);
-        setActivityLogs(l);
     } catch (err: any) {
         console.error(err);
         showToast.error(err.message || 'Failed to post comment');
         setCommentText(text);
     } finally {
         setIsLoading(false);
+        setUploadProgress(null);
     }
   };
 
@@ -1052,26 +1241,34 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
       
       try {
          setIsLoading(true);
-         for (const file of files) {
+         for (const rawFile of files) {
+            setUploadProgress({ fileName: rawFile.name, percent: 0 });
+            // Compress heavy image files into lightweight thumbnails before upload to protect server bandwidth
+            const fileToUpload = rawFile.type.startsWith('image/') 
+              ? await createThumbnailBlob(rawFile, 320, 0.8) 
+              : rawFile;
+            
             const newAsset = await taskService.uploadMediaAsset(
                task.workspace_id,
                task.project_id,
                task.id,
-               file,
-               currentUser.id
+               fileToUpload,
+               currentUser.id,
+               'task_attachment',
+               (percent) => setUploadProgress({ fileName: rawFile.name, percent })
             );
-            await taskService.createActivityLog(task.workspace_id, currentUser.id, task.id, `attached file: ${file.name}`);
+            await taskService.createActivityLog(task.workspace_id, currentUser.id, task.id, `attached file: ${rawFile.name}`);
             setMediaAssets(prev => [newAsset, ...prev]);
          }
          
-         const l = await taskService.getTaskActivityLogs(task.id);
-         setActivityLogs(l);
+         await refreshActivityLogs();
          showToast.success('File uploaded successfully');
       } catch (err: any) {
          console.error(err);
          showToast.error(err.message || 'Failed to upload file');
       } finally {
          setIsLoading(false);
+         setUploadProgress(null);
          if (fileInputRef.current) fileInputRef.current.value = '';
       }
     }
@@ -1209,13 +1406,13 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
   return (
     <>
       <div 
-        className={`fixed inset-0 bg-slate-900/20 backdrop-blur-sm z-40 transition-opacity duration-300 ease-out ${isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+        className={`fixed inset-0 bg-slate-900/30 backdrop-blur-sm z-[70] transition-opacity duration-300 ease-out ${isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
         onClick={() => setSelectedTask(null)}
       />
-      <div className={`fixed z-50 flex flex-col bg-white dark:bg-slate-900 shadow-2xl transition-all duration-300 ease-out border-slate-200 dark:border-slate-800 bottom-0 left-0 right-0 w-full h-[95vh] md:h-auto rounded-t-2xl md:rounded-none md:max-h-none md:left-auto md:inset-y-0 md:right-0 md:border-l ${isExpanded ? 'md:w-full lg:w-full' : 'md:w-[700px] lg:w-[800px]'} ${isOpen ? 'translate-y-0 md:translate-y-0 md:translate-x-0' : 'translate-y-full md:translate-y-0 md:translate-x-full'}`}>
+      <div className={`fixed z-[80] flex flex-col bg-white dark:bg-slate-900 shadow-2xl transition-all duration-300 ease-out border-slate-200 dark:border-slate-800 bottom-0 left-0 right-0 w-full h-[calc(100dvh-0.5rem)] md:h-auto rounded-t-[28px] md:rounded-none md:max-h-none md:left-auto md:inset-y-0 md:right-0 md:border-l pb-[env(safe-area-inset-bottom)] md:pb-0 ${isExpanded ? 'md:w-full lg:w-full' : 'md:w-[700px] lg:w-[800px]'} ${isOpen ? 'translate-y-0 md:translate-y-0 md:translate-x-0' : 'translate-y-full md:translate-y-0 md:translate-x-full'}`}>
         
         {/* Mobile Drag Handle */}
-        <div className="md:hidden flex justify-center w-full pt-3 pb-1 shrink-0 bg-white/90 dark:bg-slate-900/90 rounded-t-2xl">
+        <div className="md:hidden flex justify-center w-full pt-3 pb-1 shrink-0 bg-white/90 dark:bg-slate-900/90 rounded-t-[28px]">
           <div className="w-12 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full"></div>
         </div>
 
@@ -1248,7 +1445,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
             <button type="button" 
               onClick={() => {
                 navigator.clipboard.writeText(window.location.href);
-                showToast.success('Tautan berhasil disalin ke papan klip');
+                showToast.success('Link copied to clipboard');
               }}
               className="p-2 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors" 
               title="Copy Link"
@@ -1392,8 +1589,8 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
-          <div className="p-6 md:px-10 md:py-8">
+        <div ref={activityScrollRef} onScroll={handleDrawerScroll} className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+          <div className="p-4 sm:p-6 md:px-10 md:py-8">
             
             {/* Breadcrumbs */}
             {task && (
@@ -1802,19 +1999,19 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                   <div className="relative flex-1">
                     <LinkIcon className="absolute left-3 top-2.5 text-slate-400" size={16} />
                     <input 
-                      type="url" 
-                      placeholder="Paste YouTube, Vimeo, or generic URL..." 
+                      type="text" 
+                      placeholder="Paste Google Drive, YouTube, Canva, or generic URL..." 
                       value={newMediaUrl}
                       onChange={(e) => setNewMediaUrl(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500 font-medium text-slate-900 dark:text-white"
                     />
                   </div>
                   <button 
                     type="submit" 
-                    disabled={isAddingMediaLink || !newMediaUrl}
-                    className="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-sm font-semibold transition-colors disabled:opacity-50"
+                    disabled={isAddingMediaLink || !newMediaUrl.trim()}
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold transition-all shadow-sm hover:shadow disabled:opacity-50 disabled:bg-slate-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 disabled:text-slate-400 disabled:shadow-none shrink-0 min-w-[64px] flex items-center justify-center"
                   >
-                    Add
+                    {isAddingMediaLink ? <Loader2 size={16} className="animate-spin text-white" /> : 'Add'}
                   </button>
                 </form>
               </div>
@@ -1830,28 +2027,32 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                 </div>
               </div>
               <input type="file" multiple ref={fileInputRef} className="hidden" onChange={handleFileUpload} />
+
+              {/* Upload Progress Bar */}
+              {uploadProgress && (
+                <div className="mb-4 p-3 bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 rounded-xl flex flex-col gap-1.5 animate-in fade-in duration-200">
+                  <div className="flex items-center justify-between text-xs font-bold text-indigo-900 dark:text-indigo-200">
+                    <span className="truncate max-w-[240px]">Mengunggah: {uploadProgress.fileName}</span>
+                    <span className="font-mono text-indigo-600 dark:text-indigo-400">{uploadProgress.percent}%</span>
+                  </div>
+                  <div className="w-full h-2 bg-indigo-200 dark:bg-indigo-900/60 rounded-full overflow-hidden">
+                    <div 
+                      className="h-full bg-indigo-600 dark:bg-indigo-500 rounded-full transition-all duration-150 ease-out" 
+                      style={{ width: `${uploadProgress.percent}%` }}
+                    />
+                  </div>
+                </div>
+              )}
               
               {mediaAssets.length > 0 && (
                   <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-hide">
                     {mediaAssets.map(asset => (
-                       <button key={asset.id} type="button" onClick={() => { setPreviewFile(asset); setIsPreviewOpen(true); }} className="flex flex-col gap-2 group shrink-0 w-32 relative text-left">
-                          <div className="w-32 h-24 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center relative">
-                             {asset.file_type?.match(/png|jpg|jpeg|gif|webp/) ? (
-                                <img src={asset.file_url} alt={asset.file_name} className="w-full h-full object-cover" />
-                             ) : (
-                                <FileText size={24} className="text-slate-400" />
-                             )}
-                             <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors"></div>
-                          </div>
-                          <div className="text-xs font-medium text-slate-700 dark:text-slate-300 truncate w-full">{asset.file_name}</div>
-                          <button type="button" 
-                            onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleDeleteMediaAsset(asset); }}
-                            className="absolute top-1 right-1 p-1 bg-white/90 dark:bg-slate-800/90 shadow-sm border border-slate-200 dark:border-slate-600 rounded-md text-slate-400 hover:text-rose-500 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-all z-10 hover:scale-110"
-                            title="Delete attachment"
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                       </button>
+                      <TaskAttachmentItemCard
+                        key={asset.id}
+                        asset={asset}
+                        onClick={() => { setPreviewFile(asset); setIsPreviewOpen(true); }}
+                        onDelete={(e) => { e.preventDefault(); e.stopPropagation(); handleDeleteMediaAsset(asset); }}
+                      />
                     ))}
                  </div>
               )}
@@ -1862,18 +2063,18 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
           {/* Activity / Comments Block */}
           <div className="bg-slate-50 dark:bg-slate-800/30 border-t border-slate-200 dark:border-slate-800 mt-auto">
             <div className="px-6 md:px-10 py-4 flex items-center gap-4 text-sm font-semibold border-b border-slate-100 dark:border-slate-800">
-               <span 
+               <button type="button"
                  onClick={() => setActivityFilter('Comments')}
                  className={`cursor-pointer pb-4 -mb-4 transition-colors ${activityFilter === 'Comments' ? 'text-slate-900 dark:text-white border-b-2 border-indigo-500' : 'text-slate-500 hover:text-slate-700'}`}
                >
                  Comments
-               </span>
-               <span 
+               </button>
+               <button type="button"
                  onClick={() => setActivityFilter('All')}
                  className={`cursor-pointer pb-4 -mb-4 transition-colors ${activityFilter === 'All' ? 'text-slate-900 dark:text-white border-b-2 border-indigo-500' : 'text-slate-500 hover:text-slate-700'}`}
                >
                  All activity
-               </span>
+               </button>
             </div>
             
             <div className="px-6 md:px-10 py-6 space-y-6">
@@ -1890,6 +2091,12 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                    </div>
                  </div>
                ))}
+
+               {activityFilter === 'All' && isLoadingMoreActivity && (
+                 <div className="flex items-center justify-center gap-2 py-2 text-xs text-slate-400">
+                   <Clock size={14} className="animate-spin" /> Loading more activity…
+                 </div>
+               )}
 
                {/* Comments List */}
                {comments.filter(c => !c.parent_comment_id).map(comment => (
@@ -2071,7 +2278,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
               <p className="text-slate-500 dark:text-slate-400 text-sm mb-6 font-medium">
                 {mentionPopupUser.email}
               </p>
-              <div className="px-4 py-1.5 bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-900/30 dark:to-purple-900/30 border border-indigo-100 dark:border-indigo-800/50 text-indigo-700 dark:text-indigo-300 rounded-full text-xs font-bold uppercase tracking-wider">
+              <div className="px-4 py-1.5 bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-100 dark:border-indigo-800/50 text-indigo-700 dark:text-indigo-300 rounded-full text-xs font-bold uppercase tracking-wider">
                 {mentionPopupUser.role || 'Member'}
               </div>
             </div>

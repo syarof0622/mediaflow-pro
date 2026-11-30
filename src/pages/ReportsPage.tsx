@@ -1,3 +1,5 @@
+import { isSupabaseConfigured } from '../lib/supabase';
+import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   ResponsiveContainer, 
@@ -46,8 +48,8 @@ const COLORS = ['#6366F1', '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#EC4899'
 
 export function ReportsPage() {
   const { workspace: authWorkspace } = useAuthStore();
-  const { currentWorkspace } = useAppStore();
-  const activeWorkspace = authWorkspace || currentWorkspace;
+  const { currentWorkspace } = useDemoStore();
+  const activeWorkspace = (isSupabaseConfigured ? authWorkspace : currentWorkspace);
 
   // Data State
   const [campaigns, setCampaigns] = useState<Project[]>([]);
@@ -98,12 +100,16 @@ export function ReportsPage() {
     if (!activeWorkspace?.id || filteredTasks.length === 0) return;
     setIsExporting(true);
     try {
-      const csvContent = reportExportService.generateCSV(filteredTasks);
-      const url = await reportExportService.uploadExport(activeWorkspace.id, csvContent);
+      const url = await reportExportService.uploadExport(activeWorkspace.id, activeWorkspace.name, filteredTasks, campaigns, {
+        dateRange: dateFilter,
+        campaign: campaignFilter,
+        channel: channelFilter,
+        status: statusFilter,
+      });
       
       const link = document.createElement('a');
       link.href = url;
-      link.download = `report_export_${new Date().getTime()}.csv`;
+      link.download = `media_report_${new Date().getTime()}.json`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -368,12 +374,12 @@ export function ReportsPage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
+    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
       {/* Header Panel */}
-      <div className="flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
-        <div>
+      <div className="page-command-bar flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
+        <div className="page-command-title">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
               <BarChart2 size={18} className="text-white" />
             </div>
             Media Reports
@@ -384,7 +390,7 @@ export function ReportsPage() {
         </div>
         
         {/* Export Action Buttons */}
-        <div className="flex items-center gap-2 flex-shrink-0 w-full sm:w-auto justify-between sm:justify-start">
+        <div className="page-command-actions flex items-center gap-2 flex-shrink-0 w-full sm:w-auto justify-between sm:justify-start">
           <button type="button" 
             onClick={() => setIsHistoryOpen(true)}
             className="flex items-center justify-center p-2.5 bg-white dark:bg-slate-800 text-slate-500 hover:text-indigo-600 border border-slate-200 dark:border-slate-700 rounded-xl transition-colors tooltip-trigger relative group"
@@ -405,7 +411,7 @@ export function ReportsPage() {
         </div>
       </div>
       
-      <div className="flex-1 overflow-y-auto w-full p-4 sm:p-6 lg:p-8 space-y-6 pb-24">
+      <div className="flex-1 overflow-y-auto w-full p-4 sm:p-6 space-y-6 pb-24">
       {/* Filter Control Bar */}
       <div className="bg-white dark:bg-slate-800 border border-slate-200/60 dark:border-slate-800/80 p-4 rounded-2xl shadow-sm space-y-3">
         <div className="flex items-center gap-1.5 text-xs font-bold text-slate-400 uppercase tracking-wider">
@@ -572,7 +578,7 @@ export function ReportsPage() {
                 <span className="w-2.5 h-2.5 bg-indigo-500 rounded-full"></span> Content Status Distribution
               </h3>
               <div className="flex-1 min-h-0">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 320, height: 240 }}>
                   <PieChart>
                     <Pie
                       data={statusChartData}
@@ -603,7 +609,7 @@ export function ReportsPage() {
                 {channelChartData.length === 0 ? (
                   <div className="h-full flex items-center justify-center text-xs text-slate-400">No channels registered.</div>
                 ) : (
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 320, height: 240 }}>
                     <BarChart data={channelChartData} margin={{ bottom: 10 }}>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                       <XAxis dataKey="name" stroke="#94a3b8" fontSize={10} tickLine={false} />
@@ -626,7 +632,7 @@ export function ReportsPage() {
                 <span className="w-2.5 h-2.5 bg-blue-500 rounded-full"></span> Content Publication Trend (Weekly)
               </h3>
               <div className="flex-1 min-h-0">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 320, height: 240 }}>
                   <AreaChart data={weeklyTrendData} margin={{ left: -10, right: 10, bottom: 5 }}>
                     <defs>
                       <linearGradient id="colorPub" x1="0" y1="0" x2="0" y2="1">
@@ -650,7 +656,7 @@ export function ReportsPage() {
                 <span className="w-2.5 h-2.5 bg-rose-500 rounded-full"></span> Priority Distribution
               </h3>
               <div className="flex-1 min-h-0">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 320, height: 240 }}>
                   <BarChart data={priorityChartData} margin={{ bottom: 10 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                     <XAxis dataKey="name" stroke="#94a3b8" fontSize={10} tickLine={false} />
@@ -682,7 +688,7 @@ export function ReportsPage() {
                       </div>
                       <div className="w-full h-2 bg-slate-100 dark:bg-slate-900 rounded-full overflow-hidden shadow-inner">
                         <div 
-                          className="h-full bg-gradient-to-r from-indigo-500 to-purple-600 rounded-full transition-all duration-500"
+                          className="h-full bg-indigo-600 rounded-full transition-all duration-500"
                           style={{ width: `${c.progress}%` }}
                         ></div>
                       </div>
@@ -787,14 +793,14 @@ export function ReportsPage() {
 
       {/* ─── Export History Modal ─── */}
       {isHistoryOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-[95vw] sm:max-w-md w-full shadow-xl border border-slate-200 dark:border-slate-800 flex flex-col max-h-[85vh]">
             <div className="p-6 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
               <div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <History className="text-indigo-600" size={20} /> Recent Exports
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">Your recently generated report CSV files</p>
+                <p className="text-xs text-slate-500 mt-0.5">Your recently generated report files</p>
               </div>
               <button type="button" onClick={() => setIsHistoryOpen(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                 <X size={20} />

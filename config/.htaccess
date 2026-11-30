@@ -1,0 +1,12 @@
+# runtime-config.json is intentionally public because the SPA loads it.
+# All executable and private configuration files must never be served.
+<FilesMatch "(?i)^(storage-config|server-secrets)\.php$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+Options -Indexes

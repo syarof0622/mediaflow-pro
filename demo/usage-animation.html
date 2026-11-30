@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MediaFlow Pro Usage Animation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&amp;family=Sora:wght@600;700&amp;display=swap" />
+<style>
+:root{--indigo:#4F46E5;--indigo-soft:#EEF2FF;--ink:#0F172A;--muted:#64748B;--line:#E2E8F0;--bg:#F4F7FB;--green:#10B981;--amber:#F59E0B;--rose:#F43F5E;--blue:#3B82F6;--purple:#8B5CF6}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#0B1220;overflow:hidden;font-family:'DM Sans',system-ui,sans-serif;color:var(--ink)}
+h1,h2,h3,.display{font-family:'Sora','DM Sans',system-ui,sans-serif}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#stage{width:1280px;height:720px;position:relative;background:var(--bg);overflow:hidden;flex:none;transform-origin:center center}
+
+/* shell */
+#side{position:absolute;left:0;top:0;width:220px;height:720px;background:#fff;border-right:1px solid var(--line);padding:16px 12px}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 6px 16px}
+.logo{width:34px;height:34px;border-radius:10px;background:var(--indigo);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+.brand b{display:block;font-size:14px}.brand small{font-size:11px;color:var(--muted)}
+.navlabel{font-size:10px;letter-spacing:.12em;color:#94A3B8;font-weight:700;padding:14px 8px 6px}
+.nav{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;font-size:13px;font-weight:500;color:#475569;transition:background .3s,color .3s}
+.nav i{width:14px;height:14px;border-radius:4px;border:2px solid #94A3B8;display:block;transition:border-color .3s}
+.nav.on{background:var(--indigo-soft);color:var(--indigo);font-weight:600}.nav.on i{border-color:var(--indigo)}
+#top{position:absolute;left:220px;top:0;right:0;height:56px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 20px}
+.crumb{font-size:13px;color:var(--muted);flex:1}.crumb span{margin:0 6px}.crumb b{color:var(--ink)}
+.search{width:250px;height:34px;border:1px solid var(--line);border-radius:10px;background:#F8FAFC;color:#94A3B8;font-size:12px;display:flex;align-items:center;padding:0 12px}
+.btn{background:var(--indigo);color:#fff;border-radius:10px;padding:8px 14px;font-weight:600;font-size:13px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:background .2s}
+.btn.ghost{background:#fff;color:#334155;border:1px solid var(--line)}
+.avatar{width:32px;height:32px;border-radius:50%;background:var(--indigo);color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none}
+#main{position:absolute;left:220px;top:56px;right:0;bottom:0;overflow:hidden}
+.view{position:absolute;inset:0;padding:22px 24px;opacity:0;pointer-events:none;transition:opacity .45s}
+.view.on{opacity:1}
+.vhead{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.tile{width:36px;height:36px;border-radius:11px;background:var(--indigo);display:flex;align-items:center;justify-content:center}
+.tile i{width:16px;height:16px;border:2px solid #fff;border-radius:4px;display:block}
+.vhead h1{font-size:22px;line-height:1.1}.vhead p{font-size:12px;color:var(--muted);margin-top:3px}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px}
+.pill{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:3px 9px;border-radius:99px;white-space:nowrap}
+.p-green{background:#ECFDF5;color:#047857}.p-amber{background:#FFFBEB;color:#B45309}.p-rose{background:#FFF1F2;color:#BE123C}.p-indigo{background:#EEF2FF;color:#4338CA}.p-slate{background:#F1F5F9;color:#475569}.p-blue{background:#EFF6FF;color:#1D4ED8}
+
+/* dashboard */
+.dash{display:grid;grid-template-columns:520px 1fr;gap:16px}
+.hero{background:var(--ink);border-radius:20px;padding:24px;height:236px;color:#fff;position:relative}
+.hero .chip{display:inline-block;font-size:11px;font-weight:600;color:#CBD5E1;background:#1E293B;border-radius:99px;padding:5px 11px}
+.hero h2{font-size:28px;margin:14px 0 6px;letter-spacing:-.02em}
+.hero p{font-size:13px;color:#94A3B8;line-height:1.5;max-width:380px}
+.hero p b{color:#fff}
+.minis{display:flex;gap:10px;margin-top:14px}
+.mini{background:#1E293B;border-radius:14px;padding:9px 14px;font-size:10px;color:#94A3B8;text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+.mini b{display:block;font-size:17px;color:#fff;letter-spacing:0;text-transform:none;margin-top:2px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stat{padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between;height:72px}
+.stat b{font-size:24px;font-family:'Sora';line-height:1}
+.stat span{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.stat.hl{border-color:var(--indigo);box-shadow:0 0 0 3px #E0E7FF}
+.low{display:grid;grid-template-columns:1fr 360px;gap:16px;margin-top:16px}
+.cardh{padding:14px 18px;font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #F1F5F9}
+.cardh i{width:22px;height:22px;border-radius:7px;background:var(--indigo-soft);display:block}
+.trow{display:flex;align-items:center;gap:12px;padding:11px 18px;border-bottom:1px solid #F8FAFC;font-size:13px;font-weight:500}
+.trow:last-child{border:0}
+.ring{width:18px;height:18px;border-radius:50%;border:2px solid #CBD5E1;flex:none;transition:all .4s}
+.ring.done{background:var(--green);border-color:var(--green)}
+.grow{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chart{display:flex;align-items:flex-end;gap:12px;height:132px;padding:14px 20px 8px}
+.chart div{flex:1;border-radius:6px 6px 0 0;background:#C7D2FE;height:0;transition:height .9s cubic-bezier(.2,.8,.2,1)}
+.chart div.today{background:var(--indigo)}
+.days{display:flex;gap:12px;padding:0 20px 12px;font-size:10px;color:#94A3B8}.days span{flex:1;text-align:center}
+
+/* campaigns */
+.cgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.camp{padding:18px;height:176px;display:flex;flex-direction:column;justify-content:space-between;transition:transform .5s,opacity .5s}
+.camp .ico{width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center}
+.camp .ico i{width:16px;height:16px;border:2px solid currentColor;border-radius:4px;display:block}
+.camp h3{font-size:15px;margin:10px 0 4px}
+.prog{height:6px;background:#F1F5F9;border-radius:9px;overflow:hidden}.prog u{display:block;height:100%;border-radius:9px;text-decoration:none;transition:width 1s}
+.camp.new{opacity:0;transform:scale(.92)}.camp.new.show{opacity:1;transform:none}
+
+/* board */
+.cols{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;height:540px}
+.col{background:#EEF2F7;border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.col h4{font-size:12px;font-weight:700;display:flex;justify-content:space-between;color:#334155;padding:2px 4px}
+.col h4 em{font-style:normal;color:#94A3B8}
+.tcard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13px;font-weight:600;position:relative}
+.tcard .meta{display:flex;align-items:center;gap:6px;margin-top:9px}
+.tcard .meta .avatar{width:20px;height:20px;font-size:9px;margin-left:auto}
+.tcard.hot{border-color:var(--indigo);box-shadow:0 8px 22px rgba(79,70,229,.18)}
+
+/* drawer */
+#drawer{position:absolute;top:0;right:0;bottom:0;width:470px;background:#fff;border-left:1px solid var(--line);box-shadow:-18px 0 40px rgba(15,23,42,.12);transform:translateX(105%);transition:transform .55s cubic-bezier(.2,.8,.2,1);padding:22px;z-index:5}
+#drawer.on{transform:none}
+#drawer h2{font-size:19px;margin:10px 0 14px;line-height:1.25}
+.fld{display:flex;justify-content:space-between;font-size:12px;padding:9px 0;border-bottom:1px solid #F1F5F9}.fld span{color:var(--muted)}.fld b{font-weight:600}
+.sec{font-size:11px;font-weight:700;letter-spacing:.1em;color:#94A3B8;text-transform:uppercase;margin:18px 0 8px}
+.chk{display:flex;align-items:center;gap:10px;font-size:13px;padding:7px 0}
+.chk .ring{width:17px;height:17px}.chk.done span{color:#94A3B8;text-decoration:line-through}
+.inp{border:1px solid var(--line);border-radius:10px;background:#F8FAFC;padding:10px 12px;font-size:13px;min-height:40px;color:var(--ink)}
+.caret::after{content:'';display:inline-block;width:1.5px;height:14px;background:var(--indigo);margin-left:1px;vertical-align:-2px;animation:bl 1s steps(2) infinite}
+@keyframes bl{50%{opacity:0}}
+
+/* chat */
+.chat{display:grid;grid-template-columns:210px 1fr;gap:0;height:560px;overflow:hidden}
+.chl{border-right:1px solid var(--line);padding:14px 12px;font-size:12px}
+.chl b{display:block;font-size:10px;letter-spacing:.1em;color:#94A3B8;margin:10px 4px 6px}
+.chl div{padding:8px 10px;border-radius:9px;font-weight:500;color:#475569}.chl div.on{background:var(--indigo-soft);color:var(--indigo);font-weight:600}
+.msgs{display:flex;flex-direction:column;justify-content:flex-end;gap:12px;padding:20px;height:100%}
+.msg{display:flex;gap:10px;opacity:0;transform:translateY(8px);transition:all .45s;max-width:540px}
+.msg.show{opacity:1;transform:none}
+.msg .avatar{width:30px;height:30px;font-size:11px}
+.msg p{background:#F1F5F9;border-radius:4px 14px 14px 14px;padding:9px 13px;font-size:13px;line-height:1.45}
+.msg b{font-size:11px;display:block;margin-bottom:3px;color:#475569}
+.msg.me{align-self:flex-end;flex-direction:row-reverse}.msg.me p{background:var(--indigo);color:#fff;border-radius:14px 4px 14px 14px}.msg.me b{text-align:right}
+
+/* reports */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:14px}
+.kpi{padding:16px 18px}.kpi small{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}.kpi b{display:block;font-family:'Sora';font-size:26px;margin-top:6px}.kpi em{font-style:normal;font-size:11px;color:#059669;font-weight:600}
+.rep{display:grid;grid-template-columns:1fr 340px;gap:14px}
+.bars{display:flex;align-items:flex-end;gap:16px;height:250px;padding:20px 24px 8px}
+.bars div{flex:1;border-radius:7px 7px 0 0;height:0;background:#A5B4FC;transition:height 1s cubic-bezier(.2,.8,.2,1)}
+.bars div:nth-child(5){background:var(--indigo)}
+.ch{display:flex;align-items:center;gap:10px;padding:10px 18px;font-size:12px;font-weight:600}.ch u{flex:1;height:7px;border-radius:9px;background:#F1F5F9;text-decoration:none;overflow:hidden}.ch u s{display:block;height:100%;width:0;background:var(--indigo);border-radius:9px;transition:width 1s}
+
+/* overlays */
+#modal{position:absolute;inset:0;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .3s;z-index:20}
+#modal.on{opacity:1}
+.mbox{width:470px;background:#fff;border-radius:20px;padding:24px;transform:translateY(14px);transition:transform .35s}#modal.on .mbox{transform:none}
+.mbox h2{font-size:19px;margin-bottom:16px}
+.lbl{font-size:11px;font-weight:700;color:#475569;margin:12px 0 5px}
+.opts{display:flex;gap:8px;flex-wrap:wrap}.opt{padding:7px 12px;border-radius:9px;border:1px solid var(--line);font-size:12px;font-weight:600;color:#475569;transition:all .25s}.opt.on{background:var(--indigo-soft);border-color:var(--indigo);color:var(--indigo)}
+#login{position:absolute;inset:0;background:#fff;display:grid;grid-template-columns:480px 1fr;z-index:30;transition:opacity .6s}
+#login.off{opacity:0;pointer-events:none}
+.lq{background:var(--ink);color:#fff;padding:44px;display:flex;flex-direction:column;justify-content:space-between}
+.lq h2{font-size:30px;line-height:1.25;letter-spacing:-.02em}
+.lf{display:flex;flex-direction:column;justify-content:center;padding:0 130px}
+.lf h2{font-size:26px}.lf p{font-size:13px;color:var(--muted);margin:6px 0 20px}
+.lf .inp{margin-bottom:12px;height:44px;display:flex;align-items:center}
+.lf .btn{justify-content:center;height:44px}
+#title{position:absolute;inset:0;background:var(--ink);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:40;opacity:0;pointer-events:none;transition:opacity .7s;padding:0 120px}
+#title.on{opacity:1}
+#title .logo{width:64px;height:64px;font-size:28px;border-radius:18px;margin-bottom:22px}
+#title h1{font-size:46px;letter-spacing:-.03em;line-height:1.15}
+#title p{font-size:18px;color:#94A3B8;margin-top:14px}
+.flow{display:flex;gap:10px;margin-top:30px}.flow span{padding:9px 16px;border-radius:99px;background:#1E293B;font-size:14px;font-weight:600;color:#CBD5E1;opacity:0;transform:translateY(8px);transition:all .5s}.flow span.show{opacity:1;transform:none;background:var(--indigo);color:#fff}
+#cursor{position:absolute;left:0;top:0;width:26px;height:26px;z-index:60;pointer-events:none;opacity:0;transition:transform .9s cubic-bezier(.45,.05,.2,1),opacity .4s;filter:drop-shadow(0 3px 5px rgba(15,23,42,.35))}
+#cursor.press svg{transform:scale(.82)}#cursor svg{transition:transform .12s}
+.ripple{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid var(--indigo);z-index:59;pointer-events:none;animation:rp .6s ease-out forwards}
+@keyframes rp{to{transform:scale(3.4);opacity:0}}
+#caption{position:absolute;left:50%;bottom:24px;transform:translateX(-50%) translateY(14px);background:rgba(15,23,42,.92);color:#fff;border-radius:99px;padding:11px 22px 11px 14px;font-size:15px;font-weight:600;display:flex;align-items:center;gap:12px;z-index:70;opacity:0;transition:all .45s;white-space:nowrap}
+#caption.on{opacity:1;transform:translateX(-50%)}
+#caption i{width:26px;height:26px;border-radius:50%;background:var(--indigo);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13px}
+#bar{position:absolute;left:0;top:0;right:0;height:4px;z-index:80;background:rgba(15,23,42,.08)}#bar i{display:block;height:100%;width:0;background:var(--indigo)}
+#hint{position:fixed;left:14px;bottom:10px;font-size:12px;color:#64748B;z-index:100;transition:opacity .4s}
+body.clean #hint{display:none}
+</style>
+</head>
+<body>
+<div id="wrap">
+<div id="stage">
+  <aside id="side">
+    <div class="brand"><div class="logo">M</div><div><b>MediaFlowPro</b><small>Enterprise Plan</small></div></div>
+    <div class="nav" data-n="dashboard"><i></i>Media Dashboard</div>
+    <div class="nav" data-n="assign"><i></i>My Assignments</div>
+    <div class="nav" data-n="inbox"><i></i>Review Inbox</div>
+    <div class="nav" data-n="chat"><i></i>Team Chat</div>
+    <div class="navlabel">WORKSPACE</div>
+    <div class="nav" data-n="campaigns"><i></i>Campaigns</div>
+    <div class="nav" data-n="programs"><i></i>Media Programs</div>
+    <div class="nav" data-n="goals"><i></i>Publication Goals</div>
+    <div class="navlabel">TOOLS</div>
+    <div class="nav" data-n="reports"><i></i>Media Reports</div>
+    <div class="nav" data-n="brain"><i></i>Brainstorming</div>
+  </aside>
+  <header id="top">
+    <div class="crumb">MediaFlow Pro<span>/</span><b id="crumb">Media Dashboard</b></div>
+    <div class="search">Search tasks, campaigns…</div>
+    <div class="btn" id="btnCreate">+ Create</div>
+    <div class="avatar">R</div>
+  </header>
+
+  <main id="main">
+    <!-- Dashboard -->
+    <section class="view" id="v-dashboard">
+      <div class="vhead"><div class="tile"><i></i></div><div><h1>Media Dashboard</h1><p>Here is what's happening across your media team today.</p></div></div>
+      <div class="dash">
+        <div class="hero">
+          <span class="chip">Monday, October 26th</span>
+          <h2>Good afternoon, Rina</h2>
+          <p>Your team is running <b><span id="nCamp">0</span> active campaigns</b> with <b><span id="nTask">0</span> total tasks</b>. Here's your briefing for today.</p>
+          <div class="minis"><div class="mini">Due today<b><span id="nDue">0</span> Tasks</b></div><div class="mini">Overdue<b><span id="nOver">0</span> Tasks</b></div></div>
+        </div>
+        <div class="stats">
+          <div class="card stat" id="s1"><span>Content due today</span><b id="c1">0</b></div>
+          <div class="card stat" id="s2"><span>Pending approvals</span><b id="c2">0</b></div>
+          <div class="card stat"><span>Active campaigns</span><b id="c3">0</b></div>
+          <div class="card stat"><span>Published this week</span><b id="c4">0</b></div>
+          <div class="card stat"><span>Needs revision</span><b id="c5">0</b></div>
+          <div class="card stat"><span>Open tasks</span><b id="c6">0</b></div>
+        </div>
+      </div>
+      <div class="low">
+        <div class="card">
+          <div class="cardh"><i></i>My Assignments</div>
+          <div class="trow"><span class="ring" id="r1"></span><span class="grow">Instagram Carousel: Enrollment Info</span><span class="pill p-amber">Due today</span></div>
+          <div class="trow"><span class="ring"></span><span class="grow">Shoot Interview with Principal</span><span class="pill p-slate">Oct 29</span></div>
+          <div class="trow"><span class="ring"></span><span class="grow">Draft Press Release: Accreditation</span><span class="pill p-slate">Nov 2</span></div>
+        </div>
+        <div class="card">
+          <div class="cardh"><i style="background:#ECFDF5"></i>Content Published<span class="pill p-slate" style="margin-left:auto">This week</span></div>
+          <div class="chart" id="chart"></div>
+          <div class="days"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Campaigns -->
+    <section class="view" id="v-campaigns">
+      <div class="vhead"><div class="tile"><i></i></div><div style="flex:1"><h1>Campaigns</h1><p>Manage all your campaigns and projects in one place.</p></div><div class="btn" id="btnNew">+ New Campaign</div></div>
+      <div class="cgrid" id="cgrid">
+        <div class="card camp"><div><div class="ico" style="background:#EEF2FF;color:#4F46E5"><i></i></div><h3>Madrasah Awareness Campaign</h3><span class="pill p-green">On track</span></div><div><div class="prog"><u style="width:45%;background:#4F46E5"></u></div></div></div>
+        <div class="card camp"><div><div class="ico" style="background:#FFFBEB;color:#D97706"><i></i></div><h3>Student Achievement Publication</h3><span class="pill p-amber">At risk</span></div><div><div class="prog"><u style="width:25%;background:#F59E0B"></u></div></div></div>
+        <div class="card camp"><div><div class="ico" style="background:#ECFDF5;color:#059669"><i></i></div><h3>Event Documentation Week</h3><span class="pill p-green">On track</span></div><div><div class="prog"><u style="width:80%;background:#10B981"></u></div></div></div>
+        <div class="card camp new" id="newCamp"><div><div class="ico" style="background:#EEF2FF;color:#4F46E5"><i></i></div><h3>Admission Season 2027</h3><span class="pill p-indigo">Planning</span></div><div><div class="prog"><u style="width:5%;background:#4F46E5"></u></div></div></div>
+      </div>
+    </section>
+
+    <!-- Board -->
+    <section class="view" id="v-board">
+      <div class="vhead"><div class="tile"><i></i></div><div style="flex:1"><h1>Admission Season 2027</h1><p>Drag tasks across the pipeline as content moves forward.</p></div><div class="btn ghost">Board</div><div class="btn ghost">Timeline</div><div class="btn ghost">Calendar</div></div>
+      <div class="cols">
+        <div class="col" id="col-idea"><h4>Idea <em>2</em></h4>
+          <div class="tcard">Poster concept: Open House<div class="meta"><span class="pill p-slate">Poster</span><span class="avatar" style="background:#8B5CF6">AN</span></div></div>
+          <div class="tcard">Testimonial video script<div class="meta"><span class="pill p-slate">YouTube</span><span class="avatar" style="background:#0EA5E9">DK</span></div></div></div>
+        <div class="col" id="col-draft"><h4>Draft <em>2</em></h4>
+          <div class="tcard" id="cardA">Instagram Carousel: Enrollment Info<div class="meta"><span class="pill p-rose">High</span><span class="pill p-indigo">Instagram</span><span class="avatar">R</span></div></div>
+          <div class="tcard">Press release: Registration opens<div class="meta"><span class="pill p-amber">Medium</span><span class="avatar" style="background:#10B981">SA</span></div></div></div>
+        <div class="col" id="col-review"><h4>In Review <em>1</em></h4>
+          <div class="tcard">Banner design: Scholarship<div class="meta"><span class="pill p-amber">Medium</span><span class="avatar" style="background:#F59E0B">MT</span></div></div></div>
+        <div class="col" id="col-pub"><h4>Published <em>1</em></h4>
+          <div class="tcard">TikTok: A day at campus<div class="meta"><span class="pill p-green">Published</span><span class="avatar" style="background:#8B5CF6">AN</span></div></div></div>
+      </div>
+      <aside id="drawer">
+        <span class="pill p-indigo" id="dStatus">Draft</span>
+        <h2>Instagram Carousel: Enrollment Info</h2>
+        <div class="fld"><span>Assignee</span><b>Rina Pratama</b></div>
+        <div class="fld"><span>Channel</span><b>Instagram · Carousel</b></div>
+        <div class="fld"><span>Due date</span><b>Oct 26, 2026</b></div>
+        <div class="sec">Checklist</div>
+        <div class="chk" id="k1"><span class="ring"></span><span>Write caption and hashtags</span></div>
+        <div class="chk" id="k2"><span class="ring"></span><span>Design 6 slides</span></div>
+        <div class="chk" id="k3"><span class="ring"></span><span>Attach final assets</span></div>
+        <div class="sec">Comment</div>
+        <div class="inp" id="cmt"></div>
+        <div style="display:flex;gap:10px;margin-top:16px"><div class="btn" id="btnReview" style="flex:1;justify-content:center">Request Review</div></div>
+      </aside>
+    </section>
+
+    <!-- Chat -->
+    <section class="view" id="v-chat" style="padding:0">
+      <div class="chat">
+        <div class="chl"><b>WORKSPACE CHANNELS</b><div># general</div><b>CAMPAIGN CHANNELS</b><div class="on"># campaign-admission-2027</div><div># campaign-event-week</div><b>PRIVATE CHATS</b><div>Rina &amp; Dimas</div></div>
+        <div class="msgs">
+          <div class="msg" id="m1"><div class="avatar" style="background:#0EA5E9">DK</div><div><b>Dimas</b><p>Slide 4 sudah masuk. Tolong dicek untuk jadwal pendaftarannya ya.</p></div></div>
+          <div class="msg me" id="m2"><div class="avatar">R</div><div><b>Rina</b><p>Siap, saya review sekarang dan kirim ke approval.</p></div></div>
+          <div class="msg" id="m3"><div class="avatar" style="background:#10B981">SA</div><div><b>Sari</b><p>Approved ✓ Jadwalkan tayang besok jam 10.00.</p></div></div>
+          <div class="inp" style="margin-top:6px" id="chatIn"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Reports -->
+    <section class="view" id="v-reports">
+      <div class="vhead"><div class="tile"><i></i></div><div><h1>Media Reports</h1><p>Track publishing output, approval speed, and channel performance.</p></div></div>
+      <div class="kpis">
+        <div class="card kpi"><small>Published</small><b id="k-a">0</b><em>+18% vs last month</em></div>
+        <div class="card kpi"><small>On-time rate</small><b id="k-b">0%</b><em>+6 pts</em></div>
+        <div class="card kpi"><small>Avg. approval</small><b id="k-c">0h</b><em>faster by 4h</em></div>
+        <div class="card kpi"><small>Active campaigns</small><b id="k-d">0</b><em>2 new</em></div>
+      </div>
+      <div class="rep">
+        <div class="card"><div class="cardh"><i></i>Content published per week</div><div class="bars" id="bars"></div></div>
+        <div class="card"><div class="cardh"><i style="background:#FFFBEB"></i>By channel</div>
+          <div class="ch" style="margin-top:6px">Instagram<u><s data-w="86"></s></u>86%</div>
+          <div class="ch">YouTube<u><s data-w="58"></s></u>58%</div>
+          <div class="ch">TikTok<u><s data-w="72"></s></u>72%</div>
+          <div class="ch">Press<u><s data-w="35"></s></u>35%</div>
+          <div class="ch">Newsletter<u><s data-w="48"></s></u>48%</div></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="modal"><div class="mbox">
+    <h2>New Campaign</h2>
+    <div class="lbl">Campaign name</div><div class="inp" id="mName"></div>
+    <div class="lbl">Type</div><div class="opts" id="mType"><span class="opt">Awareness</span><span class="opt">Launch</span><span class="opt" id="optAdm">Admission</span><span class="opt">Event</span></div>
+    <div class="lbl">Privacy</div><div class="opts"><span class="opt on">Workspace</span><span class="opt">Team only</span><span class="opt">Private</span></div>
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:22px"><div class="btn ghost">Cancel</div><div class="btn" id="mBtn">Create Campaign</div></div>
+  </div></div>
+
+  <div id="login">
+    <div class="lq"><div class="brand" style="padding:0"><div class="logo">M</div><b style="color:#fff;font-size:16px">MediaFlow Pro</b></div><h2>Empowering your creative workflow. Plan, collaborate, and publish faster.</h2><small style="color:#94A3B8">© 2026 MediaFlow Pro</small></div>
+    <div class="lf"><h2>Welcome Back!</h2><p>Please sign in to your account to continue.</p>
+      <div class="lbl" style="margin-top:0">Email Address</div><div class="inp" id="lEmail"></div>
+      <div class="lbl" style="margin-top:0">Password</div><div class="inp" id="lPass"></div>
+      <div class="btn" id="lBtn" style="margin-top:6px">Sign In Now</div></div>
+  </div>
+
+  <div id="title"><div class="logo">M</div><h1 id="tH">MediaFlow Pro</h1><p id="tP">Kelola seluruh alur kerja media tim dalam satu tempat</p><div class="flow" id="flow"><span>Plan</span><span>Create</span><span>Review</span><span>Publish</span><span>Measure</span></div></div>
+
+  <div id="cursor"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M4 2l15 9-6.4 1.6L9.6 19z" fill="#0F172A" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
+  <div id="caption"><i id="capN">1</i><span id="capT"></span></div>
+  <div id="bar"><i></i></div>
+</div>
+</div>
+<div id="hint">Spasi: jeda · R: ulang · F: layar penuh · tambahkan ?clean untuk menyembunyikan petunjuk ini</div>
+
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const stage = $('#stage'), cursor = $('#cursor');
+if (location.search.includes('clean')) document.body.classList.add('clean');
+
+/* scale stage to window */
+let scale = 1;
+function fit(){ scale = Math.min(innerWidth/1280, innerHeight/720); stage.style.transform = `scale(${scale})`; }
+addEventListener('resize', fit); fit();
+
+/* timeline engine: pause + restart aware */
+let paused = false, runId = 0, elapsed = 0;
+const TOTAL = 82000;
+class Cancel extends Error {}
+function sleep(ms){
+  const id = runId;
+  return new Promise((res, rej) => {
+    let left = ms, last = performance.now();
+    (function tick(){
+      if (id !== runId) return rej(new Cancel());
+      const now = performance.now();
+      if (!paused){ const d = now - last; left -= d; elapsed += d; $('#bar i').style.width = Math.min(100, elapsed / TOTAL * 100) + '%'; }
+      last = now;
+      if (left <= 0) return res();
+      setTimeout(tick, 30);
+    })();
+  });
+}
+const rel = el => { const r = el.getBoundingClientRect(), s = stage.getBoundingClientRect(); return { x: (r.left - s.left)/scale, y: (r.top - s.top)/scale, w: r.width/scale, h: r.height/scale }; };
+async function moveTo(el, ox = .5, oy = .5, ms = 900){
+  const r = rel(typeof el === 'string' ? $(el) : el);
+  cursor.style.transitionDuration = ms + 'ms';
+  cursor.style.transform = `translate(${r.x + r.w*ox - 4}px, ${r.y + r.h*oy - 2}px)`;
+  await sleep(ms + 80);
+}
+async function click(){
+  const m = new DOMMatrix(getComputedStyle(cursor).transform);
+  const rp = document.createElement('div'); rp.className = 'ripple'; rp.style.left = (m.m41 + 4) + 'px'; rp.style.top = (m.m42 + 2) + 'px';
+  stage.appendChild(rp); setTimeout(() => rp.remove(), 650);
+  cursor.classList.add('press'); await sleep(140); cursor.classList.remove('press'); await sleep(260);
+}
+async function type(el, text, speed = 55){
+  el = typeof el === 'string' ? $(el) : el; el.classList.add('caret'); el.textContent = '';
+  for (const ch of text){ el.textContent += ch; await sleep(speed); }
+  await sleep(200);
+}
+function caption(n, text){ const c = $('#caption'); if (!text){ c.classList.remove('on'); return; } $('#capN').textContent = n; $('#capT').textContent = text; c.classList.add('on'); }
+function countUp(el, to, ms = 1000, suffix = ''){
+  el = typeof el === 'string' ? $(el) : el; const t0 = performance.now(), id = runId;
+  (function f(){ if (id !== runId) return; const p = Math.min(1, (performance.now() - t0) / ms); el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))) + suffix; if (p < 1) requestAnimationFrame(f); })();
+}
+function view(name, label){
+  $$('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + name));
+  $$('.nav').forEach(n => n.classList.toggle('on', n.dataset.n === name || (name === 'board' && n.dataset.n === 'campaigns')));
+  $('#crumb').textContent = label;
+}
+function moveCard(card, colSel){
+  const first = card.getBoundingClientRect(); $(colSel).appendChild(card); const last = card.getBoundingClientRect();
+  card.animate([{ transform: `translate(${(first.left-last.left)/scale}px, ${(first.top-last.top)/scale}px)` }, { transform: 'none' }], { duration: 700, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
+const setup = () => {
+  runId++; elapsed = 0; $('#bar i').style.width = '0';
+  $('#title').classList.remove('on'); $('#login').classList.remove('off'); $('#modal').classList.remove('on'); $('#drawer').classList.remove('on');
+  caption(); $$('.view').forEach(v => v.classList.remove('on')); $$('.nav').forEach(n => n.classList.remove('on'));
+  ['lEmail','lPass','mName','cmt','chatIn'].forEach(i => { const e = $('#' + i); e.textContent = ''; e.classList.remove('caret'); });
+  $('#newCamp').classList.remove('show'); $$('.opt').forEach(o => { if (o.id === 'optAdm') o.classList.remove('on'); });
+  ['c1','c2','c3','c4','c5','c6','nCamp','nTask','nDue','nOver'].forEach(i => $('#' + i).textContent = '0');
+  $('#r1').classList.remove('done'); $$('.msg').forEach(m => m.classList.remove('show')); $$('.chk').forEach(k => { k.classList.remove('done'); k.querySelector('.ring').classList.remove('done'); });
+  $$('.flow span').forEach(s => s.classList.remove('show'));
+  $('#dStatus').textContent = 'Draft'; $('#dStatus').className = 'pill p-indigo';
+  $('#s1').classList.remove('hl'); $('#s2').classList.remove('hl');
+  // reset board
+  $('#col-draft').insertBefore($('#cardA'), $('#col-draft').children[1]); $('#cardA').classList.remove('hot');
+  $('#col-idea h4 em').textContent = 2; $('#col-draft h4 em').textContent = 2; $('#col-review h4 em').textContent = 1; $('#col-pub h4 em').textContent = 1;
+  $('#chart').innerHTML = [3,5,4,7,6,2,1].map((h,i) => `<div class="${i===4?'today':''}" data-h="${h*14}"></div>`).join('');
+  $('#bars').innerHTML = [38,52,45,64,81,70,92].map(h => `<div data-h="${h*2.4}"></div>`).join('');
+  $$('.ch s').forEach(s => s.style.width = 0); ['k-a','k-b','k-c','k-d'].forEach(i => $('#' + i).textContent = 0);
+  cursor.style.transitionDuration = '0ms'; cursor.style.transform = 'translate(1160px,620px)'; cursor.style.opacity = 0;
+};
+
+async function film(startAt = 0){
+  setup(); const id = runId;
+  try {
+    // 0 — intro
+    $('#tH').textContent = 'MediaFlow Pro'; $('#tP').textContent = 'Kelola seluruh alur kerja media tim dalam satu tempat';
+    $('#title').classList.add('on'); await sleep(3200); $('#title').classList.remove('on'); await sleep(700);
+
+    // 1 — login
+    caption(1, 'Masuk ke workspace tim Anda'); cursor.style.opacity = 1;
+    await moveTo('#lEmail', .3, .5); await click(); await type('#lEmail', 'rina@tim-media.id', 50);
+    await moveTo('#lPass', .3, .5, 700); await click(); await type('#lPass', '••••••••••', 60);
+    await moveTo('#lBtn'); await click(); $('#lEmail').classList.remove('caret'); $('#lPass').classList.remove('caret');
+    view('dashboard', 'Media Dashboard'); $('#login').classList.add('off'); await sleep(900);
+
+    // 2 — dashboard
+    caption(2, 'Pantau semua pekerjaan dari satu Dashboard');
+    countUp('#nCamp', 3); countUp('#nTask', 24); countUp('#nDue', 2); countUp('#nOver', 1);
+    countUp('#c1', 2); countUp('#c2', 4); countUp('#c3', 3); countUp('#c4', 9); countUp('#c5', 1); countUp('#c6', 17);
+    $$('#chart div').forEach(d => d.style.height = d.dataset.h + 'px');
+    await moveTo('#s2', .5, .5, 1100); $('#s2').classList.add('hl'); await sleep(1200);
+    await moveTo('#r1', .5, .5, 900); await click(); $('#r1').classList.add('done'); await sleep(1500);
+    $('#s2').classList.remove('hl');
+
+    // 3 — create campaign
+    caption(3, 'Buat kampanye baru dalam hitungan detik');
+    await moveTo('.nav[data-n=campaigns]'); await click(); view('campaigns', 'Campaigns'); await sleep(800);
+    await moveTo('#btnNew'); await click(); $('#modal').classList.add('on'); await sleep(700);
+    await moveTo('#mName', .25, .5, 700); await click(); await type('#mName', 'Admission Season 2027', 55); $('#mName').classList.remove('caret');
+    await moveTo('#optAdm', .5, .5, 700); await click(); $('#optAdm').classList.add('on'); await sleep(500);
+    await moveTo('#mBtn'); await click(); $('#modal').classList.remove('on'); await sleep(500);
+    $('#newCamp').classList.add('show'); await sleep(1500);
+
+    // 4 — board
+    caption(4, 'Kelola tugas di papan Kanban');
+    await moveTo('#newCamp', .5, .4); await click(); view('board', 'Admission Season 2027'); await sleep(1000);
+    await moveTo('#cardA', .35, .3, 900); await sleep(300); $('#cardA').classList.add('hot'); await sleep(600);
+    cursor.style.transitionDuration = '900ms';
+    const target = rel($('#col-review')); cursor.style.transform = `translate(${target.x + 110}px, ${target.y + 140}px)`;
+    moveCard($('#cardA'), '#col-review'); $('#col-draft h4 em').textContent = 1; $('#col-review h4 em').textContent = 2;
+    await sleep(1400); $('#cardA').classList.remove('hot'); await sleep(900);
+
+    // 5 — task drawer
+    caption(5, 'Buka detail tugas: checklist, komentar, dan approval');
+    await moveTo('#cardA', .4, .4); await click(); $('#drawer').classList.add('on'); await sleep(900);
+    for (const k of ['#k1','#k2','#k3']){ await moveTo(k + ' .ring', .5, .5, 600); await click(); $(k).classList.add('done'); $(k + ' .ring').classList.add('done'); }
+    await moveTo('#cmt', .3, .5, 700); await click(); await type('#cmt', 'Semua slide sudah final, mohon direview.', 45); $('#cmt').classList.remove('caret');
+    await moveTo('#btnReview'); await click(); $('#dStatus').textContent = 'Review Requested'; $('#dStatus').className = 'pill p-amber'; await sleep(1600);
+    $('#drawer').classList.remove('on'); await sleep(700);
+
+    // 6 — chat
+    caption(6, 'Diskusi dan approval bersama tim secara real-time');
+    await moveTo('.nav[data-n=chat]'); await click(); view('chat', 'Team Chat'); await sleep(900);
+    for (const m of ['#m1','#m2','#m3']){ $(m).classList.add('show'); await sleep(1500); }
+    await moveTo('#chatIn', .3, .5, 700); await click(); await type('#chatIn', 'Terima kasih tim, tayang besok pagi!', 45); $('#chatIn').classList.remove('caret'); await sleep(500);
+
+    // 7 — reports
+    caption(7, 'Ukur hasil publikasi lewat laporan otomatis');
+    await moveTo('.nav[data-n=reports]'); await click(); view('reports', 'Media Reports'); await sleep(700);
+    $$('#bars div').forEach(d => d.style.height = d.dataset.h + 'px');
+    countUp('#k-a', 128, 1200); countUp('#k-b', 92, 1200, '%'); countUp('#k-c', 7, 1200, 'h'); countUp('#k-d', 5, 1200);
+    $$('.ch s').forEach(s => s.style.width = s.dataset.w + '%'); await sleep(3600);
+
+    // 8 — outro
+    caption(); cursor.style.opacity = 0; $('#tH').textContent = 'Dari ide sampai hasil'; $('#tP').textContent = 'MediaFlow Pro menyatukan perencanaan, produksi, approval, publikasi, dan pengukuran.';
+    $('#title').classList.add('on'); await sleep(900);
+    for (const s of $$('.flow span')){ s.classList.add('show'); await sleep(550); }
+    await sleep(2200);
+    window.__done = true; $('#bar i').style.width = '100%';
+  } catch (e) { if (!(e instanceof Cancel)) throw e; }
+}
+function restart(){ window.__done = false; film(); }
+addEventListener('keydown', e => {
+  if (e.code === 'Space'){ e.preventDefault(); paused = !paused; }
+  if (e.key === 'r' || e.key === 'R') restart();
+  if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+});
+document.fonts.ready.then(() => setTimeout(film, 400));
+</script>
+</body>
+</html>

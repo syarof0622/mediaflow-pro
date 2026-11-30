@@ -9,12 +9,24 @@ cp -R dist/. deploy-payload/
 # 2. Copy PHP API & Config
 cp -R api deploy-payload/
 cp -R config deploy-payload/
+cp -R cron deploy-payload/
+rm -f deploy-payload/config/storage-config.php
+rm -f deploy-payload/config/runtime-config.json
+
+# Buat file storage-config.php default kosong agar end-user tidak perlu repot rename
+cp deploy-payload/config/storage-config.example.php deploy-payload/config/storage-config.php
+# Legacy configs may contain a browser-shared upload key. The hardened API no
+# longer uses it, so never distribute it in an owner deployment archive.
+if [ -f deploy-payload/config/runtime-config.json ]; then
+  node -e "const fs=require('fs');const p='deploy-payload/config/runtime-config.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));delete c.CPANEL_UPLOAD_KEY;fs.writeFileSync(p,JSON.stringify(c,null,2)+'\\n')"
+fi
 
 # 3. Create required PHP application folders
 mkdir -p deploy-payload/storage
 mkdir -p deploy-payload/releases
 mkdir -p deploy-payload/logs
 mkdir -p deploy-payload/cache
+cp storage/.htaccess deploy-payload/storage/.htaccess
 
 # 4. Secure the logs and cache folders as requested
 echo "Deny from all" > deploy-payload/logs/.htaccess

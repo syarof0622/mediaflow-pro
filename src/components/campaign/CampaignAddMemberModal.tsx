@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { teamService } from '../../services/teamService';
 import { campaignAccessService } from '../../services/campaignAccessService';
 import { inviteService } from '../../services/inviteService';
+import { getCampaignPermalink } from '../../services/campaignService';
 import { UserProfile, CampaignMember } from '../../types';
 import { showToast } from '../../lib/toast';
 import { profileService } from '../../services/profileService';
@@ -9,7 +10,8 @@ import { X, Search, Loader2, Link, UserPlus, Mail } from 'lucide-react';
 import { getInitials } from '../../lib/utils';
 
 export function CampaignAddMemberModal({ 
-  campaignId, 
+  campaignId,
+  campaignSlug,
   workspaceId,
   existingMembers,
   onClose,
@@ -19,6 +21,7 @@ export function CampaignAddMemberModal({
   onTogglePublic
 }: { 
   campaignId: string; 
+  campaignSlug?: string;
   workspaceId: string;
   existingMembers: CampaignMember[];
   isPublic?: boolean;
@@ -160,7 +163,7 @@ export function CampaignAddMemberModal({
     setIsSaving(true);
     try {
       if (isPublicState) {
-        const link = `${window.location.origin}/share/p/${campaignId}`;
+        const link = `${window.location.origin}/share/c/${getCampaignPermalink({ id: campaignId, slug: campaignSlug })}`;
         try { navigator.clipboard.writeText(link); } catch {}
         setViewLinkCopied(true);
         setTimeout(() => setViewLinkCopied(false), 3000);

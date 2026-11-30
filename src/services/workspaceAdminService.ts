@@ -164,6 +164,18 @@ export const workspaceAdminService = {
     return true;
   },
 
+  deleteInviteLink: async (inviteId: string) => {
+    if (!isSupabaseConfigured || !supabase) throw new Error('Supabase not configured');
+
+    const { error } = await supabase
+      .from('invite_links')
+      .delete()
+      .eq('id', inviteId);
+
+    if (error) throw error;
+    return true;
+  },
+
   listWorkspaceActivityLogs: async (workspaceId: string): Promise<ActivityLog[]> => {
     if (!isSupabaseConfigured || !supabase) return [];
 

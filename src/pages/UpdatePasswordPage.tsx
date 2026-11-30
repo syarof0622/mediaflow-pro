@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { supabase } from '../lib/supabase';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { KeyRound, Loader2, Sparkles } from 'lucide-react';
 
 export function UpdatePasswordPage() {
@@ -13,12 +13,16 @@ export function UpdatePasswordPage() {
   const navigate = useNavigate();
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
+
     // Listen for the hash change, which supabase auth uses to parse access tokens for recovery
-    supabase?.auth.onAuthStateChange((event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
       if (event === 'PASSWORD_RECOVERY') {
         // We are successfully in the recovery state
       }
     });
+
+    return () => subscription.unsubscribe();
   }, []);
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
@@ -39,7 +43,11 @@ export function UpdatePasswordPage() {
     setSuccess('');
 
     try {
-      const { error } = await supabase!.auth.updateUser({ password });
+      if (!isSupabaseConfigured) {
+        throw new Error('Password recovery is unavailable until the workspace connection is configured.');
+      }
+
+      const { error } = await supabase.auth.updateUser({ password });
       
       if (error) throw error;
       
@@ -58,7 +66,7 @@ export function UpdatePasswordPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-slate-50 flex flex-col justify-center px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center mb-6">
           <div className="w-12 h-12 rounded-xl bg-indigo-600 flex items-center justify-center shadow-lg">
@@ -74,7 +82,7 @@ export function UpdatePasswordPage() {
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white py-8 px-4 shadow sm:rounded-xl sm:px-10 border border-slate-200">
+        <div className="bg-white py-7 px-5 shadow-sm rounded-2xl sm:px-10 border border-slate-200">
           <form className="space-y-6" onSubmit={handleUpdatePassword}>
             {error && (
               <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-lg text-sm font-medium text-center">

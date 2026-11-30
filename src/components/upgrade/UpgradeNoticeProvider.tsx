@@ -1,3 +1,5 @@
+import { isSupabaseConfigured } from '../../lib/supabase';
+import { useDemoStore } from '../../store/demoStore';
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { UpgradeNotice, upgradeCenterService } from '../../services/upgradeCenterService';
 import { useAuthStore } from '../../store/authStore';
@@ -20,8 +22,8 @@ export const useUpgradeNotice = () => useContext(UpgradeNoticeContext);
 
 export function UpgradeNoticeProvider({ children }: { children: React.ReactNode }) {
   const { profile, workspace: authWorkspace, workspaceRole } = useAuthStore();
-  const { currentWorkspace } = useAppStore();
-  const activeWorkspace = authWorkspace || currentWorkspace;
+  const { currentWorkspace } = useDemoStore();
+  const activeWorkspace = (isSupabaseConfigured ? authWorkspace : currentWorkspace);
   const location = useLocation();
   const isUpgradeCenter = location.pathname.includes('/upgrade-center');
 

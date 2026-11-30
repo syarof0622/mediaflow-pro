@@ -4,6 +4,7 @@ import { mediaProgramService } from './mediaProgramService';
 import { taskService } from './taskService';
 import { teamService } from './teamService';
 import { chatService, ChatChannel } from './chatService';
+import { generateEncryptionKey } from './encryptionService';
 
 export const chatContextService = {
   listAccessibleCampaignContexts: async (workspaceId: string): Promise<any[]> => {
@@ -42,43 +43,8 @@ export const chatContextService = {
       throw new Error('Supabase is not configured');
     }
 
-    // 1. Check if channel already exists
-    const { data: existing, error: findError } = await supabase
-      .from('chat_channels')
-      .select('*')
-      .eq('workspace_id', workspaceId)
-      .eq('context_type', contextType)
-      .eq('context_id', contextId)
-      .maybeSingle();
-
-    if (findError) {
-      console.error('Error finding context channel:', findError);
-      throw findError;
-    }
-
-    if (existing) {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const { data: membership } = await supabase
-          .from('chat_channel_members')
-          .select('id')
-          .eq('channel_id', existing.id)
-          .eq('user_id', user.id)
-          .maybeSingle();
-          
-        if (!membership) {
-          await supabase.from('chat_channel_members').insert([{
-            workspace_id: workspaceId,
-            channel_id: existing.id,
-            user_id: user.id,
-            role: 'member'
-          }]);
-        }
-      }
-      return existing;
-    }
-
-    // 2. Fetch details of the entity to name the channel
+    // Fetch details of the entity to name the channel. Creation/reuse happens
+    // atomically in the RPC below so concurrent callers cannot create duplicates.
     let name = `${contextType}-${contextId.substring(0, 8)}`;
     let description = `Discussion for ${contextType}`;
 
@@ -125,7 +91,7 @@ export const chatContextService = {
       name = name.substring(0, 50);
     }
 
-    // 3. Create the new context channel
+    // Create or reuse the context channel atomically.
     const payload: Partial<ChatChannel> = {
       workspace_id: workspaceId,
       name,
@@ -138,8 +104,28 @@ export const chatContextService = {
       team_id: contextType === 'team' ? contextId : null
     };
 
-    const newChannel = await chatService.createChannel(payload);
-    return newChannel;
+    const encryptionKey = await generateEncryptionKey();
+    const { data, error } = await supabase.rpc('get_or_create_context_channel', {
+      p_workspace_id: workspaceId,
+      p_context_type: contextType,
+      p_context_id: contextId,
+      p_name: payload.name,
+      p_description: payload.description,
+      p_channel_type: payload.channel_type,
+      p_campaign_id: payload.campaign_id,
+      p_team_id: payload.team_id,
+      p_encryption_key: encryptionKey
+    });
+
+    if (!error && data) return data as ChatChannel;
+
+    const rpcUnavailable = error?.code === 'PGRST202'
+      || error?.message?.toLowerCase().includes('get_or_create_context_channel');
+    if (!rpcUnavailable) throw error;
+
+    // Backward-compatible fallback for databases that have not applied
+    // migration 050 yet. The UI remains usable while deployment is upgraded.
+    return chatService.createChannel(payload);
   },
 
   linkEntityToMessage: async (

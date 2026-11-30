@@ -2,28 +2,49 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { brainstormingService } from '../services/brainstormingService';
+import { aiAgentService, BrainstormingBlueprint, BRAINSTORM_FEATURE_CATALOG } from '../services/aiAgentService';
 import { useAuthStore } from '../store/authStore';
+import { settingsService } from '../services/settingsService';
 import { showToast } from '../lib/toast';
 import { BrainstormingNode, BrainstormingEdge } from '../types/brainstorming';
 import {
   ArrowLeft, Loader2, Users as UsersIcon, Share2, Plus, Type, Bold,
   Square, Circle, Hand, MousePointer2, Settings, ZoomIn, ZoomOut, Maximize, Minimize, Expand, Trash2, X, Copy, Link as LinkIcon, Image as ImageIcon, ExternalLink, Palette,
-  Download, Upload, FileJson, FileText, ChevronDown
+  Download, Upload, FileJson, FileText, ChevronDown, Sparkles, LayoutGrid, WandSparkles, Layers3, Send
 } from 'lucide-react';
 import { RealtimeChannel } from '@supabase/supabase-js';
 import { inviteService } from '../services/inviteService';
 import { storageService } from '../services/storageService';
 import { LinkPreviewModal } from '../components/brainstorming/LinkPreviewModal';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { SafeImage } from '../components/ui/SafeImage';
 import { toJpeg } from 'html-to-image';
 import { jsPDF } from 'jspdf';
 
+const LEGACY_STICKY_BACKGROUNDS: Record<string, string> = {
+  'bg-amber-50': 'bg-yellow-200',
+  'bg-sky-50': 'bg-blue-200',
+  'bg-fuchsia-50': 'bg-pink-200',
+  'bg-teal-50': 'bg-emerald-200',
+  'bg-violet-50': 'bg-purple-200',
+  'bg-orange-50': 'bg-orange-200',
+};
+
+// Notes saved before the flat-color change store gradient classes; map them to flat equivalents.
+const resolveStickyColor = (color?: string) => {
+  if (!color) return color;
+  let resolved = color;
+  for (const [legacy, flat] of Object.entries(LEGACY_STICKY_BACKGROUNDS)) resolved = resolved.replace(legacy, flat);
+  return resolved;
+};
+
 const STICKY_COLORS = [
-  'bg-gradient-to-br from-amber-50 to-yellow-200 text-amber-950 border-yellow-300 shadow-yellow-500/20',
-  'bg-gradient-to-br from-sky-50 to-blue-200 text-blue-950 border-blue-300 shadow-blue-500/20',
-  'bg-gradient-to-br from-fuchsia-50 to-pink-200 text-pink-950 border-pink-300 shadow-pink-500/20',
-  'bg-gradient-to-br from-teal-50 to-emerald-200 text-teal-950 border-emerald-300 shadow-emerald-500/20',
-  'bg-gradient-to-br from-violet-50 to-purple-200 text-purple-950 border-purple-300 shadow-purple-500/20',
-  'bg-gradient-to-br from-orange-50 to-orange-200 text-orange-950 border-orange-300 shadow-orange-500/20',
+  'bg-yellow-200 text-amber-950 border-yellow-300 shadow-yellow-500/20',
+  'bg-blue-200 text-blue-950 border-blue-300 shadow-blue-500/20',
+  'bg-pink-200 text-pink-950 border-pink-300 shadow-pink-500/20',
+  'bg-emerald-200 text-teal-950 border-emerald-300 shadow-emerald-500/20',
+  'bg-purple-200 text-purple-950 border-purple-300 shadow-purple-500/20',
+  'bg-orange-200 text-orange-950 border-orange-300 shadow-orange-500/20',
 ];
 
 const CURSOR_COLORS = [
@@ -71,16 +92,48 @@ function ContentEditableText({ value, onChange, className, placeholder, onPointe
     }
   };
 
+  const insertPlainTextAtSelection = (text: string) => {
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0) return;
+    const range = selection.getRangeAt(0);
+    range.deleteContents();
+    const textNode = document.createTextNode(text);
+    range.insertNode(textNode);
+    range.setStartAfter(textNode);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    handleInput();
+  };
+
+  const replaceCurrentNodeWithList = (ordered: boolean) => {
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || !selection.focusNode) return;
+    const node = selection.focusNode;
+    const listEl = document.createElement(ordered ? 'ol' : 'ul');
+    const itemEl = document.createElement('li');
+    listEl.appendChild(itemEl);
+    if (node.parentNode) {
+      node.parentNode.replaceChild(listEl, node);
+      const range = document.createRange();
+      range.setStart(itemEl, 0);
+      range.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      handleInput();
+    }
+  };
+
   const handlePaste = (e: React.ClipboardEvent) => {
     e.preventDefault();
     const text = e.clipboardData.getData('text/plain');
-    document.execCommand('insertText', false, text);
+    insertPlainTextAtSelection(text);
   };
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     const text = e.dataTransfer.getData('text/plain');
-    document.execCommand('insertText', false, text);
+    insertPlainTextAtSelection(text);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -91,17 +144,13 @@ function ContentEditableText({ value, onChange, className, placeholder, onPointe
       
       if (text === '-' || text === '*') {
         e.preventDefault();
-        document.execCommand('delete');
-        document.execCommand('insertUnorderedList');
+        replaceCurrentNodeWithList(false);
         return;
       }
       
       if (/^\d+\.$/.test(text)) {
         e.preventDefault();
-        for (let i = 0; i < text.length; i++) {
-          document.execCommand('delete');
-        }
-        document.execCommand('insertOrderedList');
+        replaceCurrentNodeWithList(true);
         return;
       }
     }
@@ -131,11 +180,13 @@ export function BrainstormingBoardPage() {
   const { profile } = useAuthStore();
 
   const [boardName, setBoardName] = useState('Loading...');
+  const [boardDescription, setBoardDescription] = useState('');
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [nodes, setNodes] = useState<BrainstormingNode[]>([]);
   const [edges, setEdges] = useState<BrainstormingEdge[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [apiKey, setApiKey] = useState('');
 
   // Export/Import State
   const [showExportMenu, setShowExportMenu] = useState(false);
@@ -155,6 +206,12 @@ export function BrainstormingBoardPage() {
   const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isGeneratingInvite, setIsGeneratingInvite] = useState(false);
+  const [showAiStudio, setShowAiStudio] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState('Create a clean brainstorming board to improve the media workflow in this app. Focus on existing features, group them into practical sections, and make the result easy to present to the team.');
+  const [aiLayout, setAiLayout] = useState<'columns' | 'radial' | 'swimlane'>('columns');
+  const [aiMode, setAiMode] = useState<'replace' | 'append'>('replace');
+  const [isGeneratingBoard, setIsGeneratingBoard] = useState(false);
+  const [generatedBlueprint, setGeneratedBlueprint] = useState<BrainstormingBlueprint | null>(null);
 
   // File selection
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -225,6 +282,7 @@ export function BrainstormingBoardPage() {
       try {
         const board = await brainstormingService.getBoard(id);
         setBoardName(board.name);
+        setBoardDescription(board.description || '');
         setWorkspaceId(board.workspace_id);
         setNodes(board.nodes || []);
         setEdges(board.edges || []);
@@ -238,6 +296,25 @@ export function BrainstormingBoardPage() {
     };
     loadBoard();
   }, [id, navigate]);
+
+  useEffect(() => {
+    if (!workspaceId) return;
+    let cancelled = false;
+
+    settingsService.getUserPreferences(workspaceId)
+      .then(prefs => {
+        if (!cancelled && prefs.gemini_api_key) {
+          setApiKey(prefs.gemini_api_key);
+        }
+      })
+      .catch(err => {
+        console.warn('Failed to load AI settings for brainstorming:', err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceId]);
 
   // --- 2. Realtime Sync ---
   useEffect(() => {
@@ -662,17 +739,251 @@ export function BrainstormingBoardPage() {
     });
   };
 
+  const FEATURE_COLORS: Record<string, string> = {
+    dashboard: '#4f46e5',
+    tasks: '#0ea5e9',
+    projects: '#8b5cf6',
+    reports: '#10b981',
+    brainstorming: '#f59e0b',
+    chat: '#ec4899',
+    ai_assistant: '#6366f1',
+    settings: '#64748b',
+    workspace_admin: '#ef4444',
+    workload: '#14b8a6',
+    goals: '#f97316',
+    templates: '#06b6d4',
+    automations: '#7c3aed',
+    forms: '#d946ef',
+    media_programs: '#22c55e',
+    inbox: '#f43f5e',
+  };
+
+  const getFeatureColor = (featureRef?: string, fallbackIndex = 0) => {
+    if (featureRef && FEATURE_COLORS[featureRef]) return FEATURE_COLORS[featureRef];
+    const palette = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
+    return palette[fallbackIndex % palette.length];
+  };
+
+  const buildBoardFromBlueprint = (blueprint: BrainstormingBlueprint, mode: 'replace' | 'append') => {
+    const currentMaxX = nodes.reduce((max, node) => {
+      const width = node.data.width || 240;
+      return Math.max(max, (node.position?.x || 0) + width);
+    }, 0);
+
+    const originX = mode === 'append' ? currentMaxX + 320 : 120;
+    const originY = mode === 'append' ? 120 : 100;
+    const sectionGap = blueprint.layout === 'swimlane' ? 120 : 90;
+    const sectionWidth = blueprint.layout === 'swimlane' ? 320 : 300;
+    const sectionHeight = 124;
+    const rootWidth = 440;
+    const rootHeight = 190;
+
+    const nextNodes: BrainstormingNode[] = [];
+    const nextEdges: BrainstormingEdge[] = [];
+
+    const rootId = `ai-root-${crypto.randomUUID()}`;
+    const totalWidth = blueprint.layout === 'radial'
+      ? 0
+      : (blueprint.sections.length * sectionWidth) + ((blueprint.sections.length - 1) * sectionGap);
+
+    const rootPosition = blueprint.layout === 'radial'
+      ? { x: originX + 420, y: originY + 180 }
+      : {
+          x: originX + Math.max(0, (totalWidth - rootWidth) / 2),
+          y: originY,
+        };
+
+    nextNodes.push({
+      id: rootId,
+      type: 'root',
+      position: rootPosition,
+      data: {
+        label: blueprint.title || 'AI Brainstorm',
+        description: blueprint.description || '',
+        width: rootWidth,
+        height: rootHeight,
+        color: '#4f46e5',
+        kind: 'root',
+        source: 'ai',
+        featureRef: 'brainstorming',
+        summary: blueprint.description || '',
+      }
+    });
+
+    blueprint.sections.forEach((section, sectionIndex) => {
+      const sectionId = `ai-section-${crypto.randomUUID()}`;
+      const sectionColor = getFeatureColor(section.featureRef, sectionIndex);
+
+      let sectionPosition = { x: originX, y: originY + 260 };
+      if (blueprint.layout === 'radial') {
+        const centerX = originX + 420;
+        const centerY = originY + 360;
+        const radius = 330;
+        const angle = (Math.PI * 2 * sectionIndex) / Math.max(blueprint.sections.length, 1) - Math.PI / 2;
+        sectionPosition = {
+          x: centerX + Math.cos(angle) * radius - sectionWidth / 2,
+          y: centerY + Math.sin(angle) * radius - sectionHeight / 2,
+        };
+      } else if (blueprint.layout === 'swimlane') {
+        sectionPosition = {
+          x: originX,
+          y: originY + 280 + (sectionIndex * 260),
+        };
+      } else {
+        sectionPosition = {
+          x: originX + (sectionIndex * (sectionWidth + sectionGap)),
+          y: originY + 260,
+        };
+      }
+
+      nextNodes.push({
+        id: sectionId,
+        type: 'section',
+        position: sectionPosition,
+        data: {
+          label: section.title,
+          description: section.summary,
+          width: sectionWidth,
+          height: sectionHeight,
+          color: sectionColor,
+          kind: 'section',
+          source: 'ai',
+          featureRef: section.featureRef,
+          summary: section.summary,
+        }
+      });
+
+      nextEdges.push({
+        id: `edge-${rootId}-${sectionId}`,
+        source: rootId,
+        target: sectionId,
+        type: 'smoothstep',
+        animated: false
+      });
+
+      section.items.forEach((item, itemIndex) => {
+        const itemId = `ai-item-${crypto.randomUUID()}`;
+        const itemColor = getFeatureColor(item.featureRef, sectionIndex + itemIndex + 1);
+        const itemWidth = 240;
+        const itemHeight = 140;
+        const columnCount = blueprint.layout === 'swimlane' ? 1 : 2;
+        const row = Math.floor(itemIndex / columnCount);
+        const column = itemIndex % columnCount;
+
+        let itemPosition = {
+          x: sectionPosition.x + (column * (itemWidth + 18)),
+          y: sectionPosition.y + sectionHeight + 60 + (row * 160),
+        };
+
+        if (blueprint.layout === 'radial') {
+          itemPosition = {
+            x: sectionPosition.x + (column * (itemWidth + 18)),
+            y: sectionPosition.y + sectionHeight + 36 + (row * 150),
+          };
+        } else if (blueprint.layout === 'swimlane') {
+          itemPosition = {
+            x: sectionPosition.x + 360 + (column * (itemWidth + 18)),
+            y: sectionPosition.y + 10 + (row * 160),
+          };
+        }
+
+        nextNodes.push({
+          id: itemId,
+          type: 'sticky',
+          position: itemPosition,
+          data: {
+            label: item.title,
+            description: item.description,
+            width: itemWidth,
+            height: itemHeight,
+            color: itemColor,
+            kind: 'idea',
+            source: 'ai',
+            featureRef: item.featureRef || section.featureRef,
+            summary: item.description,
+          }
+        });
+
+        nextEdges.push({
+          id: `edge-${sectionId}-${itemId}`,
+          source: sectionId,
+          target: itemId,
+          type: 'smoothstep',
+          animated: false
+        });
+      });
+    });
+
+    return { nodes: nextNodes, edges: nextEdges };
+  };
+
+  const handleGenerateBrainstormingBoard = async () => {
+    if (!id || !workspaceId || !profile?.id) {
+      showToast.error('Open a workspace first.');
+      return;
+    }
+    if (!apiKey || apiKey.length < 10) {
+      showToast.error('AI is not enabled. Add your Gemini API key in Settings > AI.');
+      return;
+    }
+    if (!aiPrompt.trim()) {
+      showToast.error('Write a brainstorming prompt first.');
+      return;
+    }
+
+    setIsGeneratingBoard(true);
+    try {
+      const blueprint = await aiAgentService.generateBrainstormBlueprint(
+        aiPrompt,
+        {
+          workspace_name: useAuthStore.getState().workspace?.name || 'Workspace',
+          board_name: boardName,
+          board_description: boardDescription,
+          existing_nodes: nodes.slice(0, 12).map(node => node.data?.label).filter(Boolean) as string[],
+          current_features: BRAINSTORM_FEATURE_CATALOG,
+        },
+        apiKey,
+        aiLayout
+      );
+
+      const generated = buildBoardFromBlueprint(blueprint, aiMode);
+      const mergedNodes = aiMode === 'append' ? [...nodes, ...generated.nodes] : generated.nodes;
+      const mergedEdges = aiMode === 'append' ? [...edges, ...generated.edges] : generated.edges;
+
+      setNodes(mergedNodes);
+      setEdges(mergedEdges);
+      setGeneratedBlueprint(blueprint);
+      setBoardName(blueprint.title || boardName);
+      setBoardDescription(blueprint.description || boardDescription);
+      saveAndBroadcast(mergedNodes, mergedEdges);
+      await brainstormingService.updateBoard(id!, {
+        name: blueprint.title || boardName,
+        description: blueprint.description || boardDescription,
+        nodes: mergedNodes,
+        edges: mergedEdges,
+      });
+
+      showToast.success('AI brainstorming generated successfully.');
+      setShowAiStudio(true);
+    } catch (err: any) {
+      console.error(err);
+      showToast.error(err.message || 'Failed to generate AI brainstorming board.');
+    } finally {
+      setIsGeneratingBoard(false);
+    }
+  };
+
   const handleAddImageClick = () => {
     fileInputRef.current?.click();
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !workspaceId) return;
+    if (!file || !workspaceId || !id) return;
 
     setIsUploadingImage(true);
     try {
-      const url = await storageService.uploadWorkspaceAsset(file, workspaceId);
+      const url = await storageService.uploadWorkspaceAsset(file, workspaceId, `brainstorming/${id}`);
 
       if (selectedNodeId) {
         updateNodeData(selectedNodeId, { imageUrl: url });
@@ -721,6 +1032,22 @@ export function BrainstormingBoardPage() {
         type: 'mediaflow-brainstorm',
         version: '1.0',
         boardName,
+        boardDescription,
+        exportedAt: new Date().toISOString(),
+        source: {
+          aiStudioEnabled: Boolean(apiKey),
+          generatedBlueprint: generatedBlueprint ? {
+            title: generatedBlueprint.title,
+            description: generatedBlueprint.description,
+            layout: generatedBlueprint.layout,
+            sections: generatedBlueprint.sections.map(section => ({
+              title: section.title,
+              summary: section.summary,
+              featureRef: section.featureRef,
+              itemCount: section.items.length,
+            }))
+          } : null,
+        },
         nodes,
         edges
       };
@@ -739,6 +1066,27 @@ export function BrainstormingBoardPage() {
     }
   };
 
+  const [pendingImport, setPendingImport] = useState<{ nodes: any[]; edges: any[] } | null>(null);
+
+  const applyImport = (data: { nodes: any[]; edges: any[] }) => {
+    // Anti-fail: Validate and sanitize imported nodes to prevent rendering crashes
+    const sanitizedNodes: any[] = data.nodes
+      .filter((n: any) => n && typeof n === 'object' && n.id)
+      .map((n: any) => ({
+        id: n.id,
+        position: n.position || { x: 0, y: 0 },
+        data: n.data || { label: 'Empty Node', type: 'text', width: 200 }
+      }));
+
+    const sanitizedEdges: any[] = data.edges
+      .filter((e: any) => e && typeof e === 'object' && e.id && e.source && e.target);
+
+    setNodes(sanitizedNodes);
+    setEdges(sanitizedEdges);
+    saveAndBroadcast(sanitizedNodes, sanitizedEdges);
+    showToast.success('Board imported successfully');
+  };
+
   const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -751,25 +1099,7 @@ export function BrainstormingBoardPage() {
           showToast.error('Invalid file format. Please upload a valid Brainstorming JSON file.');
           return;
         }
-        
-        if (window.confirm('Are you sure you want to import this board? This will REPLACE your current board.')) {
-          // Anti-fail: Validate and sanitize imported nodes to prevent rendering crashes
-          const sanitizedNodes = data.nodes
-            .filter((n: any) => n && typeof n === 'object' && n.id)
-            .map((n: any) => ({
-              id: n.id,
-              position: n.position || { x: 0, y: 0 },
-              data: n.data || { label: 'Empty Node', type: 'text', width: 200 }
-            }));
-            
-          const sanitizedEdges = data.edges
-            .filter((e: any) => e && typeof e === 'object' && e.id && e.source && e.target);
-
-          setNodes(sanitizedNodes);
-          setEdges(sanitizedEdges);
-          saveAndBroadcast(sanitizedNodes, sanitizedEdges);
-          showToast.success('Board imported successfully');
-        }
+        setPendingImport({ nodes: data.nodes, edges: data.edges });
       } catch (e) {
         showToast.error('Failed to parse JSON file');
       }
@@ -1041,6 +1371,10 @@ export function BrainstormingBoardPage() {
               </div>
             )}
           </div>
+          <button type="button" onClick={() => setShowAiStudio(true)} className="flex items-center gap-1.5 px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-300 transition-all shadow-sm hover:scale-105 active:scale-95 cursor-pointer">
+            <Sparkles size={16} className="text-violet-500" />
+            <span className="hidden sm:inline">AI Studio</span>
+          </button>
           <button type="button" onClick={handleShare} className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold transition-all shadow-md shadow-indigo-500/20 hover:scale-105 active:scale-95">
             <Share2 size={16} /> <span className="hidden sm:inline">Share</span>
           </button>
@@ -1220,13 +1554,17 @@ export function BrainstormingBoardPage() {
           {/* Nodes layer */}
           {Array.isArray(nodes) && nodes.map(node => {
             if (!node || !node.position || !node.data) return null;
+            const nodeKind = node.data.kind || 'idea';
+            const isAiNode = node.data.source === 'ai';
             return (
               <div
                 key={node.id}
                 data-id={node.id}
                 onPointerDown={(e) => handleNodePointerDown(e, node.id)}
-                className={`brainstorming-node absolute group flex flex-col gap-2 p-4 rounded-2xl shadow-xl transition-all border-2
-                  ${node.data.color?.startsWith('#') ? 'text-slate-900' : (node.data.color || 'bg-gradient-to-br from-amber-50 to-yellow-200 text-amber-950 border-yellow-300')}
+                className={`brainstorming-node absolute group flex flex-col gap-2 p-4 rounded-3xl shadow-xl transition-all border-2 overflow-hidden
+                  ${nodeKind === 'root' ? 'bg-indigo-600 text-white border-indigo-400/60 shadow-indigo-500/25' : ''}
+                  ${nodeKind === 'section' ? 'bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white border-slate-200 dark:border-slate-700' : ''}
+                  ${nodeKind === 'idea' ? (node.data.color?.startsWith('#') ? 'text-slate-900' : (resolveStickyColor(node.data.color) || 'bg-yellow-200 text-amber-950 border-yellow-300')) : ''}
                   ${selectedNodeId === node.id ? 'ring-2 ring-indigo-500 ring-offset-2 dark:ring-offset-slate-900 shadow-indigo-500/20 z-50' : 'hover:shadow-2xl z-10'}
                   ${tool === 'connect' ? 'cursor-crosshair' : ''}`}
                 style={{
@@ -1235,8 +1573,9 @@ export function BrainstormingBoardPage() {
                   width: `${node.data.width || 200}px`,
                   height: node.data.height ? `${node.data.height}px` : 'max-content',
                   minHeight: 'max-content',
-                  backgroundColor: node.data.color?.startsWith('#') ? node.data.color : undefined,
-                  borderColor: node.data.color?.startsWith('#') ? `${node.data.color}80` : undefined,
+                  backgroundColor: nodeKind === 'idea' && node.data.color?.startsWith('#') ? node.data.color : undefined,
+                  borderColor: nodeKind === 'idea' && node.data.color?.startsWith('#') ? `${node.data.color}80` : undefined,
+                  boxShadow: nodeKind === 'root' ? '0 28px 70px rgba(79, 70, 229, 0.26)' : undefined,
                   transition: isDraggingNode.current === node.id ? 'none' : 'box-shadow 0.1s ease-out, transform 0.1s ease-out',
                 }}
               >
@@ -1267,25 +1606,25 @@ export function BrainstormingBoardPage() {
                   className={`absolute -top-3 left-1/2 -translate-x-1/2 w-8 h-8 -mt-2 rounded-full flex items-center justify-center cursor-crosshair transition-opacity z-20 shadow-sm ${selectedNodeId === node.id || tool === 'connect' ? 'opacity-100' : 'opacity-100 lg:opacity-0 lg:group-hover:opacity-100'}`}
                   onPointerDown={e => handleConnectionDotDown(e, node.id)}
                 >
-                  <div className="w-4 h-4 rounded-full bg-white border-4 border-indigo-500 shadow-sm pointer-events-none" />
+                  <div className={`w-4 h-4 rounded-full shadow-sm pointer-events-none ${nodeKind === 'root' ? 'bg-white border-4 border-white/90' : 'bg-white border-4 border-indigo-500'}`} />
                 </div>
                 <div
                   className={`absolute -bottom-3 left-1/2 -translate-x-1/2 w-8 h-8 -mb-2 rounded-full flex items-center justify-center cursor-crosshair transition-opacity z-20 shadow-sm ${selectedNodeId === node.id || tool === 'connect' ? 'opacity-100' : 'opacity-100 lg:opacity-0 lg:group-hover:opacity-100'}`}
                   onPointerDown={e => handleConnectionDotDown(e, node.id)}
                 >
-                  <div className="w-4 h-4 rounded-full bg-white border-4 border-indigo-500 shadow-sm pointer-events-none" />
+                  <div className={`w-4 h-4 rounded-full shadow-sm pointer-events-none ${nodeKind === 'root' ? 'bg-white border-4 border-white/90' : 'bg-white border-4 border-indigo-500'}`} />
                 </div>
                 <div
                   className={`absolute top-1/2 -left-3 -translate-y-1/2 w-8 h-8 -ml-2 rounded-full flex items-center justify-center cursor-crosshair transition-opacity z-20 shadow-sm ${selectedNodeId === node.id || tool === 'connect' ? 'opacity-100' : 'opacity-100 lg:opacity-0 lg:group-hover:opacity-100'}`}
                   onPointerDown={e => handleConnectionDotDown(e, node.id)}
                 >
-                  <div className="w-4 h-4 rounded-full bg-white border-4 border-indigo-500 shadow-sm pointer-events-none" />
+                  <div className={`w-4 h-4 rounded-full shadow-sm pointer-events-none ${nodeKind === 'root' ? 'bg-white border-4 border-white/90' : 'bg-white border-4 border-indigo-500'}`} />
                 </div>
                 <div
                   className={`absolute top-1/2 -right-3 -translate-y-1/2 w-8 h-8 -mr-2 rounded-full flex items-center justify-center cursor-crosshair transition-opacity z-20 shadow-sm ${selectedNodeId === node.id || tool === 'connect' ? 'opacity-100' : 'opacity-100 lg:opacity-0 lg:group-hover:opacity-100'}`}
                   onPointerDown={e => handleConnectionDotDown(e, node.id)}
                 >
-                  <div className="w-4 h-4 rounded-full bg-white border-4 border-indigo-500 shadow-sm pointer-events-none" />
+                  <div className={`w-4 h-4 rounded-full shadow-sm pointer-events-none ${nodeKind === 'root' ? 'bg-white border-4 border-white/90' : 'bg-white border-4 border-indigo-500'}`} />
                 </div>
 
                 {/* Drag Handle area (top padding) */}
@@ -1304,7 +1643,7 @@ export function BrainstormingBoardPage() {
                         <button type="button"
                           key={color}
                           onClick={() => updateNodeData(node.id, { color })}
-                          className={`w-6 h-6 rounded-full border shadow-sm transition-transform hover:scale-110 flex-shrink-0 ${color} ${node.data.color === color ? 'ring-2 ring-offset-2 ring-indigo-500 dark:ring-offset-slate-900' : ''}`}
+                          className={`w-6 h-6 rounded-full border shadow-sm transition-transform hover:scale-110 flex-shrink-0 ${color} ${resolveStickyColor(node.data.color) === color ? 'ring-2 ring-offset-2 ring-indigo-500 dark:ring-offset-slate-900' : ''}`}
                         />
                       ))}
                       <label className={`w-7 h-7 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 shadow-sm transition-transform hover:scale-110 cursor-pointer flex-shrink-0 flex items-center justify-center overflow-hidden relative ${node.data.color?.startsWith('#') ? 'ring-2 ring-offset-2 ring-indigo-500 dark:ring-offset-slate-900' : ''}`} title="Custom Hex Color">
@@ -1340,6 +1679,19 @@ export function BrainstormingBoardPage() {
 
                 {/* Content Wrapper to handle overflow */}
                 <div className="w-full flex flex-col mt-4 relative z-10">
+                  {(isAiNode || nodeKind !== 'idea') && (
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-[0.18em] ${nodeKind === 'root' ? 'bg-white/15 text-white' : 'bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-300'}`}>
+                        {isAiNode ? <WandSparkles size={10} /> : <Layers3 size={10} />}
+                        {nodeKind === 'root' ? 'Board Root' : nodeKind === 'section' ? 'Section' : 'Idea'}
+                      </span>
+                      {node.data.featureRef && (
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider ${nodeKind === 'root' ? 'bg-white/15 text-white/85' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300'}`}>
+                          {node.data.featureRef.replace(/_/g, ' ')}
+                        </span>
+                      )}
+                    </div>
+                  )}
                   {node.data.imageUrl && (
                     <div
                       className="w-full mb-2 rounded-xl overflow-hidden shrink-0 border border-black/5 dark:border-white/5 bg-black/5 relative z-10 mt-2 pointer-events-auto flex-1 flex flex-col group/image"
@@ -1348,7 +1700,7 @@ export function BrainstormingBoardPage() {
                         setLightboxUrl(node.data.imageUrl!);
                       }}
                     >
-                      <img src={node.data.imageUrl} alt="Attachment" className={`w-full h-full flex-1 min-h-0 ${node.data.imageFit === 'contain' ? 'object-contain bg-black/10' : 'object-cover'}`} draggable={false} />
+                      <SafeImage src={node.data.imageUrl} alt="Attachment" fallbackText="Image missing — upload again" className={`w-full h-full flex-1 min-h-0 ${node.data.imageFit === 'contain' ? 'object-contain bg-black/10' : 'object-cover'}`} draggable={false} />
                       <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover/image:opacity-100 transition-opacity">
                         <button type="button"
                           onClick={(e) => { e.stopPropagation(); updateNodeData(node.id, { imageFit: node.data.imageFit === 'contain' ? 'cover' : 'contain' }); }}
@@ -1448,6 +1800,218 @@ export function BrainstormingBoardPage() {
         </div>
       </div>
 
+      {/* AI Studio Modal */}
+      {showAiStudio && (
+        <div className="fixed inset-0 z-[80] bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200" onClick={() => setShowAiStudio(false)}>
+          <div
+            className="w-full sm:max-w-4xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[calc(100dvh-1.5rem)] sm:max-h-[88vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 sm:px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-violet-50 dark:bg-violet-950/30 text-violet-700 dark:text-violet-300 text-[10px] font-bold uppercase tracking-[0.2em] mb-2">
+                  <WandSparkles size={11} />
+                  AI Studio
+                </div>
+                <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white truncate">Brainstorming Generator</h3>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
+                  Generate a clean, Figma-style brainstorming board from the features already inside the app, then export it as JSON or PDF.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAiStudio(false)}
+                className="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center justify-center shrink-0"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-0 flex-1 min-h-0">
+              <div className="p-5 sm:p-6 space-y-5 overflow-y-auto">
+                {!apiKey && (
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-900/40 p-4 text-sm text-amber-900 dark:text-amber-200">
+                    AI is not enabled. Add your Gemini API key in Settings &gt; AI to use this generator.
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-400">Prompt</label>
+                  <textarea
+                    value={aiPrompt}
+                    onChange={(e) => setAiPrompt(e.target.value)}
+                    rows={7}
+                    className="w-full resize-none rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-4 py-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    placeholder="Describe the brainstorming you want to build..."
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { label: 'Peta Produk', value: 'Buat brainstorming board untuk meningkatkan pengalaman aplikasi, dikelompokkan berdasarkan fitur yang sudah ada dan alur pengguna.' },
+                      { label: 'Alur Mobile', value: 'Buat brainstorming board yang fokus ke pengalaman mobile, jarak elemen, navigasi, dan aksesibilitas.' },
+                      { label: 'Rencana Campaign', value: 'Buat board perencanaan campaign yang memakai fitur aplikasi untuk mengatur produksi konten, approval, dan publishing.' },
+                      { label: 'Audit Fitur', value: 'Rancang board yang meninjau tiap fitur yang sudah ada, menemukan gap, dan memberi usulan perbaikan yang praktis.' },
+                    ].map(preset => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setAiPrompt(preset.value)}
+                        className="px-3 py-1.5 rounded-full text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 hover:border-indigo-300 dark:hover:border-indigo-700 transition-colors"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="space-y-1.5">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Layout</span>
+                    <select
+                      value={aiLayout}
+                      onChange={(e) => setAiLayout(e.target.value as 'columns' | 'radial' | 'swimlane')}
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      <option value="columns">Columns</option>
+                      <option value="radial">Radial</option>
+                      <option value="swimlane">Swimlane</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1.5">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Action</span>
+                    <select
+                      value={aiMode}
+                      onChange={(e) => setAiMode(e.target.value as 'replace' | 'append')}
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      <option value="replace">Replace current board</option>
+                      <option value="append">Append to current board</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 p-4">
+                  <div className="flex items-center justify-between gap-3 mb-3">
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-white">Feature catalog</h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">AI is allowed to use these existing app modules.</p>
+                    </div>
+                    <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Locked to product features</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {BRAINSTORM_FEATURE_CATALOG.map(feature => (
+                      <span
+                        key={feature.id}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+                      >
+                        <LayoutGrid size={11} className="text-indigo-500" />
+                        {feature.label}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t lg:border-t-0 lg:border-l border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-5 sm:p-6 overflow-y-auto space-y-5">
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white mb-2">Board preview</h4>
+                  {generatedBlueprint ? (
+                    <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-lg font-extrabold text-slate-900 dark:text-white">{generatedBlueprint.title}</p>
+                          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{generatedBlueprint.description}</p>
+                        </div>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-300 text-[10px] font-bold uppercase tracking-[0.18em]">
+                          <Layers3 size={11} />
+                          {generatedBlueprint.layout}
+                        </span>
+                      </div>
+                      <div className="mt-4 space-y-3">
+                        {generatedBlueprint.sections.map((section, index) => (
+                          <div key={`${section.title}-${index}`} className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3">
+                            <div className="flex items-center justify-between gap-3 mb-1">
+                              <p className="font-bold text-slate-900 dark:text-white">{section.title}</p>
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{section.items.length} items</span>
+                            </div>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">{section.summary}</p>
+                            <div className="flex flex-wrap gap-2">
+                              {section.items.slice(0, 3).map((item, itemIndex) => (
+                                <span key={`${item.title}-${itemIndex}`} className="px-2 py-1 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                  {item.title}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 p-6 text-sm text-slate-500 dark:text-slate-400 bg-white/70 dark:bg-slate-900/70">
+                      Generate a board to see the blueprint preview here.
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">Export</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={handleExportJSON}
+                      className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:text-indigo-600 transition-colors"
+                    >
+                      <FileJson size={15} /> JSON
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleExportPDF('all')}
+                      className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:text-indigo-600 transition-colors"
+                    >
+                      <FileText size={15} /> PDF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleExportPDF('selected')}
+                      disabled={!selectedNodeId}
+                      className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:text-indigo-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <Send size={15} /> Branch
+                    </button>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Export uses the same board data, so AI-generated nodes stay portable and editable.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 sm:px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 justify-between">
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                {apiKey ? 'AI is ready.' : 'Set your Gemini API key in Settings > AI to enable generation.'}
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowAiStudio(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={handleGenerateBrainstormingBoard}
+                  disabled={isGeneratingBoard}
+                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-md shadow-indigo-500/20 inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:cursor-wait"
+                >
+                  {isGeneratingBoard ? <Loader2 size={16} className="animate-spin" /> : <WandSparkles size={16} />}
+                  {isGeneratingBoard ? 'Generating...' : aiMode === 'append' ? 'Append Board' : 'Generate Board'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Users & Invite Modal */}
       {showUsersModal && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setShowUsersModal(false)}>
@@ -1543,6 +2107,19 @@ export function BrainstormingBoardPage() {
           onClose={() => setPreviewUrl(null)}
         />
       )}
+
+      <ConfirmDialog
+        open={!!pendingImport}
+        title="Import Board"
+        description="Are you sure you want to import this board? This will replace your current board."
+        confirmLabel="Import"
+        variant="default"
+        onConfirm={() => {
+          if (pendingImport) applyImport(pendingImport);
+          setPendingImport(null);
+        }}
+        onCancel={() => setPendingImport(null)}
+      />
     </div>
   );
 }

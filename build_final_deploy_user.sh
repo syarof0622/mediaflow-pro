@@ -9,15 +9,17 @@ cp -R dist/. deploy-payload/
 # 2. Copy PHP API & Config
 cp -R api deploy-payload/
 cp -R config deploy-payload/
+cp -R cron deploy-payload/
 
 # 2.5 HAPUS CONFIG PRIBADI (Agar client dipaksa masuk Onboarding Wizard)
-rm -f deploy-payload/config/runtime-config.json
+rm -f deploy-payload/config/runtime-config.json deploy-payload/config/storage-config.php
 
 # 3. Create required PHP application folders
 mkdir -p deploy-payload/storage
 mkdir -p deploy-payload/releases
 mkdir -p deploy-payload/logs
 mkdir -p deploy-payload/cache
+cp storage/.htaccess deploy-payload/storage/.htaccess
 
 # 4. Secure the logs and cache folders as requested
 echo "Deny from all" > deploy-payload/logs/.htaccess

@@ -1,8 +1,10 @@
+import { useDemoStore } from '../../store/demoStore';
 import React, { useState, useEffect, useRef } from "react";
 import {
   Search,
   Plus,
   Bell,
+  MessageSquare,
   HelpCircle,
   Database,
   ChevronDown,
@@ -11,7 +13,8 @@ import {
   CheckSquare,
   FolderKanban,
   Sparkles,
-  Server
+  Server,
+  Menu
 } from "lucide-react";
 import { useAppStore } from "../../store/appStore";
 import { useAuthStore } from "../../store/authStore";
@@ -23,12 +26,16 @@ const CreateTaskModal = React.lazy(() => import('../task/CreateTaskModal').then(
 import { taskService } from "../../services/taskService";
 import { notificationService } from "../../services/notificationService";
 
+interface TopbarProps {
+  chatUnreadCount: number;
+  onOpenChat: () => void;
+}
 
-export function Topbar() {
-  const { currentUser, projects, setMobileSidebarOpen, setSelectedTask } =
-    useAppStore();
+export function Topbar({ chatUnreadCount, onOpenChat }: TopbarProps) {
+  const { setMobileSidebarOpen, setSelectedTask } = useAppStore();
+  const { currentUser, projects } = useDemoStore();
   const { workspace: authWorkspace, profile, workspaceRole, signOut } = useAuthStore();
-  const { currentWorkspace } = useAppStore();
+  const { currentWorkspace } = useDemoStore();
   const location = useLocation();
   const navigate = useNavigate();
   const [isTaskModalOpen, setTaskModalOpen] = useState(false);
@@ -112,10 +119,35 @@ export function Topbar() {
 
   // Simple breadcrumbs logic
   const getBreadcrumb = () => {
-    if (location.pathname.includes("/projects"))
-      return projects[0]?.name || "Campaigns";
-    if (location.pathname.includes("/my-tasks")) return "My Assignments";
-    if (location.pathname.includes("/dashboard")) return "Media Dashboard";
+    const projectMatch = location.pathname.match(/^\/projects\/([^/]+)/);
+    if (projectMatch) {
+      return projects.find(project => project.id === projectMatch[1])?.name || "Campaign";
+    }
+    const routeLabels: Record<string, string> = {
+      "/dashboard": "Media Dashboard",
+      "/projects": "Campaigns",
+      "/my-tasks": "My Assignments",
+      "/inbox": "Review Inbox",
+      "/chat": "Team Chat",
+      "/ai": "AI Assistant",
+      "/portfolios": "Media Programs",
+      "/goals": "Publication Goals",
+      "/workload": "Team Capacity",
+      "/reports": "Media Reports",
+      "/automations": "Automations",
+      "/forms": "Creative Requests",
+      "/templates": "Content Templates",
+      "/brainstorming": "Brainstorming",
+      "/settings": "Settings",
+      "/admin": "Workspace Admin",
+      "/admin/upgrade-center": "Upgrade Center",
+      "/admin/support": "Support Center",
+      "/help": "Help Center"
+    };
+    const exactLabel = routeLabels[location.pathname];
+    if (exactLabel) return exactLabel;
+    const parentRoute = Object.keys(routeLabels).find(route => route !== "/" && location.pathname.startsWith(`${route}/`));
+    if (parentRoute) return routeLabels[parentRoute];
     return "Workspace";
   };
 
@@ -138,7 +170,7 @@ export function Topbar() {
     }
 
     if (!foundTask) {
-      const { tasks } = useAppStore.getState();
+      const { tasks } = useDemoStore.getState();
       foundTask = tasks.find((t) =>
         t.title.toLowerCase().includes(searchQuery.toLowerCase()),
       );
@@ -165,78 +197,59 @@ export function Topbar() {
     avatar_url: profile.avatar_url
   } : currentUser;
 
+  const openChat = () => {
+    onOpenChat();
+  };
+
   return (
-    <header className="h-16 sm:h-16 flex-shrink-0 flex items-center justify-between px-3 sm:px-6 border-b border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] bg-white/80 dark:bg-slate-900/80 backdrop-blur-md sticky top-0 z-30">
+    <header className="mobile-topbar min-h-14 sm:h-16 flex-shrink-0 flex items-center justify-between px-3 sm:px-6 pt-[env(safe-area-inset-top)] sm:pt-0 border-b border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl sticky top-0 z-30">
       
       {/* 📱 MOBILE TOPBAR (< sm) */}
-      <div className="flex sm:hidden items-center justify-between w-full px-1">
-        <div className="flex items-center gap-3 relative" ref={profileMenuRef}>
-          <div 
-            onClick={(e) => { e.stopPropagation(); setIsProfileMenuOpen(!isProfileMenuOpen); setIsCreateMenuOpen(false); }}
-            className="w-11 h-11 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-white font-medium text-sm shadow-sm ring-2 ring-white dark:ring-slate-900 cursor-pointer overflow-hidden border border-slate-200 dark:border-slate-700"
+      <div className="flex sm:hidden items-center justify-between w-full min-w-0 gap-3">
+        <div className="flex items-center min-w-0 gap-2.5">
+          <button
+            type="button"
+            onClick={() => setMobileSidebarOpen(true)}
+            className="mobile-icon-button"
+            aria-label="Open navigation"
           >
-            {activeUser.avatar_url ? (
-              <img src={activeUser.avatar_url} alt={activeUser.full_name} className="w-full h-full object-cover" />
-            ) : (
-              getInitials(activeUser.full_name || 'U')
-            )}
+            <Menu size={20} />
+          </button>
+          <div className="min-w-0 leading-none">
+            <span className="mobile-topbar-kicker">Media desk</span>
+            <h1 className="mobile-topbar-title truncate text-slate-950 dark:text-white">
+              {getBreadcrumb()}
+            </h1>
           </div>
-          <div className="flex flex-col">
-            <span className="text-slate-500 dark:text-slate-400 text-xs font-semibold">
-              Good Morning {activeUser.full_name?.split(' ')[0]},
-            </span>
-            <span className="text-slate-900 dark:text-white font-bold text-sm">
-              Today {new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
-            </span>
-          </div>
-          
-          {isProfileMenuOpen && (
-            <div className="absolute top-14 left-0 w-56 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-slate-100 dark:border-slate-700 overflow-hidden z-50">
-              <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-700">
-                <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">{activeUser.full_name}</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">{activeUser.email || 'user@example.com'}</p>
-              </div>
-              <div className="p-1">
-                <button type="button" 
-                  onClick={() => { setIsProfileMenuOpen(false); navigate('/settings'); }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50 rounded-lg transition-colors"
-                >
-                  <Settings size={16} className="text-slate-400" />
-                  Workspace Settings
-                </button>
-                {(workspaceRole === 'admin' || workspaceRole === 'owner') && (
-                  <button type="button" 
-                    onClick={() => { setIsProfileMenuOpen(false); navigate('/admin/upgrade-center'); }}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-sm text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-lg transition-colors"
-                  >
-                    <Server size={16} className="text-indigo-500" />
-                    Upgrade Center
-                  </button>
-                )}
-                <button type="button" 
-                  onClick={handleLogout}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-sm text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-lg transition-colors"
-                >
-                  <LogOut size={16} className={isSupabaseConfigured ? "text-rose-500" : "text-rose-400"} />
-                  {isSupabaseConfigured ? "Sign out" : "Exit Demo Mode"}
-                </button>
-              </div>
-            </div>
-          )}
         </div>
         
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button type="button" 
             onClick={() => { document.dispatchEvent(new CustomEvent('open-search')); }} 
-            className="p-2.5 text-slate-500 dark:text-slate-400 relative rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm"
+            className="mobile-icon-button"
+            aria-label="Search"
           >
-            <Search size={20} />
+            <Search size={19} />
+          </button>
+          <button
+            type="button"
+            onClick={openChat}
+            className="mobile-icon-button text-indigo-600 dark:text-indigo-400"
+            aria-label={chatUnreadCount > 0 ? `${chatUnreadCount} unread chat messages` : 'Open team chat'}
+          >
+            <MessageSquare size={19} />
+            {chatUnreadCount > 0 && (
+              <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold ring-2 ring-white dark:ring-slate-900">
+                {chatUnreadCount > 9 ? '9+' : chatUnreadCount}
+              </span>
+            )}
           </button>
           <button type="button" 
             onClick={() => { navigate('/inbox'); setUnreadCount(0); }} 
-            className="p-2.5 text-indigo-600 dark:text-indigo-400 relative rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm"
+            className="mobile-icon-button text-indigo-600 dark:text-indigo-400"
+            aria-label={unreadCount > 0 ? `${unreadCount} unread notifications` : "Notifications"}
           >
-            <Bell size={20} />
+            <Bell size={19} />
             {unreadCount > 0 && (
               <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold ring-2 ring-white dark:ring-slate-900">
                 {unreadCount > 9 ? '9+' : unreadCount}
@@ -261,25 +274,41 @@ export function Topbar() {
           </span>
         </div>
 
-        <div
-          onClick={() => document.dispatchEvent(new CustomEvent('open-search'))}
-          className="w-full max-w-xs md:w-80 lg:w-96 relative group cursor-pointer"
-        >
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 group-focus-within:text-indigo-500 transition-colors">
-            <Search size={16} />
-          </div>
-          <input
-            type="text"
-            readOnly
+        <div className="flex items-center gap-2 min-w-0 flex-1 justify-end">
+          <div
             onClick={() => document.dispatchEvent(new CustomEvent('open-search'))}
-            placeholder="Search tasks, campaigns..."
-            className="block w-full pl-10 pr-12 py-2 border border-slate-200 dark:border-slate-700 rounded-lg leading-5 bg-slate-50 dark:bg-slate-800/50 placeholder-slate-400 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-all shadow-sm"
-          />
-          <div className="absolute inset-y-0 right-0 pr-2 flex items-center pointer-events-none">
-            <span className="text-slate-400 text-[10px] font-semibold border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-800 px-1.5 py-0.5 shadow-sm">
-              Enter
-            </span>
+            className="w-full max-w-xs md:w-80 lg:w-96 relative group cursor-pointer"
+          >
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 group-focus-within:text-indigo-500 transition-colors">
+              <Search size={16} />
+            </div>
+            <input
+              type="text"
+              readOnly
+              onClick={() => document.dispatchEvent(new CustomEvent('open-search'))}
+              placeholder="Search tasks, campaigns..."
+              className="block w-full pl-10 pr-12 py-2 border border-slate-200 dark:border-slate-700 rounded-lg leading-5 bg-slate-50 dark:bg-slate-800/50 placeholder-slate-400 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-all shadow-sm"
+            />
+            <div className="absolute inset-y-0 right-0 pr-2 flex items-center pointer-events-none">
+              <span className="text-slate-400 text-[10px] font-semibold border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-800 px-1.5 py-0.5 shadow-sm">
+                Enter
+              </span>
+            </div>
           </div>
+
+          <button
+            type="button"
+            onClick={openChat}
+            className="relative inline-flex items-center justify-center h-10 w-10 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/90 dark:bg-slate-800/70 text-slate-500 hover:text-indigo-600 hover:border-indigo-200 dark:hover:border-indigo-500/40 transition-colors shadow-sm"
+            aria-label={chatUnreadCount > 0 ? `${chatUnreadCount} unread chat messages` : 'Open team chat'}
+          >
+            <MessageSquare size={18} />
+            {chatUnreadCount > 0 && (
+              <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold ring-2 ring-white dark:ring-slate-900">
+                {chatUnreadCount > 9 ? '9+' : chatUnreadCount}
+              </span>
+            )}
+          </button>
         </div>
       </div>
 
@@ -376,7 +405,7 @@ export function Topbar() {
             {activeUser.avatar_url ? (
                <img src={activeUser.avatar_url} alt={activeUser.full_name} className="w-8 h-8 rounded-full border border-slate-200 shadow-sm object-cover" />
             ) : (
-               <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-white font-medium text-sm shadow-sm ring-2 ring-white dark:ring-slate-900">
+               <div className="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center text-white font-medium text-sm shadow-sm ring-2 ring-white dark:ring-slate-900">
                  {getInitials(activeUser.full_name || 'U')}
                </div>
             )}

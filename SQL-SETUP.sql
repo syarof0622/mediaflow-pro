@@ -1,4 +1,63 @@
 -- =========================================================================================
+-- MEDIAFLOW PRO: ULTIMATE SETUP (DROPS ALL DATA & RECREATES TABLES)
+-- =========================================================================================
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+-- ==========================================
+-- Safe Teardown (Drops existing tables before creating)
+-- ==========================================
+DROP TABLE IF EXISTS public.activity_logs CASCADE;
+DROP TABLE IF EXISTS public.ai_agent_actions CASCADE;
+DROP TABLE IF EXISTS public.ai_agent_runs CASCADE;
+DROP TABLE IF EXISTS public.app_connection_settings CASCADE;
+DROP TABLE IF EXISTS public.brainstorming_boards CASCADE;
+DROP TABLE IF EXISTS public.campaign_members CASCADE;
+DROP TABLE IF EXISTS public.campaign_teams CASCADE;
+DROP TABLE IF EXISTS public.campaigns CASCADE;
+DROP TABLE IF EXISTS public.chat_channel_members CASCADE;
+DROP TABLE IF EXISTS public.chat_channels CASCADE;
+DROP TABLE IF EXISTS public.chat_context_links CASCADE;
+DROP TABLE IF EXISTS public.chat_message_reactions CASCADE;
+DROP TABLE IF EXISTS public.chat_messages CASCADE;
+DROP TABLE IF EXISTS public.content_tasks CASCADE;
+DROP TABLE IF EXISTS public.content_templates CASCADE;
+DROP TABLE IF EXISTS public.creative_requests CASCADE;
+DROP TABLE IF EXISTS public.integration_request_log CASCADE;
+DROP TABLE IF EXISTS public.invite_acceptances CASCADE;
+DROP TABLE IF EXISTS public.invite_links CASCADE;
+DROP TABLE IF EXISTS public.media_assets CASCADE;
+DROP TABLE IF EXISTS public.media_program_campaigns CASCADE;
+DROP TABLE IF EXISTS public.media_programs CASCADE;
+DROP TABLE IF EXISTS public.media_reports CASCADE;
+DROP TABLE IF EXISTS public.meeting_participants CASCADE;
+DROP TABLE IF EXISTS public.meetings CASCADE;
+DROP TABLE IF EXISTS public.mfp_background_jobs CASCADE;
+DROP TABLE IF EXISTS public.notifications CASCADE;
+DROP TABLE IF EXISTS public.profiles CASCADE;
+DROP TABLE IF EXISTS public.publication_goals CASCADE;
+DROP TABLE IF EXISTS public.sections CASCADE;
+DROP TABLE IF EXISTS public.support_tickets CASCADE;
+DROP TABLE IF EXISTS public.system_error_logs CASCADE;
+DROP TABLE IF EXISTS public.task_comments CASCADE;
+DROP TABLE IF EXISTS public.task_dependencies CASCADE;
+DROP TABLE IF EXISTS public.task_media_comments CASCADE;
+DROP TABLE IF EXISTS public.task_media_links CASCADE;
+DROP TABLE IF EXISTS public.task_subtasks CASCADE;
+DROP TABLE IF EXISTS public.team_members CASCADE;
+DROP TABLE IF EXISTS public.teams CASCADE;
+DROP TABLE IF EXISTS public.upgrade_notice_reads CASCADE;
+DROP TABLE IF EXISTS public.upgrade_notices CASCADE;
+DROP TABLE IF EXISTS public.user_integration_secrets CASCADE;
+DROP TABLE IF EXISTS public.user_preferences CASCADE;
+DROP TABLE IF EXISTS public.workflow_automation_runs CASCADE;
+DROP TABLE IF EXISTS public.workflow_automations CASCADE;
+DROP TABLE IF EXISTS public.workspace_members CASCADE;
+DROP TABLE IF EXISTS public.workspaces CASCADE;
+
+-- ==========================================
+-- Executing Migrations 001 to 058
+-- ==========================================
+-- =========================================================================================
 -- MEDIAFLOW PRO: SUPABASE CORE SCHEMA
 -- =========================================================================================
 
@@ -23,7 +82,6 @@ DROP TABLE IF EXISTS sections CASCADE;
 DROP TABLE IF EXISTS campaigns CASCADE;
 DROP TABLE IF EXISTS workspace_members CASCADE;
 DROP TABLE IF EXISTS workspaces CASCADE;
-DROP TABLE IF EXISTS profiles CASCADE;
 
 -- Drop generic tables from old schema if they exist
 DROP TABLE IF EXISTS task_attachments CASCADE;
@@ -307,25 +365,15 @@ BEGIN
 END;
 $$ language 'plpgsql';
 
-DROP TRIGGER IF EXISTS update_profiles_modtime ON profiles;
 CREATE TRIGGER update_profiles_modtime BEFORE UPDATE ON profiles FOR EACH ROW EXECUTE PROCEDURE update_modified_column();
-DROP TRIGGER IF EXISTS update_workspaces_modtime ON workspaces;
 CREATE TRIGGER update_workspaces_modtime BEFORE UPDATE ON workspaces FOR EACH ROW EXECUTE PROCEDURE update_modified_column();
-DROP TRIGGER IF EXISTS update_campaigns_modtime ON campaigns;
 CREATE TRIGGER update_campaigns_modtime BEFORE UPDATE ON campaigns FOR EACH ROW EXECUTE PROCEDURE update_modified_column();
-DROP TRIGGER IF EXISTS update_sections_modtime ON sections;
 CREATE TRIGGER update_sections_modtime BEFORE UPDATE ON sections FOR EACH ROW EXECUTE PROCEDURE update_modified_column();
-DROP TRIGGER IF EXISTS update_content_tasks_modtime ON content_tasks;
 CREATE TRIGGER update_content_tasks_modtime BEFORE UPDATE ON content_tasks FOR EACH ROW EXECUTE PROCEDURE update_modified_column();
-DROP TRIGGER IF EXISTS update_task_comments_modtime ON task_comments;
 CREATE TRIGGER update_task_comments_modtime BEFORE UPDATE ON task_comments FOR EACH ROW EXECUTE PROCEDURE update_modified_column();
-DROP TRIGGER IF EXISTS update_media_assets_modtime ON media_assets;
 CREATE TRIGGER update_media_assets_modtime BEFORE UPDATE ON media_assets FOR EACH ROW EXECUTE PROCEDURE update_modified_column();
-DROP TRIGGER IF EXISTS update_creative_requests_modtime ON creative_requests;
 CREATE TRIGGER update_creative_requests_modtime BEFORE UPDATE ON creative_requests FOR EACH ROW EXECUTE PROCEDURE update_modified_column();
-DROP TRIGGER IF EXISTS update_content_templates_modtime ON content_templates;
 CREATE TRIGGER update_content_templates_modtime BEFORE UPDATE ON content_templates FOR EACH ROW EXECUTE PROCEDURE update_modified_column();
-DROP TRIGGER IF EXISTS update_media_reports_modtime ON media_reports;
 CREATE TRIGGER update_media_reports_modtime BEFORE UPDATE ON media_reports FOR EACH ROW EXECUTE PROCEDURE update_modified_column();
 
 
@@ -362,7 +410,6 @@ CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS trigger AS $$
 DECLARE
   new_workspace_id uuid;
-  user_count int;
 BEGIN
   -- Insert into profiles
   INSERT INTO public.profiles (id, email, full_name, avatar_url)
@@ -372,12 +419,6 @@ BEGIN
     COALESCE(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)),
     new.raw_user_meta_data->>'avatar_url'
   );
-
-  -- Make the first user a super admin
-  SELECT count(*) INTO user_count FROM public.profiles;
-  IF user_count = 1 THEN
-    UPDATE public.profiles SET is_super_admin = true WHERE id = new.id;
-  END IF;
 
   -- Create a default personal workspace for the user
   INSERT INTO public.workspaces (name, slug, owner_id)
@@ -423,7 +464,6 @@ ALTER TABLE content_templates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE media_reports ENABLE ROW LEVEL SECURITY;
 
 -- profiles
-DROP POLICY IF EXISTS "Users can read profiles in the same workspace" ON profiles;
 CREATE POLICY "Users can read profiles in the same workspace" ON profiles
   FOR SELECT USING (
     profiles.id IN (
@@ -433,84 +473,62 @@ CREATE POLICY "Users can read profiles in the same workspace" ON profiles
       )
     ) OR profiles.id = auth.uid()
   );
-DROP POLICY IF EXISTS "Users can update their own profile" ON profiles;
 CREATE POLICY "Users can update their own profile" ON profiles FOR UPDATE USING (auth.uid() = profiles.id);
 -- Insert is usually handled by the auth trigger, but just in case:
-DROP POLICY IF EXISTS "Users can insert their own profile" ON profiles;
 CREATE POLICY "Users can insert their own profile" ON profiles FOR INSERT WITH CHECK (auth.uid() = profiles.id);
 
 
 -- workspaces
-DROP POLICY IF EXISTS "Workspace members can read workspace" ON workspaces;
 CREATE POLICY "Workspace members can read workspace" ON workspaces
   FOR SELECT USING (is_workspace_member(workspaces.id, auth.uid()));
-DROP POLICY IF EXISTS "Workspace owners/admins can update workspace" ON workspaces;
 CREATE POLICY "Workspace owners/admins can update workspace" ON workspaces
   FOR UPDATE USING (is_workspace_admin(workspaces.id, auth.uid()));
-DROP POLICY IF EXISTS "Workspace owners can delete workspace" ON workspaces;
 CREATE POLICY "Workspace owners can delete workspace" ON workspaces
   FOR DELETE USING (workspaces.owner_id = auth.uid());
-DROP POLICY IF EXISTS "Authenticated users can create workspaces" ON workspaces;
 CREATE POLICY "Authenticated users can create workspaces" ON workspaces
   FOR INSERT TO authenticated WITH CHECK (owner_id = auth.uid());
 
 
 -- workspace_members
-DROP POLICY IF EXISTS "Workspace members can read member list" ON workspace_members;
 CREATE POLICY "Workspace members can read member list" ON workspace_members
   FOR SELECT USING (is_workspace_member(workspace_id, auth.uid()));
-DROP POLICY IF EXISTS "Owners/admins can manage members" ON workspace_members;
 CREATE POLICY "Owners/admins can manage members" ON workspace_members
   FOR ALL USING (is_workspace_admin(workspace_id, auth.uid()));
-DROP POLICY IF EXISTS "Users can read their own membership" ON workspace_members;
 CREATE POLICY "Users can read their own membership" ON workspace_members
   FOR SELECT USING (user_id = auth.uid());
-DROP POLICY IF EXISTS "Users can create their own membership" ON workspace_members;
 CREATE POLICY "Users can create their own membership" ON workspace_members
   FOR INSERT TO authenticated WITH CHECK (user_id = auth.uid());
 
 
-
 -- campaigns
-DROP POLICY IF EXISTS "Workspace members can read campaigns" ON campaigns;
 CREATE POLICY "Workspace members can read campaigns" ON campaigns
   FOR SELECT USING (is_workspace_member(workspace_id, auth.uid()));
-DROP POLICY IF EXISTS "Workspace members can create campaigns" ON campaigns;
 CREATE POLICY "Workspace members can create campaigns" ON campaigns
   FOR INSERT WITH CHECK (is_workspace_member(workspace_id, auth.uid()));
-DROP POLICY IF EXISTS "Campaign owner, workspace owner, or admin can update campaigns" ON campaigns;
 CREATE POLICY "Campaign owner, workspace owner, or admin can update campaigns" ON campaigns
   FOR UPDATE USING (
     owner_id = auth.uid() OR is_workspace_admin(workspace_id, auth.uid())
   );
-DROP POLICY IF EXISTS "Workspace owner/admin can delete campaigns" ON campaigns;
 CREATE POLICY "Workspace owner/admin can delete campaigns" ON campaigns
   FOR DELETE USING (is_workspace_admin(workspace_id, auth.uid()));
 
 
 -- sections
-DROP POLICY IF EXISTS "Workspace members can read sections" ON sections;
 CREATE POLICY "Workspace members can read sections" ON sections
   FOR SELECT USING (is_workspace_member(workspace_id, auth.uid()));
-DROP POLICY IF EXISTS "Workspace members can create/update sections" ON sections;
 CREATE POLICY "Workspace members can create/update sections" ON sections
   FOR INSERT WITH CHECK (is_workspace_member(workspace_id, auth.uid()));
-DROP POLICY IF EXISTS "Workspace members can update sections" ON sections;
 CREATE POLICY "Workspace members can update sections" ON sections
   FOR UPDATE USING (is_workspace_member(workspace_id, auth.uid()));
-DROP POLICY IF EXISTS "Workspace owner/admin can delete sections" ON sections;
 CREATE POLICY "Workspace owner/admin can delete sections" ON sections
   FOR DELETE USING (is_workspace_admin(workspace_id, auth.uid()));
 
 
 -- content_tasks
-DROP POLICY IF EXISTS "Workspace members can read tasks" ON content_tasks;
 CREATE POLICY "Workspace members can read tasks" ON content_tasks
   FOR SELECT USING (is_workspace_member(workspace_id, auth.uid()));
-DROP POLICY IF EXISTS "Workspace members can create tasks" ON content_tasks;
 CREATE POLICY "Workspace members can create tasks" ON content_tasks
   FOR INSERT WITH CHECK (is_workspace_member(workspace_id, auth.uid()));
-DROP POLICY IF EXISTS "Targeted individuals or admins can update tasks" ON content_tasks;
 CREATE POLICY "Targeted individuals or admins can update tasks" ON content_tasks
   FOR UPDATE USING (
     assignee_id = auth.uid() OR 
@@ -519,7 +537,6 @@ CREATE POLICY "Targeted individuals or admins can update tasks" ON content_tasks
     is_workspace_admin(workspace_id, auth.uid()) OR
     (SELECT owner_id FROM campaigns WHERE id = content_tasks.campaign_id) = auth.uid()
   );
-DROP POLICY IF EXISTS "Creator, campaign owner, workspace admin or owner can delete tasks" ON content_tasks;
 CREATE POLICY "Creator, campaign owner, workspace admin or owner can delete tasks" ON content_tasks
   FOR DELETE USING (
     creator_id = auth.uid() OR 
@@ -529,16 +546,12 @@ CREATE POLICY "Creator, campaign owner, workspace admin or owner can delete task
 
 
 -- task_comments
-DROP POLICY IF EXISTS "Workspace members can read comments for accessible tasks" ON task_comments;
 CREATE POLICY "Workspace members can read comments for accessible tasks" ON task_comments
   FOR SELECT USING (can_access_task(task_id, auth.uid()));
-DROP POLICY IF EXISTS "Workspace members can create comments for accessible tasks" ON task_comments;
 CREATE POLICY "Workspace members can create comments for accessible tasks" ON task_comments
   FOR INSERT WITH CHECK (can_access_task(task_id, auth.uid()));
-DROP POLICY IF EXISTS "Comment owner can update their own comment" ON task_comments;
 CREATE POLICY "Comment owner can update their own comment" ON task_comments
   FOR UPDATE USING (user_id = auth.uid());
-DROP POLICY IF EXISTS "Comment owner or admin can delete comment" ON task_comments;
 CREATE POLICY "Comment owner or admin can delete comment" ON task_comments
   FOR DELETE USING (
     user_id = auth.uid() OR 
@@ -547,25 +560,19 @@ CREATE POLICY "Comment owner or admin can delete comment" ON task_comments
 
 
 -- task_dependencies
-DROP POLICY IF EXISTS "Workspace members can read dependencies" ON task_dependencies;
 CREATE POLICY "Workspace members can read dependencies" ON task_dependencies
   FOR SELECT USING (can_access_task(task_id, auth.uid()));
-DROP POLICY IF EXISTS "Workspace members can create dependencies" ON task_dependencies;
 CREATE POLICY "Workspace members can create dependencies" ON task_dependencies
   FOR INSERT WITH CHECK (can_access_task(task_id, auth.uid()));
-DROP POLICY IF EXISTS "Workspace members can delete dependencies" ON task_dependencies;
 CREATE POLICY "Workspace members can delete dependencies" ON task_dependencies
   FOR DELETE USING (can_access_task(task_id, auth.uid()));
 
 
 -- media_assets
-DROP POLICY IF EXISTS "Workspace members can read assets" ON media_assets;
 CREATE POLICY "Workspace members can read assets" ON media_assets
   FOR SELECT USING (is_workspace_member(workspace_id, auth.uid()));
-DROP POLICY IF EXISTS "Workspace members can upload assets" ON media_assets;
 CREATE POLICY "Workspace members can upload assets" ON media_assets
   FOR INSERT WITH CHECK (is_workspace_member(workspace_id, auth.uid()));
-DROP POLICY IF EXISTS "Asset uploader or admin can delete assets" ON media_assets;
 CREATE POLICY "Asset uploader or admin can delete assets" ON media_assets
   FOR DELETE USING (
     uploaded_by = auth.uid() OR is_workspace_admin(workspace_id, auth.uid())
@@ -573,31 +580,24 @@ CREATE POLICY "Asset uploader or admin can delete assets" ON media_assets
 
 
 -- notifications
-DROP POLICY IF EXISTS "Users can read their own notifications" ON notifications;
 CREATE POLICY "Users can read their own notifications" ON notifications
   FOR SELECT USING (user_id = auth.uid());
-DROP POLICY IF EXISTS "Users can update their own notifications as read" ON notifications;
 CREATE POLICY "Users can update their own notifications as read" ON notifications
   FOR UPDATE USING (user_id = auth.uid());
 
 
 -- activity_logs
-DROP POLICY IF EXISTS "Workspace members can read activity logs" ON activity_logs;
 CREATE POLICY "Workspace members can read activity logs" ON activity_logs
   FOR SELECT USING (is_workspace_member(workspace_id, auth.uid()));
-DROP POLICY IF EXISTS "System/app can insert activity logs through authenticated users" ON activity_logs;
 CREATE POLICY "System/app can insert activity logs through authenticated users" ON activity_logs
   FOR INSERT WITH CHECK (is_workspace_member(workspace_id, auth.uid()));
 
 
 -- creative_requests
-DROP POLICY IF EXISTS "Workspace members can read requests" ON creative_requests;
 CREATE POLICY "Workspace members can read requests" ON creative_requests
   FOR SELECT USING (is_workspace_member(workspace_id, auth.uid()));
-DROP POLICY IF EXISTS "Workspace members can create requests" ON creative_requests;
 CREATE POLICY "Workspace members can create requests" ON creative_requests
   FOR INSERT WITH CHECK (is_workspace_member(workspace_id, auth.uid()));
-DROP POLICY IF EXISTS "Request owner or admin can update requests" ON creative_requests;
 CREATE POLICY "Request owner or admin can update requests" ON creative_requests
   FOR UPDATE USING (
     requested_by = auth.uid() OR is_workspace_admin(workspace_id, auth.uid())
@@ -605,10 +605,8 @@ CREATE POLICY "Request owner or admin can update requests" ON creative_requests
 
 
 -- content_templates
-DROP POLICY IF EXISTS "Workspace members can read templates" ON content_templates;
 CREATE POLICY "Workspace members can read templates" ON content_templates
   FOR SELECT USING (is_workspace_member(workspace_id, auth.uid()));
-DROP POLICY IF EXISTS "Workspace admins and editors can manage templates" ON content_templates;
 CREATE POLICY "Workspace admins and editors can manage templates" ON content_templates
   FOR ALL USING (
     EXISTS (
@@ -620,10 +618,8 @@ CREATE POLICY "Workspace admins and editors can manage templates" ON content_tem
 
 
 -- media_reports
-DROP POLICY IF EXISTS "Workspace members can read reports" ON media_reports;
 CREATE POLICY "Workspace members can read reports" ON media_reports
   FOR SELECT USING (is_workspace_member(workspace_id, auth.uid()));
-DROP POLICY IF EXISTS "Workspace admins and editors can create/update reports" ON media_reports;
 CREATE POLICY "Workspace admins and editors can create/update reports" ON media_reports
   FOR ALL USING (
     EXISTS (
@@ -647,7 +643,6 @@ VALUES ('media-assets', 'media-assets', true)
 ON CONFLICT (id) DO NOTHING;
 
 -- Storage Policies for 'media-assets' bucket
-DROP POLICY IF EXISTS "Authenticated users can upload files to their workspace path" ON storage.objects;
 CREATE POLICY "Authenticated users can upload files to their workspace path" ON storage.objects
   FOR INSERT TO authenticated WITH CHECK (
     bucket_id = 'media-assets' AND
@@ -658,7 +653,6 @@ CREATE POLICY "Authenticated users can upload files to their workspace path" ON 
     )
   );
 
-DROP POLICY IF EXISTS "Workspace members can read files" ON storage.objects;
 CREATE POLICY "Workspace members can read files" ON storage.objects
   FOR SELECT TO authenticated USING (
     bucket_id = 'media-assets' AND
@@ -759,26 +753,22 @@ ALTER TABLE workflow_automations ENABLE ROW LEVEL SECURITY;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Users can access their workspace media programs') THEN
-    DROP POLICY IF EXISTS "Users can access their workspace media programs" ON media_programs;
-CREATE POLICY "Users can access their workspace media programs" ON media_programs
+    CREATE POLICY "Users can access their workspace media programs" ON media_programs
       FOR ALL USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid()));
   END IF;
   
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Users can access their workspace media program campaigns') THEN
-    DROP POLICY IF EXISTS "Users can access their workspace media program campaigns" ON media_program_campaigns;
-CREATE POLICY "Users can access their workspace media program campaigns" ON media_program_campaigns
+    CREATE POLICY "Users can access their workspace media program campaigns" ON media_program_campaigns
       FOR ALL USING (media_program_id IN (SELECT id FROM media_programs));
   END IF;
 
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Users can access their workspace publication goals') THEN
-    DROP POLICY IF EXISTS "Users can access their workspace publication goals" ON publication_goals;
-CREATE POLICY "Users can access their workspace publication goals" ON publication_goals
+    CREATE POLICY "Users can access their workspace publication goals" ON publication_goals
       FOR ALL USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid()));
   END IF;
 
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Users can access their workspace workflow automations') THEN
-    DROP POLICY IF EXISTS "Users can access their workspace workflow automations" ON workflow_automations;
-CREATE POLICY "Users can access their workspace workflow automations" ON workflow_automations
+    CREATE POLICY "Users can access their workspace workflow automations" ON workflow_automations
       FOR ALL USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid()));
   END IF;
 END
@@ -829,8 +819,7 @@ BEGIN
 
   -- SELECT: Workspace members can read
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'pub_goals_select' AND tablename = 'publication_goals') THEN
-    DROP POLICY IF EXISTS "pub_goals_select" ON publication_goals;
-CREATE POLICY "pub_goals_select" ON publication_goals
+    CREATE POLICY "pub_goals_select" ON publication_goals
       FOR SELECT USING (
         workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid())
       );
@@ -838,8 +827,7 @@ CREATE POLICY "pub_goals_select" ON publication_goals
 
   -- INSERT: Workspace members can create
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'pub_goals_insert' AND tablename = 'publication_goals') THEN
-    DROP POLICY IF EXISTS "pub_goals_insert" ON publication_goals;
-CREATE POLICY "pub_goals_insert" ON publication_goals
+    CREATE POLICY "pub_goals_insert" ON publication_goals
       FOR INSERT WITH CHECK (
         workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid())
       );
@@ -847,8 +835,7 @@ CREATE POLICY "pub_goals_insert" ON publication_goals
 
   -- UPDATE: Goal owner, workspace owner, or admin can update
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'pub_goals_update' AND tablename = 'publication_goals') THEN
-    DROP POLICY IF EXISTS "pub_goals_update" ON publication_goals;
-CREATE POLICY "pub_goals_update" ON publication_goals
+    CREATE POLICY "pub_goals_update" ON publication_goals
       FOR UPDATE USING (
         owner_id = auth.uid()
         OR workspace_id IN (
@@ -860,8 +847,7 @@ CREATE POLICY "pub_goals_update" ON publication_goals
 
   -- DELETE: Goal owner, workspace owner, or admin can delete
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'pub_goals_delete' AND tablename = 'publication_goals') THEN
-    DROP POLICY IF EXISTS "pub_goals_delete" ON publication_goals;
-CREATE POLICY "pub_goals_delete" ON publication_goals
+    CREATE POLICY "pub_goals_delete" ON publication_goals
       FOR DELETE USING (
         owner_id = auth.uid()
         OR workspace_id IN (
@@ -998,98 +984,77 @@ DO $$
 BEGIN
   -- Teams
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'teams_select' AND tablename = 'teams') THEN
-    DROP POLICY IF EXISTS "teams_select" ON teams;
-CREATE POLICY "teams_select" ON teams FOR SELECT USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid()));
+    CREATE POLICY "teams_select" ON teams FOR SELECT USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid()));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'teams_insert' AND tablename = 'teams') THEN
-    DROP POLICY IF EXISTS "teams_insert" ON teams;
-CREATE POLICY "teams_insert" ON teams FOR INSERT WITH CHECK (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin', 'editor')));
+    CREATE POLICY "teams_insert" ON teams FOR INSERT WITH CHECK (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin', 'editor')));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'teams_update' AND tablename = 'teams') THEN
-    DROP POLICY IF EXISTS "teams_update" ON teams;
-CREATE POLICY "teams_update" ON teams FOR UPDATE USING (created_by = auth.uid() OR workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin')));
+    CREATE POLICY "teams_update" ON teams FOR UPDATE USING (created_by = auth.uid() OR workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin')));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'teams_delete' AND tablename = 'teams') THEN
-    DROP POLICY IF EXISTS "teams_delete" ON teams;
-CREATE POLICY "teams_delete" ON teams FOR DELETE USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin')));
+    CREATE POLICY "teams_delete" ON teams FOR DELETE USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin')));
   END IF;
 
   -- Team Members
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'team_members_select' AND tablename = 'team_members') THEN
-    DROP POLICY IF EXISTS "team_members_select" ON team_members;
-CREATE POLICY "team_members_select" ON team_members FOR SELECT USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid()));
+    CREATE POLICY "team_members_select" ON team_members FOR SELECT USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid()));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'team_members_insert' AND tablename = 'team_members') THEN
-    DROP POLICY IF EXISTS "team_members_insert" ON team_members;
-CREATE POLICY "team_members_insert" ON team_members FOR INSERT WITH CHECK (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin')));
+    CREATE POLICY "team_members_insert" ON team_members FOR INSERT WITH CHECK (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin')));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'team_members_update' AND tablename = 'team_members') THEN
-    DROP POLICY IF EXISTS "team_members_update" ON team_members;
-CREATE POLICY "team_members_update" ON team_members FOR UPDATE USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin')));
+    CREATE POLICY "team_members_update" ON team_members FOR UPDATE USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin')));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'team_members_delete' AND tablename = 'team_members') THEN
-    DROP POLICY IF EXISTS "team_members_delete" ON team_members;
-CREATE POLICY "team_members_delete" ON team_members FOR DELETE USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin')));
+    CREATE POLICY "team_members_delete" ON team_members FOR DELETE USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin')));
   END IF;
 
   -- Campaign Members
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'campaign_members_select' AND tablename = 'campaign_members') THEN
-    DROP POLICY IF EXISTS "campaign_members_select" ON campaign_members;
-CREATE POLICY "campaign_members_select" ON campaign_members FOR SELECT USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid()));
+    CREATE POLICY "campaign_members_select" ON campaign_members FOR SELECT USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid()));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'campaign_members_insert' AND tablename = 'campaign_members') THEN
-    DROP POLICY IF EXISTS "campaign_members_insert" ON campaign_members;
-CREATE POLICY "campaign_members_insert" ON campaign_members FOR INSERT WITH CHECK (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin', 'editor')));
+    CREATE POLICY "campaign_members_insert" ON campaign_members FOR INSERT WITH CHECK (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin', 'editor')));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'campaign_members_update' AND tablename = 'campaign_members') THEN
-    DROP POLICY IF EXISTS "campaign_members_update" ON campaign_members;
-CREATE POLICY "campaign_members_update" ON campaign_members FOR UPDATE USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin', 'editor')));
+    CREATE POLICY "campaign_members_update" ON campaign_members FOR UPDATE USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin', 'editor')));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'campaign_members_delete' AND tablename = 'campaign_members') THEN
-    DROP POLICY IF EXISTS "campaign_members_delete" ON campaign_members;
-CREATE POLICY "campaign_members_delete" ON campaign_members FOR DELETE USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin', 'editor')));
+    CREATE POLICY "campaign_members_delete" ON campaign_members FOR DELETE USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin', 'editor')));
   END IF;
 
   -- Campaign Teams
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'campaign_teams_select' AND tablename = 'campaign_teams') THEN
-    DROP POLICY IF EXISTS "campaign_teams_select" ON campaign_teams;
-CREATE POLICY "campaign_teams_select" ON campaign_teams FOR SELECT USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid()));
+    CREATE POLICY "campaign_teams_select" ON campaign_teams FOR SELECT USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid()));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'campaign_teams_insert' AND tablename = 'campaign_teams') THEN
-    DROP POLICY IF EXISTS "campaign_teams_insert" ON campaign_teams;
-CREATE POLICY "campaign_teams_insert" ON campaign_teams FOR INSERT WITH CHECK (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin', 'editor')));
+    CREATE POLICY "campaign_teams_insert" ON campaign_teams FOR INSERT WITH CHECK (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin', 'editor')));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'campaign_teams_update' AND tablename = 'campaign_teams') THEN
-    DROP POLICY IF EXISTS "campaign_teams_update" ON campaign_teams;
-CREATE POLICY "campaign_teams_update" ON campaign_teams FOR UPDATE USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin', 'editor')));
+    CREATE POLICY "campaign_teams_update" ON campaign_teams FOR UPDATE USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin', 'editor')));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'campaign_teams_delete' AND tablename = 'campaign_teams') THEN
-    DROP POLICY IF EXISTS "campaign_teams_delete" ON campaign_teams;
-CREATE POLICY "campaign_teams_delete" ON campaign_teams FOR DELETE USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin', 'editor')));
+    CREATE POLICY "campaign_teams_delete" ON campaign_teams FOR DELETE USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin', 'editor')));
   END IF;
 
   -- Invite Links
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'invite_links_select' AND tablename = 'invite_links') THEN
-    DROP POLICY IF EXISTS "invite_links_select" ON invite_links;
-CREATE POLICY "invite_links_select" ON invite_links FOR SELECT USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid()));
+    CREATE POLICY "invite_links_select" ON invite_links FOR SELECT USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid()));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'invite_links_insert' AND tablename = 'invite_links') THEN
-    DROP POLICY IF EXISTS "invite_links_insert" ON invite_links;
-CREATE POLICY "invite_links_insert" ON invite_links FOR INSERT WITH CHECK (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin', 'editor')));
+    CREATE POLICY "invite_links_insert" ON invite_links FOR INSERT WITH CHECK (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin', 'editor')));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'invite_links_update' AND tablename = 'invite_links') THEN
-    DROP POLICY IF EXISTS "invite_links_update" ON invite_links;
-CREATE POLICY "invite_links_update" ON invite_links FOR UPDATE USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin', 'editor')));
+    CREATE POLICY "invite_links_update" ON invite_links FOR UPDATE USING (workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin', 'editor')));
   END IF;
 
   -- Invite Acceptances
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'invite_acceptances_select' AND tablename = 'invite_acceptances') THEN
-    DROP POLICY IF EXISTS "invite_acceptances_select" ON invite_acceptances;
-CREATE POLICY "invite_acceptances_select" ON invite_acceptances FOR SELECT USING (user_id = auth.uid() OR workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin')));
+    CREATE POLICY "invite_acceptances_select" ON invite_acceptances FOR SELECT USING (user_id = auth.uid() OR workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid() AND role IN ('owner', 'admin')));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'invite_acceptances_insert' AND tablename = 'invite_acceptances') THEN
-    DROP POLICY IF EXISTS "invite_acceptances_insert" ON invite_acceptances;
-CREATE POLICY "invite_acceptances_insert" ON invite_acceptances FOR INSERT WITH CHECK (user_id = auth.uid());
+    CREATE POLICY "invite_acceptances_insert" ON invite_acceptances FOR INSERT WITH CHECK (user_id = auth.uid());
   END IF;
 END
 $$;
@@ -1415,19 +1380,15 @@ DROP POLICY IF EXISTS "Workspace members can create campaigns" ON public.campaig
 DROP POLICY IF EXISTS "Campaign owner, workspace owner, or admin can update campaigns" ON public.campaigns;
 DROP POLICY IF EXISTS "Workspace owner/admin can delete campaigns" ON public.campaigns;
 
-DROP POLICY IF EXISTS "campaign_select_scoped" ON public.campaigns;
 CREATE POLICY "campaign_select_scoped" ON public.campaigns
   FOR SELECT USING (public.can_access_campaign(id, auth.uid()));
 
-DROP POLICY IF EXISTS "campaign_insert_editors" ON public.campaigns;
 CREATE POLICY "campaign_insert_editors" ON public.campaigns
   FOR INSERT WITH CHECK (public.is_workspace_editor(workspace_id, auth.uid()));
 
-DROP POLICY IF EXISTS "campaign_update_managers" ON public.campaigns;
 CREATE POLICY "campaign_update_managers" ON public.campaigns
   FOR UPDATE USING (public.can_manage_campaign(id, auth.uid()));
 
-DROP POLICY IF EXISTS "campaign_delete_admin" ON public.campaigns;
 CREATE POLICY "campaign_delete_admin" ON public.campaigns
   FOR DELETE USING (
     public.is_workspace_admin(workspace_id, auth.uid())
@@ -1441,19 +1402,15 @@ DROP POLICY IF EXISTS "Workspace members can create/update sections" ON public.s
 DROP POLICY IF EXISTS "Workspace members can update sections" ON public.sections;
 DROP POLICY IF EXISTS "Workspace owner/admin can delete sections" ON public.sections;
 
-DROP POLICY IF EXISTS "section_select_scoped" ON public.sections;
 CREATE POLICY "section_select_scoped" ON public.sections
   FOR SELECT USING (public.can_access_campaign(campaign_id, auth.uid()));
 
-DROP POLICY IF EXISTS "section_insert_managers" ON public.sections;
 CREATE POLICY "section_insert_managers" ON public.sections
   FOR INSERT WITH CHECK (public.can_manage_campaign(campaign_id, auth.uid()));
 
-DROP POLICY IF EXISTS "section_update_managers" ON public.sections;
 CREATE POLICY "section_update_managers" ON public.sections
   FOR UPDATE USING (public.can_manage_campaign(campaign_id, auth.uid()));
 
-DROP POLICY IF EXISTS "section_delete_admin" ON public.sections;
 CREATE POLICY "section_delete_admin" ON public.sections
   FOR DELETE USING (public.is_workspace_admin(workspace_id, auth.uid()));
 
@@ -1464,19 +1421,15 @@ DROP POLICY IF EXISTS "Workspace members can create tasks" ON public.content_tas
 DROP POLICY IF EXISTS "Targeted individuals or admins can update tasks" ON public.content_tasks;
 DROP POLICY IF EXISTS "Creator, campaign owner, workspace admin or owner can delete tasks" ON public.content_tasks;
 
-DROP POLICY IF EXISTS "task_select_scoped" ON public.content_tasks;
 CREATE POLICY "task_select_scoped" ON public.content_tasks
   FOR SELECT USING (public.can_access_task(id, auth.uid()));
 
-DROP POLICY IF EXISTS "task_insert_campaign_access" ON public.content_tasks;
 CREATE POLICY "task_insert_campaign_access" ON public.content_tasks
   FOR INSERT WITH CHECK (public.can_access_campaign(campaign_id, auth.uid()));
 
-DROP POLICY IF EXISTS "task_update_managers" ON public.content_tasks;
 CREATE POLICY "task_update_managers" ON public.content_tasks
   FOR UPDATE USING (public.can_manage_task(id, auth.uid()));
 
-DROP POLICY IF EXISTS "task_delete_managers" ON public.content_tasks;
 CREATE POLICY "task_delete_managers" ON public.content_tasks
   FOR DELETE USING (
     creator_id = auth.uid()
@@ -1492,7 +1445,6 @@ DROP POLICY IF EXISTS "Workspace members can read member list" ON public.workspa
 -- Keep: owner/admin can see all members; other users see only their own row
 -- (The existing "Users can read their own membership" covers individual self-read)
 -- Add: workspace admins/editors can list all members (for sharing UI)
-DROP POLICY IF EXISTS "workspace_members_select_self_or_admin" ON public.workspace_members;
 CREATE POLICY "workspace_members_select_self_or_admin" ON public.workspace_members
   FOR SELECT USING (
     user_id = auth.uid()
@@ -1507,7 +1459,6 @@ DROP POLICY IF EXISTS "Workspace members can read assets" ON public.media_assets
 DROP POLICY IF EXISTS "Workspace members can upload assets" ON public.media_assets;
 DROP POLICY IF EXISTS "Asset uploader or admin can delete assets" ON public.media_assets;
 
-DROP POLICY IF EXISTS "media_assets_select_scoped" ON public.media_assets;
 CREATE POLICY "media_assets_select_scoped" ON public.media_assets
   FOR SELECT USING (
     public.is_workspace_editor(workspace_id, auth.uid())
@@ -1516,13 +1467,11 @@ CREATE POLICY "media_assets_select_scoped" ON public.media_assets
     OR uploaded_by = auth.uid()
   );
 
-DROP POLICY IF EXISTS "media_assets_insert" ON public.media_assets;
 CREATE POLICY "media_assets_insert" ON public.media_assets
   FOR INSERT WITH CHECK (
     public.is_workspace_member(workspace_id, auth.uid())
   );
 
-DROP POLICY IF EXISTS "media_assets_delete" ON public.media_assets;
 CREATE POLICY "media_assets_delete" ON public.media_assets
   FOR DELETE USING (
     uploaded_by = auth.uid()
@@ -1534,14 +1483,12 @@ CREATE POLICY "media_assets_delete" ON public.media_assets
 DROP POLICY IF EXISTS "Workspace members can read activity logs" ON public.activity_logs;
 DROP POLICY IF EXISTS "System/app can insert activity logs through authenticated users" ON public.activity_logs;
 
-DROP POLICY IF EXISTS "activity_logs_select_scoped" ON public.activity_logs;
 CREATE POLICY "activity_logs_select_scoped" ON public.activity_logs
   FOR SELECT USING (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
     OR actor_id = auth.uid()
   );
 
-DROP POLICY IF EXISTS "activity_logs_insert" ON public.activity_logs;
 CREATE POLICY "activity_logs_insert" ON public.activity_logs
   FOR INSERT WITH CHECK (
     public.is_workspace_member(workspace_id, auth.uid())
@@ -1552,7 +1499,6 @@ CREATE POLICY "activity_logs_insert" ON public.activity_logs
 DROP POLICY IF EXISTS "Workspace members can read requests" ON public.creative_requests;
 DROP POLICY IF EXISTS "Workspace members can create requests" ON public.creative_requests;
 
-DROP POLICY IF EXISTS "creative_requests_select_scoped" ON public.creative_requests;
 CREATE POLICY "creative_requests_select_scoped" ON public.creative_requests
   FOR SELECT USING (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
@@ -1560,7 +1506,6 @@ CREATE POLICY "creative_requests_select_scoped" ON public.creative_requests
     OR (campaign_id IS NOT NULL AND public.can_access_campaign(campaign_id, auth.uid()))
   );
 
-DROP POLICY IF EXISTS "creative_requests_insert" ON public.creative_requests;
 CREATE POLICY "creative_requests_insert" ON public.creative_requests
   FOR INSERT WITH CHECK (
     public.is_workspace_member(workspace_id, auth.uid())
@@ -1570,7 +1515,6 @@ CREATE POLICY "creative_requests_insert" ON public.creative_requests
 -- ----- content_templates -----
 DROP POLICY IF EXISTS "Workspace members can read templates" ON public.content_templates;
 
-DROP POLICY IF EXISTS "content_templates_select_scoped" ON public.content_templates;
 CREATE POLICY "content_templates_select_scoped" ON public.content_templates
   FOR SELECT USING (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
@@ -1580,7 +1524,6 @@ CREATE POLICY "content_templates_select_scoped" ON public.content_templates
 -- ----- media_reports -----
 DROP POLICY IF EXISTS "Workspace members can read reports" ON public.media_reports;
 
-DROP POLICY IF EXISTS "media_reports_select_scoped" ON public.media_reports;
 CREATE POLICY "media_reports_select_scoped" ON public.media_reports
   FOR SELECT USING (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
@@ -1602,7 +1545,6 @@ ALTER TABLE public.workspace_members
 -- STEP 4: Update campaign_members RLS (from 004) to be consistent
 -- =============================================
 DROP POLICY IF EXISTS "campaign_members_select" ON public.campaign_members;
-DROP POLICY IF EXISTS "campaign_members_select_scoped" ON public.campaign_members;
 CREATE POLICY "campaign_members_select_scoped" ON public.campaign_members
   FOR SELECT USING (
     user_id = auth.uid()
@@ -2518,6 +2460,7 @@ DROP POLICY IF EXISTS "Users can read own notifications" ON public.notifications
 DROP POLICY IF EXISTS "Users can read campaign members in the same workspace" ON public.campaign_members;
 DROP POLICY IF EXISTS "Users can insert campaign members" ON public.campaign_members;
 DROP POLICY IF EXISTS "campaign_members_all_managers" ON public.campaign_members;
+
 -- Also drop our own strict policies in case this runs multiple times
 DROP POLICY IF EXISTS "campaigns_strict_select" ON public.campaigns;
 DROP POLICY IF EXISTS "content_tasks_strict_select" ON public.content_tasks;
@@ -2525,13 +2468,12 @@ DROP POLICY IF EXISTS "content_tasks_strict_insert" ON public.content_tasks;
 DROP POLICY IF EXISTS "notifications_strict_select" ON public.notifications;
 DROP POLICY IF EXISTS "campaign_members_strict_select" ON public.campaign_members;
 DROP POLICY IF EXISTS "campaign_members_strict_write" ON public.campaign_members;
+
 -- Strict Campaigns SELECT
-DROP POLICY IF EXISTS "campaigns_strict_select" ON public.campaigns;
 CREATE POLICY "campaigns_strict_select" ON public.campaigns
   FOR SELECT USING (public.can_access_campaign(id, auth.uid()));
 
 -- Strict Content Tasks SELECT
-DROP POLICY IF EXISTS "content_tasks_strict_select" ON public.content_tasks;
 CREATE POLICY "content_tasks_strict_select" ON public.content_tasks
   FOR SELECT USING (
     public.can_access_campaign(campaign_id, auth.uid()) 
@@ -2541,7 +2483,6 @@ CREATE POLICY "content_tasks_strict_select" ON public.content_tasks
   );
 
 -- Strict Content Tasks INSERT
-DROP POLICY IF EXISTS "content_tasks_strict_insert" ON public.content_tasks;
 CREATE POLICY "content_tasks_strict_insert" ON public.content_tasks
   FOR INSERT WITH CHECK (
     -- Enforce matching creator to prevent spoofing
@@ -2553,12 +2494,10 @@ CREATE POLICY "content_tasks_strict_insert" ON public.content_tasks
   );
 
 -- Strict Notifications SELECT
-DROP POLICY IF EXISTS "notifications_strict_select" ON public.notifications;
 CREATE POLICY "notifications_strict_select" ON public.notifications
   FOR SELECT USING (user_id = auth.uid());
 
 -- Strict Campaign Members SELECT
-DROP POLICY IF EXISTS "campaign_members_strict_select" ON public.campaign_members;
 CREATE POLICY "campaign_members_strict_select" ON public.campaign_members
   FOR SELECT USING (
     public.can_access_campaign(campaign_id, auth.uid())
@@ -2566,7 +2505,6 @@ CREATE POLICY "campaign_members_strict_select" ON public.campaign_members
   );
 
 -- Strict Campaign Members INSERT/UPDATE/DELETE
-DROP POLICY IF EXISTS "campaign_members_strict_write" ON public.campaign_members;
 CREATE POLICY "campaign_members_strict_write" ON public.campaign_members
   FOR ALL USING (
     public.can_manage_campaign(campaign_id, auth.uid())
@@ -2609,28 +2547,24 @@ CREATE INDEX IF NOT EXISTS idx_creative_requests_created_at ON public.creative_r
 ALTER TABLE public.creative_requests ENABLE ROW LEVEL SECURITY;
 
 -- 1. Workspace owner/admin/editor can read all creative requests in their workspace
-DROP POLICY IF EXISTS "creative_requests_workspace_read" ON public.creative_requests;
 CREATE POLICY "creative_requests_workspace_read" ON public.creative_requests
   FOR SELECT USING (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
   );
 
 -- 2. Request owner can read their own requests
-DROP POLICY IF EXISTS "creative_requests_owner_read" ON public.creative_requests;
 CREATE POLICY "creative_requests_owner_read" ON public.creative_requests
   FOR SELECT USING (
     requested_by = auth.uid()
   );
 
 -- 3. User can read requests linked to campaigns they can access
-DROP POLICY IF EXISTS "creative_requests_campaign_read" ON public.creative_requests;
 CREATE POLICY "creative_requests_campaign_read" ON public.creative_requests
   FOR SELECT USING (
     campaign_id IS NOT NULL AND public.can_access_campaign(campaign_id, auth.uid())
   );
 
 -- 4. Authenticated workspace member can create requests in their own workspace
-DROP POLICY IF EXISTS "creative_requests_workspace_insert" ON public.creative_requests;
 CREATE POLICY "creative_requests_workspace_insert" ON public.creative_requests
   FOR INSERT WITH CHECK (
     campaign_id IS NULL AND
@@ -2643,7 +2577,6 @@ CREATE POLICY "creative_requests_workspace_insert" ON public.creative_requests
   );
 
 -- 5. Invited campaign users can create requests only in campaigns they can access
-DROP POLICY IF EXISTS "creative_requests_campaign_insert" ON public.creative_requests;
 CREATE POLICY "creative_requests_campaign_insert" ON public.creative_requests
   FOR INSERT WITH CHECK (
     campaign_id IS NOT NULL AND
@@ -2651,28 +2584,24 @@ CREATE POLICY "creative_requests_campaign_insert" ON public.creative_requests
   );
 
 -- 6. Request owner can update their own request while status is Submitted or Reviewed
-DROP POLICY IF EXISTS "creative_requests_owner_update" ON public.creative_requests;
 CREATE POLICY "creative_requests_owner_update" ON public.creative_requests
   FOR UPDATE USING (
     requested_by = auth.uid() AND status IN ('Submitted', 'Reviewed', 'New', 'In Review')
   );
 
 -- 7. Workspace owner/admin/editor can update all requests
-DROP POLICY IF EXISTS "creative_requests_workspace_update" ON public.creative_requests;
 CREATE POLICY "creative_requests_workspace_update" ON public.creative_requests
   FOR UPDATE USING (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
   );
 
 -- 8. Workspace owner/admin/editor can delete requests
-DROP POLICY IF EXISTS "creative_requests_workspace_delete" ON public.creative_requests;
 CREATE POLICY "creative_requests_workspace_delete" ON public.creative_requests
   FOR DELETE USING (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
   );
 
 -- 9. Request owner can delete their own request only before it is converted to task
-DROP POLICY IF EXISTS "creative_requests_owner_delete" ON public.creative_requests;
 CREATE POLICY "creative_requests_owner_delete" ON public.creative_requests
   FOR DELETE USING (
     requested_by = auth.uid() AND status != 'Converted to Task'
@@ -2696,19 +2625,19 @@ CREATE TABLE IF NOT EXISTS public.content_templates (
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'content_templates' AND column_name = 'content_type') THEN
-    ALTER TABLE public.content_templates ADD COLUMN IF NOT EXISTS content_type TEXT;
+    ALTER TABLE public.content_templates ADD COLUMN content_type TEXT;
   END IF;
 
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'content_templates' AND column_name = 'channel') THEN
-    ALTER TABLE public.content_templates ADD COLUMN IF NOT EXISTS channel TEXT;
+    ALTER TABLE public.content_templates ADD COLUMN channel TEXT;
   END IF;
 
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'content_templates' AND column_name = 'template_data') THEN
-    ALTER TABLE public.content_templates ADD COLUMN IF NOT EXISTS template_data JSONB DEFAULT '{}'::jsonb;
+    ALTER TABLE public.content_templates ADD COLUMN template_data JSONB DEFAULT '{}'::jsonb;
   END IF;
 
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'content_templates' AND column_name = 'is_shared') THEN
-    ALTER TABLE public.content_templates ADD COLUMN IF NOT EXISTS is_shared BOOLEAN DEFAULT true;
+    ALTER TABLE public.content_templates ADD COLUMN is_shared BOOLEAN DEFAULT true;
   END IF;
 END $$;
 
@@ -2724,14 +2653,12 @@ CREATE INDEX IF NOT EXISTS idx_content_templates_created_at ON public.content_te
 ALTER TABLE public.content_templates ENABLE ROW LEVEL SECURITY;
 
 -- 1. Workspace owner/admin/editor can read all templates in workspace
-DROP POLICY IF EXISTS "content_templates_workspace_admin_read" ON public.content_templates;
 CREATE POLICY "content_templates_workspace_admin_read" ON public.content_templates
   FOR SELECT USING (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
   );
 
 -- 2. Workspace members can read shared templates
-DROP POLICY IF EXISTS "content_templates_shared_read" ON public.content_templates;
 CREATE POLICY "content_templates_shared_read" ON public.content_templates
   FOR SELECT USING (
     is_shared = true AND
@@ -2747,49 +2674,42 @@ CREATE POLICY "content_templates_shared_read" ON public.content_templates
   );
 
 -- 3. Template creator can read their own templates
-DROP POLICY IF EXISTS "content_templates_owner_read" ON public.content_templates;
 CREATE POLICY "content_templates_owner_read" ON public.content_templates
   FOR SELECT USING (
     created_by = auth.uid()
   );
 
 -- 4. Workspace owner/admin/editor can insert templates
-DROP POLICY IF EXISTS "content_templates_admin_insert" ON public.content_templates;
 CREATE POLICY "content_templates_admin_insert" ON public.content_templates
   FOR INSERT WITH CHECK (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
   );
 
 -- 5. Normal members can insert templates if product allows (fallback to workspace check)
-DROP POLICY IF EXISTS "content_templates_member_insert" ON public.content_templates;
 CREATE POLICY "content_templates_member_insert" ON public.content_templates
   FOR INSERT WITH CHECK (
     public.is_workspace_member(workspace_id, auth.uid())
   );
 
 -- 6. Workspace admin/editor can update templates
-DROP POLICY IF EXISTS "content_templates_admin_update" ON public.content_templates;
 CREATE POLICY "content_templates_admin_update" ON public.content_templates
   FOR UPDATE USING (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
   );
 
 -- 7. Template owner can update their own templates
-DROP POLICY IF EXISTS "content_templates_owner_update" ON public.content_templates;
 CREATE POLICY "content_templates_owner_update" ON public.content_templates
   FOR UPDATE USING (
     created_by = auth.uid()
   );
 
 -- 8. Workspace admin/editor can delete templates
-DROP POLICY IF EXISTS "content_templates_admin_delete" ON public.content_templates;
 CREATE POLICY "content_templates_admin_delete" ON public.content_templates
   FOR DELETE USING (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
   );
 
 -- 9. Template owner can delete their own templates
-DROP POLICY IF EXISTS "content_templates_owner_delete" ON public.content_templates;
 CREATE POLICY "content_templates_owner_delete" ON public.content_templates
   FOR DELETE USING (
     created_by = auth.uid()
@@ -2814,17 +2734,14 @@ ALTER TABLE public.user_preferences ENABLE ROW LEVEL SECURITY;
 
 -- Step 4: Add Policies
 -- Users can read their own preferences
-DROP POLICY IF EXISTS "user_preferences_select" ON public.user_preferences;
 CREATE POLICY "user_preferences_select" ON public.user_preferences
     FOR SELECT USING (auth.uid() = user_id);
 
 -- Users can insert their own preferences
-DROP POLICY IF EXISTS "user_preferences_insert" ON public.user_preferences;
 CREATE POLICY "user_preferences_insert" ON public.user_preferences
     FOR INSERT WITH CHECK (auth.uid() = user_id);
 
 -- Users can update their own preferences
-DROP POLICY IF EXISTS "user_preferences_update" ON public.user_preferences;
 CREATE POLICY "user_preferences_update" ON public.user_preferences
     FOR UPDATE USING (auth.uid() = user_id);
 
@@ -2884,8 +2801,8 @@ BEGIN
     WHERE tablename = 'workflow_automations'
     AND policyname = 'Users can access their workspace workflow automations'
   ) THEN
-    DROP POLICY IF EXISTS "Users can access their workspace workflow automations" ON public.workflow_automations;
-CREATE POLICY "Users can access their workspace workflow automations" ON public.workflow_automations
+    CREATE POLICY "Users can access their workspace workflow automations"
+      ON public.workflow_automations
       FOR ALL
       USING (
         workspace_id IN (
@@ -2943,8 +2860,8 @@ BEGIN
     WHERE tablename = 'workflow_automation_runs'
     AND policyname = 'automation_runs_workspace_read'
   ) THEN
-    DROP POLICY IF EXISTS "automation_runs_workspace_read" ON public.workflow_automation_runs;
-CREATE POLICY "automation_runs_workspace_read" ON public.workflow_automation_runs
+    CREATE POLICY "automation_runs_workspace_read"
+      ON public.workflow_automation_runs
       FOR SELECT
       USING (
         workspace_id IN (
@@ -2960,8 +2877,8 @@ CREATE POLICY "automation_runs_workspace_read" ON public.workflow_automation_run
     WHERE tablename = 'workflow_automation_runs'
     AND policyname = 'automation_runs_workspace_insert'
   ) THEN
-    DROP POLICY IF EXISTS "automation_runs_workspace_insert" ON public.workflow_automation_runs;
-CREATE POLICY "automation_runs_workspace_insert" ON public.workflow_automation_runs
+    CREATE POLICY "automation_runs_workspace_insert"
+      ON public.workflow_automation_runs
       FOR INSERT
       WITH CHECK (
         workspace_id IN (
@@ -3702,7 +3619,8 @@ ON CONFLICT (id) DO UPDATE
 --    Path pattern: {workspace_id}/{filename}  — workspace is the first path segment
 
 DROP POLICY IF EXISTS "chat_attachments_insert" ON storage.objects;
-CREATE POLICY "chat_attachments_insert" ON storage.objects FOR INSERT
+CREATE POLICY "chat_attachments_insert"
+  ON storage.objects FOR INSERT
   TO authenticated
   WITH CHECK (
     bucket_id = 'chat-attachments'
@@ -3716,7 +3634,8 @@ CREATE POLICY "chat_attachments_insert" ON storage.objects FOR INSERT
   );
 
 DROP POLICY IF EXISTS "chat_attachments_select" ON storage.objects;
-CREATE POLICY "chat_attachments_select" ON storage.objects FOR SELECT
+CREATE POLICY "chat_attachments_select"
+  ON storage.objects FOR SELECT
   TO public
   USING (bucket_id = 'chat-attachments');
 
@@ -3726,7 +3645,8 @@ CREATE POLICY "chat_attachments_select" ON storage.objects FOR SELECT
 --  the URL in the first place.)
 
 DROP POLICY IF EXISTS "chat_attachments_delete" ON storage.objects;
-CREATE POLICY "chat_attachments_delete" ON storage.objects FOR DELETE
+CREATE POLICY "chat_attachments_delete"
+  ON storage.objects FOR DELETE
   TO authenticated
   USING (
     bucket_id = 'chat-attachments'
@@ -3896,9 +3816,9 @@ CREATE TRIGGER check_subtask_update_permissions_trig
 
 -- Drop old broad policy
 DROP POLICY IF EXISTS "Users can access their workspace media programs" ON public.media_programs;
+
 -- SELECT: Owner/admin/editor see all workspace programs.
 -- Other roles see only programs linked to campaigns they can access.
-DROP POLICY IF EXISTS "media_programs_select" ON public.media_programs;
 CREATE POLICY "media_programs_select" ON public.media_programs
   FOR SELECT USING (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
@@ -3911,21 +3831,18 @@ CREATE POLICY "media_programs_select" ON public.media_programs
   );
 
 -- INSERT: Owner/admin/editor can create programs
-DROP POLICY IF EXISTS "media_programs_insert" ON public.media_programs;
 CREATE POLICY "media_programs_insert" ON public.media_programs
   FOR INSERT WITH CHECK (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
   );
 
 -- UPDATE: Owner/admin/editor can update programs
-DROP POLICY IF EXISTS "media_programs_update" ON public.media_programs;
 CREATE POLICY "media_programs_update" ON public.media_programs
   FOR UPDATE USING (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
   );
 
 -- DELETE: Owner/admin only
-DROP POLICY IF EXISTS "media_programs_delete" ON public.media_programs;
 CREATE POLICY "media_programs_delete" ON public.media_programs
   FOR DELETE USING (
     public.is_workspace_admin(workspace_id, auth.uid())
@@ -3937,8 +3854,8 @@ CREATE POLICY "media_programs_delete" ON public.media_programs
 
 -- Drop old broad policy
 DROP POLICY IF EXISTS "Users can access their workspace media program campaigns" ON public.media_program_campaigns;
+
 -- SELECT: Can see linkage if user can see the program
-DROP POLICY IF EXISTS "media_program_campaigns_select" ON public.media_program_campaigns;
 CREATE POLICY "media_program_campaigns_select" ON public.media_program_campaigns
   FOR SELECT USING (
     EXISTS (
@@ -3952,7 +3869,6 @@ CREATE POLICY "media_program_campaigns_select" ON public.media_program_campaigns
   );
 
 -- INSERT: Owner/admin/editor can link campaigns
-DROP POLICY IF EXISTS "media_program_campaigns_insert" ON public.media_program_campaigns;
 CREATE POLICY "media_program_campaigns_insert" ON public.media_program_campaigns
   FOR INSERT WITH CHECK (
     EXISTS (
@@ -3963,7 +3879,6 @@ CREATE POLICY "media_program_campaigns_insert" ON public.media_program_campaigns
   );
 
 -- DELETE: Owner/admin/editor can unlink campaigns
-DROP POLICY IF EXISTS "media_program_campaigns_delete" ON public.media_program_campaigns;
 CREATE POLICY "media_program_campaigns_delete" ON public.media_program_campaigns
   FOR DELETE USING (
     EXISTS (
@@ -3979,9 +3894,9 @@ CREATE POLICY "media_program_campaigns_delete" ON public.media_program_campaigns
 
 -- Drop old broad policy
 DROP POLICY IF EXISTS "Users can access their workspace publication goals" ON public.publication_goals;
+
 -- SELECT: Owner/admin/editor see all workspace goals.
 -- Others see goals linked to accessible campaigns or owned by them.
-DROP POLICY IF EXISTS "publication_goals_select" ON public.publication_goals;
 CREATE POLICY "publication_goals_select" ON public.publication_goals
   FOR SELECT USING (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
@@ -3990,14 +3905,12 @@ CREATE POLICY "publication_goals_select" ON public.publication_goals
   );
 
 -- INSERT: Owner/admin/editor can create goals
-DROP POLICY IF EXISTS "publication_goals_insert" ON public.publication_goals;
 CREATE POLICY "publication_goals_insert" ON public.publication_goals
   FOR INSERT WITH CHECK (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
   );
 
 -- UPDATE: Owner/admin/editor or goal owner can update
-DROP POLICY IF EXISTS "publication_goals_update" ON public.publication_goals;
 CREATE POLICY "publication_goals_update" ON public.publication_goals
   FOR UPDATE USING (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
@@ -4005,7 +3918,6 @@ CREATE POLICY "publication_goals_update" ON public.publication_goals
   );
 
 -- DELETE: Owner/admin only
-DROP POLICY IF EXISTS "publication_goals_delete" ON public.publication_goals;
 CREATE POLICY "publication_goals_delete" ON public.publication_goals
   FOR DELETE USING (
     public.is_workspace_admin(workspace_id, auth.uid())
@@ -4018,30 +3930,27 @@ CREATE POLICY "publication_goals_delete" ON public.publication_goals
 
 -- Drop old broad policy
 DROP POLICY IF EXISTS "Users can access their workspace workflow automations" ON public.workflow_automations;
+
 -- SELECT: Owner/admin/editor can see all automations.
 -- Members/viewers/guests cannot see automations.
-DROP POLICY IF EXISTS "workflow_automations_select" ON public.workflow_automations;
 CREATE POLICY "workflow_automations_select" ON public.workflow_automations
   FOR SELECT USING (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
   );
 
 -- INSERT: Owner/admin/editor can create automations
-DROP POLICY IF EXISTS "workflow_automations_insert" ON public.workflow_automations;
 CREATE POLICY "workflow_automations_insert" ON public.workflow_automations
   FOR INSERT WITH CHECK (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
   );
 
 -- UPDATE: Owner/admin/editor can update automations
-DROP POLICY IF EXISTS "workflow_automations_update" ON public.workflow_automations;
 CREATE POLICY "workflow_automations_update" ON public.workflow_automations
   FOR UPDATE USING (
     public.can_view_all_workspace_data(workspace_id, auth.uid())
   );
 
 -- DELETE: Owner/admin only
-DROP POLICY IF EXISTS "workflow_automations_delete" ON public.workflow_automations;
 CREATE POLICY "workflow_automations_delete" ON public.workflow_automations
   FOR DELETE USING (
     public.is_workspace_admin(workspace_id, auth.uid())
@@ -4210,38 +4119,41 @@ $$;
 
 -- AI Agent Runs Policies
 DROP POLICY IF EXISTS "Users can read AI runs in their workspaces" ON ai_agent_runs;
-CREATE POLICY "Users can read AI runs in their workspaces" ON ai_agent_runs FOR SELECT
+CREATE POLICY "Users can read AI runs in their workspaces"
+ON ai_agent_runs FOR SELECT
 TO authenticated
 USING (user_in_workspace(workspace_id));
 
 DROP POLICY IF EXISTS "Users can insert AI runs in their workspaces" ON ai_agent_runs;
-CREATE POLICY "Users can insert AI runs in their workspaces" ON ai_agent_runs FOR INSERT
+CREATE POLICY "Users can insert AI runs in their workspaces"
+ON ai_agent_runs FOR INSERT
 TO authenticated
 WITH CHECK (user_in_workspace(workspace_id));
 
 DROP POLICY IF EXISTS "Users can update their own AI runs" ON ai_agent_runs;
-CREATE POLICY "Users can update their own AI runs" ON ai_agent_runs FOR UPDATE
+CREATE POLICY "Users can update their own AI runs"
+ON ai_agent_runs FOR UPDATE
 TO authenticated
 USING (user_id = auth.uid() AND user_in_workspace(workspace_id));
 
-DROP POLICY IF EXISTS "Users can delete their own AI runs" ON ai_agent_runs;
-CREATE POLICY "Users can delete their own AI runs" ON ai_agent_runs FOR DELETE
+CREATE POLICY "Users can delete their own AI runs"
+ON ai_agent_runs FOR DELETE
 TO authenticated
 USING (user_id = auth.uid() AND user_in_workspace(workspace_id));
 
 -- AI Agent Actions Policies
-DROP POLICY IF EXISTS "Users can read AI actions in their workspaces" ON ai_agent_actions;
-CREATE POLICY "Users can read AI actions in their workspaces" ON ai_agent_actions FOR SELECT
+CREATE POLICY "Users can read AI actions in their workspaces"
+ON ai_agent_actions FOR SELECT
 TO authenticated
 USING (user_in_workspace(workspace_id));
 
-DROP POLICY IF EXISTS "Users can insert AI actions in their workspaces" ON ai_agent_actions;
-CREATE POLICY "Users can insert AI actions in their workspaces" ON ai_agent_actions FOR INSERT
+CREATE POLICY "Users can insert AI actions in their workspaces"
+ON ai_agent_actions FOR INSERT
 TO authenticated
 WITH CHECK (user_in_workspace(workspace_id));
 
-DROP POLICY IF EXISTS "Users can update their own AI actions" ON ai_agent_actions;
-CREATE POLICY "Users can update their own AI actions" ON ai_agent_actions FOR UPDATE
+CREATE POLICY "Users can update their own AI actions"
+ON ai_agent_actions FOR UPDATE
 TO authenticated
 USING (user_id = auth.uid() AND user_in_workspace(workspace_id));
 
@@ -4254,7 +4166,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS update_ai_agent_runs_modtime ON ai_agent_runs;
 CREATE TRIGGER update_ai_agent_runs_modtime
 BEFORE UPDATE ON ai_agent_runs
 FOR EACH ROW
@@ -4275,8 +4186,8 @@ EXECUTE FUNCTION update_ai_agent_runs_updated_at();
 DROP POLICY IF EXISTS "campaigns_strict_select" ON public.campaigns;
 DROP POLICY IF EXISTS "campaign_select_scoped" ON public.campaigns;
 DROP POLICY IF EXISTS "Workspace members can read campaigns" ON public.campaigns;
+
 -- 2. Create the new, robust inline SELECT policy
-DROP POLICY IF EXISTS "campaigns_inline_select" ON public.campaigns;
 CREATE POLICY "campaigns_inline_select" ON public.campaigns
   FOR SELECT USING (
     -- 1. Workspace owner/admin/editor
@@ -4302,8 +4213,8 @@ CREATE POLICY "campaigns_inline_select" ON public.campaigns
 -- 3. Ensure INSERT policy is robust and allows creation
 DROP POLICY IF EXISTS "campaign_insert_editors" ON public.campaigns;
 DROP POLICY IF EXISTS "Workspace members can create campaigns" ON public.campaigns;
+
 -- Allows owners, admins, and editors to create campaigns
-DROP POLICY IF EXISTS "campaigns_insert_editors" ON public.campaigns;
 CREATE POLICY "campaigns_insert_editors" ON public.campaigns
   FOR INSERT WITH CHECK (
     public.is_workspace_editor(workspace_id, auth.uid())
@@ -4332,7 +4243,6 @@ ALTER TABLE public.system_error_logs ENABLE ROW LEVEL SECURITY;
 -- 1. INSERT POLICY
 -- Any authenticated user can insert an error log.
 -- We use a simple `authenticated` role check.
-DROP POLICY IF EXISTS "Users can insert system error logs" ON public.system_error_logs;
 CREATE POLICY "Users can insert system error logs" ON public.system_error_logs
     FOR INSERT TO authenticated
     WITH CHECK (true);
@@ -4340,7 +4250,6 @@ CREATE POLICY "Users can insert system error logs" ON public.system_error_logs
 -- 2. SELECT POLICY
 -- Only Workspace Owners, Admins, and Editors (or just Owners/Admins) can view logs for their workspace.
 -- We will use `public.is_workspace_admin` to restrict it strictly to owners and admins.
-DROP POLICY IF EXISTS "Workspace admins can read system error logs" ON public.system_error_logs;
 CREATE POLICY "Workspace admins can read system error logs" ON public.system_error_logs
     FOR SELECT TO authenticated
     USING (
@@ -4350,7 +4259,6 @@ CREATE POLICY "Workspace admins can read system error logs" ON public.system_err
 
 -- 3. UPDATE POLICY
 -- Admins can update logs (e.g., mark them as resolved)
-DROP POLICY IF EXISTS "Workspace admins can update system error logs" ON public.system_error_logs;
 CREATE POLICY "Workspace admins can update system error logs" ON public.system_error_logs
     FOR UPDATE TO authenticated
     USING (
@@ -4412,8 +4320,8 @@ DROP POLICY IF EXISTS "content_tasks_strict_select" ON public.content_tasks;
 DROP POLICY IF EXISTS "task_insert_campaign_access" ON public.content_tasks;
 DROP POLICY IF EXISTS "task_update_managers" ON public.content_tasks;
 DROP POLICY IF EXISTS "task_delete_managers" ON public.content_tasks;
+
 -- 2. Create clean inline SELECT policy
-DROP POLICY IF EXISTS "content_tasks_inline_select" ON public.content_tasks;
 CREATE POLICY "content_tasks_inline_select" ON public.content_tasks
   FOR SELECT USING (
     public.can_access_campaign(campaign_id, auth.uid()) 
@@ -4423,7 +4331,6 @@ CREATE POLICY "content_tasks_inline_select" ON public.content_tasks
   );
 
 -- 3. Create clean inline UPDATE policy
-DROP POLICY IF EXISTS "content_tasks_inline_update" ON public.content_tasks;
 CREATE POLICY "content_tasks_inline_update" ON public.content_tasks
   FOR UPDATE USING (
     public.can_manage_campaign(campaign_id, auth.uid())
@@ -4433,7 +4340,6 @@ CREATE POLICY "content_tasks_inline_update" ON public.content_tasks
   );
 
 -- 4. Create clean inline DELETE policy
-DROP POLICY IF EXISTS "content_tasks_inline_delete" ON public.content_tasks;
 CREATE POLICY "content_tasks_inline_delete" ON public.content_tasks
   FOR DELETE USING (
     creator_id = auth.uid()
@@ -4503,21 +4409,21 @@ VALUES ('avatars', 'avatars', true)
 ON CONFLICT (id) DO NOTHING;
 
 -- Policy to allow public access to avatars
-DROP POLICY IF EXISTS "Avatar images are publicly accessible." ON storage.objects;
-CREATE POLICY "Avatar images are publicly accessible." ON storage.objects FOR SELECT 
+CREATE POLICY "Avatar images are publicly accessible." 
+ON storage.objects FOR SELECT 
 USING ( bucket_id = 'avatars' );
 
 -- Policy to allow authenticated users to upload their own avatar
-DROP POLICY IF EXISTS "Users can upload their own avatar." ON storage.objects;
-CREATE POLICY "Users can upload their own avatar." ON storage.objects FOR INSERT 
+CREATE POLICY "Users can upload their own avatar." 
+ON storage.objects FOR INSERT 
 WITH CHECK ( 
   bucket_id = 'avatars' AND 
   auth.role() = 'authenticated'
 );
 
 -- Policy to allow authenticated users to update their own avatar
-DROP POLICY IF EXISTS "Users can update their own avatar." ON storage.objects;
-CREATE POLICY "Users can update their own avatar." ON storage.objects FOR UPDATE 
+CREATE POLICY "Users can update their own avatar." 
+ON storage.objects FOR UPDATE 
 USING ( 
   auth.role() = 'authenticated' AND 
   bucket_id = 'avatars' AND 
@@ -4529,15 +4435,14 @@ WITH CHECK (
 );
 
 -- Policy to allow authenticated users to delete their own avatar
-DROP POLICY IF EXISTS "Users can delete their own avatar." ON storage.objects;
-CREATE POLICY "Users can delete their own avatar." ON storage.objects FOR DELETE 
+CREATE POLICY "Users can delete their own avatar." 
+ON storage.objects FOR DELETE 
 USING ( 
   auth.role() = 'authenticated' AND 
   bucket_id = 'avatars' AND 
   auth.uid() = owner
 );
 -- Add DELETE policy for system_error_logs to allow clearing logs
-DROP POLICY IF EXISTS "Workspace admins can delete system error logs" ON public.system_error_logs;
 CREATE POLICY "Workspace admins can delete system error logs" ON public.system_error_logs
     FOR DELETE TO authenticated
     USING (
@@ -4605,7 +4510,6 @@ VALUES ('report-exports', 'report-exports', false)
 ON CONFLICT (id) DO NOTHING;
 
 -- Policy 1: Authenticated users can upload to their workspace folder
-DROP POLICY IF EXISTS "Authenticated users can upload exports to their workspace path" ON storage.objects;
 CREATE POLICY "Authenticated users can upload exports to their workspace path" ON storage.objects
   FOR INSERT TO authenticated WITH CHECK (
     bucket_id = 'report-exports' AND
@@ -4617,7 +4521,6 @@ CREATE POLICY "Authenticated users can upload exports to their workspace path" O
   );
 
 -- Policy 2: Workspace members can read exports from their workspace folder
-DROP POLICY IF EXISTS "Workspace members can read exports" ON storage.objects;
 CREATE POLICY "Workspace members can read exports" ON storage.objects
   FOR SELECT TO authenticated USING (
     bucket_id = 'report-exports' AND
@@ -4730,7 +4633,6 @@ ALTER TABLE task_media_comments ENABLE ROW LEVEL SECURITY;
 -- Workspace Isolation RLS Policies
 
 -- upgrade_notices
-DROP POLICY IF EXISTS "Users can read notices in their workspace" ON upgrade_notices;
 CREATE POLICY "Users can read notices in their workspace" ON upgrade_notices
   FOR SELECT TO authenticated USING (
     workspace_id IN (
@@ -4740,7 +4642,6 @@ CREATE POLICY "Users can read notices in their workspace" ON upgrade_notices
     )
   );
 
-DROP POLICY IF EXISTS "Admins can insert notices" ON upgrade_notices;
 CREATE POLICY "Admins can insert notices" ON upgrade_notices
   FOR INSERT TO authenticated WITH CHECK (
     workspace_id IN (
@@ -4750,7 +4651,6 @@ CREATE POLICY "Admins can insert notices" ON upgrade_notices
     )
   );
 
-DROP POLICY IF EXISTS "Admins can update notices" ON upgrade_notices;
 CREATE POLICY "Admins can update notices" ON upgrade_notices
   FOR UPDATE TO authenticated USING (
     workspace_id IN (
@@ -4760,7 +4660,6 @@ CREATE POLICY "Admins can update notices" ON upgrade_notices
     )
   );
 
-DROP POLICY IF EXISTS "Admins can delete notices" ON upgrade_notices;
 CREATE POLICY "Admins can delete notices" ON upgrade_notices
   FOR DELETE TO authenticated USING (
     workspace_id IN (
@@ -4771,7 +4670,6 @@ CREATE POLICY "Admins can delete notices" ON upgrade_notices
   );
 
 -- upgrade_notice_reads
-DROP POLICY IF EXISTS "Users can manage their own notice reads" ON upgrade_notice_reads;
 CREATE POLICY "Users can manage their own notice reads" ON upgrade_notice_reads
   FOR ALL TO authenticated USING (
     user_id = auth.uid() AND
@@ -4782,7 +4680,6 @@ CREATE POLICY "Users can manage their own notice reads" ON upgrade_notice_reads
     )
   );
 
-DROP POLICY IF EXISTS "Admins can read all notice reads" ON upgrade_notice_reads;
 CREATE POLICY "Admins can read all notice reads" ON upgrade_notice_reads
   FOR SELECT TO authenticated USING (
     workspace_id IN (
@@ -4793,7 +4690,6 @@ CREATE POLICY "Admins can read all notice reads" ON upgrade_notice_reads
   );
 
 -- app_connection_settings
-DROP POLICY IF EXISTS "Admins can manage connection settings" ON app_connection_settings;
 CREATE POLICY "Admins can manage connection settings" ON app_connection_settings
   FOR ALL TO authenticated USING (
     workspace_id IN (
@@ -4804,7 +4700,6 @@ CREATE POLICY "Admins can manage connection settings" ON app_connection_settings
   );
 
 -- task_media_links
-DROP POLICY IF EXISTS "Users can read task media links in their workspace" ON task_media_links;
 CREATE POLICY "Users can read task media links in their workspace" ON task_media_links
   FOR SELECT TO authenticated USING (
     workspace_id IN (
@@ -4814,7 +4709,6 @@ CREATE POLICY "Users can read task media links in their workspace" ON task_media
     )
   );
 
-DROP POLICY IF EXISTS "Users can insert task media links in their workspace" ON task_media_links;
 CREATE POLICY "Users can insert task media links in their workspace" ON task_media_links
   FOR INSERT TO authenticated WITH CHECK (
     workspace_id IN (
@@ -4824,7 +4718,6 @@ CREATE POLICY "Users can insert task media links in their workspace" ON task_med
     )
   );
 
-DROP POLICY IF EXISTS "Users can update their own task media links or admins" ON task_media_links;
 CREATE POLICY "Users can update their own task media links or admins" ON task_media_links
   FOR UPDATE TO authenticated USING (
     (added_by = auth.uid() OR workspace_id IN (
@@ -4839,7 +4732,6 @@ CREATE POLICY "Users can update their own task media links or admins" ON task_me
     )
   );
 
-DROP POLICY IF EXISTS "Users can delete their own task media links or admins" ON task_media_links;
 CREATE POLICY "Users can delete their own task media links or admins" ON task_media_links
   FOR DELETE TO authenticated USING (
     (added_by = auth.uid() OR workspace_id IN (
@@ -4855,7 +4747,6 @@ CREATE POLICY "Users can delete their own task media links or admins" ON task_me
   );
 
 -- task_media_comments
-DROP POLICY IF EXISTS "Users can read task media comments in their workspace" ON task_media_comments;
 CREATE POLICY "Users can read task media comments in their workspace" ON task_media_comments
   FOR SELECT TO authenticated USING (
     workspace_id IN (
@@ -4865,7 +4756,6 @@ CREATE POLICY "Users can read task media comments in their workspace" ON task_me
     )
   );
 
-DROP POLICY IF EXISTS "Users can insert task media comments in their workspace" ON task_media_comments;
 CREATE POLICY "Users can insert task media comments in their workspace" ON task_media_comments
   FOR INSERT TO authenticated WITH CHECK (
     workspace_id IN (
@@ -4875,7 +4765,6 @@ CREATE POLICY "Users can insert task media comments in their workspace" ON task_
     )
   );
 
-DROP POLICY IF EXISTS "Users can update their own task media comments or admins" ON task_media_comments;
 CREATE POLICY "Users can update their own task media comments or admins" ON task_media_comments
   FOR UPDATE TO authenticated USING (
     (user_id = auth.uid() OR workspace_id IN (
@@ -4890,7 +4779,6 @@ CREATE POLICY "Users can update their own task media comments or admins" ON task
     )
   );
 
-DROP POLICY IF EXISTS "Users can delete their own task media comments or admins" ON task_media_comments;
 CREATE POLICY "Users can delete their own task media comments or admins" ON task_media_comments
   FOR DELETE TO authenticated USING (
     (user_id = auth.uid() OR workspace_id IN (
@@ -4928,8 +4816,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS app_connection_settings_workspace_idx ON publi
 -- RLS
 ALTER TABLE public.app_connection_settings ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS "Workspace owners and admins can manage app settings" ON public.app_connection_settings;
-CREATE POLICY "Workspace owners and admins can manage app settings" ON public.app_connection_settings
+CREATE POLICY "Workspace owners and admins can manage app settings"
+  ON public.app_connection_settings
   FOR ALL
   USING (
     EXISTS (
@@ -4940,8 +4828,8 @@ CREATE POLICY "Workspace owners and admins can manage app settings" ON public.ap
     )
   );
 
-DROP POLICY IF EXISTS "Workspace members can read app settings" ON public.app_connection_settings;
-CREATE POLICY "Workspace members can read app settings" ON public.app_connection_settings
+CREATE POLICY "Workspace members can read app settings"
+  ON public.app_connection_settings
   FOR SELECT
   USING (
     EXISTS (
@@ -4964,8 +4852,12 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
--- 3. Removed hardcoded Super Admin
--- First user is automatically assigned super admin via handle_new_user()
+-- 3. Set specific user as Super Admin automatically
+UPDATE public.profiles 
+SET is_super_admin = true 
+FROM auth.users 
+WHERE auth.users.id = public.profiles.id 
+  AND auth.users.email = 'syarof0622@gmail.com';
 
 -- 4. Update upgrade_notices RLS
 -- Drop the old policies
@@ -4973,8 +4865,8 @@ DROP POLICY IF EXISTS "Admins can insert notices" ON upgrade_notices;
 DROP POLICY IF EXISTS "Admins can update notices" ON upgrade_notices;
 DROP POLICY IF EXISTS "Admins can delete notices" ON upgrade_notices;
 DROP POLICY IF EXISTS "Users can read notices in their workspace" ON upgrade_notices;
+
 -- Everyone in the workspace can read OR if it's a global notice (workspace_id IS NULL)
-DROP POLICY IF EXISTS "Users can read notices in their workspace or global" ON upgrade_notices;
 CREATE POLICY "Users can read notices in their workspace or global" ON upgrade_notices
   FOR SELECT TO authenticated USING (
     workspace_id IS NULL OR
@@ -4986,19 +4878,16 @@ CREATE POLICY "Users can read notices in their workspace or global" ON upgrade_n
   );
 
 -- ONLY Super Admins can manage notices
-DROP POLICY IF EXISTS "Super Admins can insert notices" ON upgrade_notices;
 CREATE POLICY "Super Admins can insert notices" ON upgrade_notices
   FOR INSERT TO authenticated WITH CHECK (
     public.is_super_admin()
   );
 
-DROP POLICY IF EXISTS "Super Admins can update notices" ON upgrade_notices;
 CREATE POLICY "Super Admins can update notices" ON upgrade_notices
   FOR UPDATE TO authenticated USING (
     public.is_super_admin()
   );
 
-DROP POLICY IF EXISTS "Super Admins can delete notices" ON upgrade_notices;
 CREATE POLICY "Super Admins can delete notices" ON upgrade_notices
   FOR DELETE TO authenticated USING (
     public.is_super_admin()
@@ -5035,7 +4924,8 @@ $$ LANGUAGE plpgsql IMMUTABLE SECURITY DEFINER;
 
 -- A. Creative Requests require ENTERPRISE (rank 4)
 DROP POLICY IF EXISTS "Require Enterprise Plan for creative requests" ON creative_requests;
-CREATE POLICY "Require Enterprise Plan for creative requests" ON creative_requests 
+CREATE POLICY "Require Enterprise Plan for creative requests" 
+ON creative_requests 
 AS RESTRICTIVE 
 FOR ALL 
 USING (
@@ -5044,7 +4934,8 @@ USING (
 
 -- B. Content Templates require BASIC (rank 1)
 DROP POLICY IF EXISTS "Require Basic Plan for content templates" ON content_templates;
-CREATE POLICY "Require Basic Plan for content templates" ON content_templates 
+CREATE POLICY "Require Basic Plan for content templates" 
+ON content_templates 
 AS RESTRICTIVE 
 FOR ALL 
 USING (
@@ -5053,7 +4944,8 @@ USING (
 
 -- C. Media Reports require STANDARD (rank 2)
 DROP POLICY IF EXISTS "Require Standard Plan for media reports" ON media_reports;
-CREATE POLICY "Require Standard Plan for media reports" ON media_reports 
+CREATE POLICY "Require Standard Plan for media reports" 
+ON media_reports 
 AS RESTRICTIVE 
 FOR ALL 
 USING (
@@ -5088,19 +4980,22 @@ ALTER TABLE public.support_tickets ENABLE ROW LEVEL SECURITY;
 
 -- 1. Anyone authenticated can insert a ticket
 DROP POLICY IF EXISTS "Authenticated users can insert tickets" ON public.support_tickets;
-CREATE POLICY "Authenticated users can insert tickets" ON public.support_tickets
+CREATE POLICY "Authenticated users can insert tickets"
+  ON public.support_tickets
   FOR INSERT
   WITH CHECK (auth.uid() IS NOT NULL);
 
 -- 2. Users can read their own tickets
 DROP POLICY IF EXISTS "Users can read their own tickets" ON public.support_tickets;
-CREATE POLICY "Users can read their own tickets" ON public.support_tickets
+CREATE POLICY "Users can read their own tickets"
+  ON public.support_tickets
   FOR SELECT
   USING (user_id = auth.uid());
 
 -- 3. Super Admins can read, update, delete ALL tickets
 DROP POLICY IF EXISTS "Super admins can manage all tickets" ON public.support_tickets;
-CREATE POLICY "Super admins can manage all tickets" ON public.support_tickets
+CREATE POLICY "Super admins can manage all tickets"
+  ON public.support_tickets
   FOR ALL
   USING (public.is_super_admin());
 -- Migration for Brainstorming Feature
@@ -5123,21 +5018,24 @@ ALTER TABLE brainstorming_boards ENABLE ROW LEVEL SECURITY;
 
 -- Policy: Users can view brainstorming boards in their workspace
 DROP POLICY IF EXISTS "Users can view brainstorming boards in their workspace" ON brainstorming_boards;
-CREATE POLICY "Users can view brainstorming boards in their workspace" ON brainstorming_boards FOR SELECT
+CREATE POLICY "Users can view brainstorming boards in their workspace"
+ON brainstorming_boards FOR SELECT
 USING (workspace_id IN (
   SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid()
 ));
 
 -- Policy: Users can insert brainstorming boards in their workspace
 DROP POLICY IF EXISTS "Users can insert brainstorming boards in their workspace" ON brainstorming_boards;
-CREATE POLICY "Users can insert brainstorming boards in their workspace" ON brainstorming_boards FOR INSERT
+CREATE POLICY "Users can insert brainstorming boards in their workspace"
+ON brainstorming_boards FOR INSERT
 WITH CHECK (workspace_id IN (
   SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid()
 ));
 
 -- Policy: Users can update brainstorming boards in their workspace
 DROP POLICY IF EXISTS "Users can update brainstorming boards in their workspace" ON brainstorming_boards;
-CREATE POLICY "Users can update brainstorming boards in their workspace" ON brainstorming_boards FOR UPDATE
+CREATE POLICY "Users can update brainstorming boards in their workspace"
+ON brainstorming_boards FOR UPDATE
 USING (workspace_id IN (
   SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid()
 ))
@@ -5147,7 +5045,8 @@ WITH CHECK (workspace_id IN (
 
 -- Policy: Users can delete brainstorming boards in their workspace
 DROP POLICY IF EXISTS "Users can delete brainstorming boards in their workspace" ON brainstorming_boards;
-CREATE POLICY "Users can delete brainstorming boards in their workspace" ON brainstorming_boards FOR DELETE
+CREATE POLICY "Users can delete brainstorming boards in their workspace"
+ON brainstorming_boards FOR DELETE
 USING (workspace_id IN (
   SELECT workspace_id FROM workspace_members WHERE user_id = auth.uid()
 ));
@@ -5279,7 +5178,6 @@ ALTER TABLE public.creative_requests
 
 DROP POLICY IF EXISTS "Creator, campaign owner, workspace admin or owner can delete tasks" ON content_tasks;
 
-DROP POLICY IF EXISTS "Creator, assignee, campaign owner, workspace admin can delete tasks" ON content_tasks;
 CREATE POLICY "Creator, assignee, campaign owner, workspace admin can delete tasks" ON content_tasks
   FOR DELETE USING (
     creator_id = auth.uid() OR 
@@ -5287,64 +5185,154 @@ CREATE POLICY "Creator, assignee, campaign owner, workspace admin can delete tas
     is_workspace_admin(workspace_id, auth.uid()) OR
     (SELECT owner_id FROM campaigns WHERE id = content_tasks.campaign_id) = auth.uid()
   );
--- =============================================
--- STEP 1: Cek semua profil yang ada di database
--- Jalankan ini dulu untuk melihat daftar user
--- =============================================
-SELECT 
-  p.id,
-  p.email,
-  p.full_name,
-  p.role,
-  p.created_at,
-  u.email AS auth_email,
-  u.last_sign_in_at,
-  u.email_confirmed_at
-FROM public.profiles p
-LEFT JOIN auth.users u ON u.id = p.id
-ORDER BY p.created_at ASC;
+-- =========================================================================================
+-- 043_remove_storage_trigger.sql
+-- Description: Supabase explicitly blocks direct deletion from storage.objects via SQL.
+--              We must drop the database triggers and handle storage deletion via the API.
+-- =========================================================================================
 
+-- Drop the trigger on media_assets that attempts to delete from storage.objects
+DROP TRIGGER IF EXISTS trg_delete_storage_object ON public.media_assets;
 
+-- Drop the function that attempts to delete from storage.objects
+DROP FUNCTION IF EXISTS public.delete_storage_object_on_asset_delete();
+-- Migration 045: Public campaigns for read-only share links
 
+-- Add is_public boolean to campaigns
+ALTER TABLE public.campaigns ADD COLUMN IF NOT EXISTS is_public BOOLEAN DEFAULT false;
 
-
--- =============================================
--- STEP 3: Verifikasi — tampilkan semua user yang terpengaruh
--- =============================================
-SELECT 
-  u.id,
-  u.email,
-  p.full_name,
-  p.role,
-  u.last_sign_in_at,
-  u.updated_at
-FROM auth.users u
-JOIN public.profiles p ON p.id = u.id
-ORDER BY u.updated_at DESC;
-
--- =============================================
--- 044: Global License Verification
--- Used to verify installation license globally (single-tenant)
--- =============================================
-
-CREATE OR REPLACE FUNCTION public.get_global_license_status()
-RETURNS json AS $$
+-- Update can_access_campaign to allow access if is_public is true
+CREATE OR REPLACE FUNCTION public.can_access_campaign(campaign_uuid uuid, user_uuid uuid)
+RETURNS BOOLEAN AS $$
 DECLARE
-  valid_plan text;
+  v_workspace_id uuid;
+  v_owner_id uuid;
+  v_is_public boolean;
 BEGIN
-  -- Look for ANY valid workspace license in the installation
-  SELECT license_plan INTO valid_plan
-  FROM public.workspaces
-  WHERE license_status = 'valid'
-  LIMIT 1;
+  -- Get campaign info once
+  SELECT workspace_id, owner_id, is_public INTO v_workspace_id, v_owner_id, v_is_public
+  FROM public.campaigns
+  WHERE id = campaign_uuid;
 
-  IF valid_plan IS NOT NULL THEN
-    RETURN json_build_object('valid', true, 'plan', valid_plan);
-  ELSE
-    RETURN json_build_object('valid', false);
+  -- If campaign not found
+  IF v_workspace_id IS NULL THEN
+    RETURN FALSE;
   END IF;
+
+  -- If campaign is public, anyone can access (read-only handled by context and RLS)
+  IF v_is_public THEN
+    RETURN TRUE;
+  END IF;
+  
+  -- If user_uuid is null but campaign is not public, deny
+  IF user_uuid IS NULL THEN
+    RETURN FALSE;
+  END IF;
+
+  -- Owner/admin/editor can access ALL campaigns in their workspace
+  IF public.is_workspace_editor(v_workspace_id, user_uuid) THEN
+    RETURN TRUE;
+  END IF;
+
+  -- Campaign owner can access
+  IF v_owner_id = user_uuid THEN
+    RETURN TRUE;
+  END IF;
+
+  -- Explicitly added to campaign_members
+  IF EXISTS (
+    SELECT 1 FROM public.campaign_members
+    WHERE campaign_id = campaign_uuid AND user_id = user_uuid
+  ) THEN
+    RETURN TRUE;
+  END IF;
+
+  -- Member of a team linked to this campaign via campaign_teams
+  IF EXISTS (
+    SELECT 1 FROM public.campaign_teams ct
+    JOIN public.team_members tm ON tm.team_id = ct.team_id
+    WHERE ct.campaign_id = campaign_uuid AND tm.user_id = user_uuid
+  ) THEN
+    RETURN TRUE;
+  END IF;
+
+  RETURN FALSE;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+
+-- Update get_campaign_access_context to handle null user_uuid and public campaigns
+CREATE OR REPLACE FUNCTION public.get_campaign_access_context(p_campaign_id uuid)
+RETURNS json
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_campaign record;
+  v_workspace record;
+  v_workspace_role text;
+  v_campaign_role text;
+  v_accessible boolean;
+BEGIN
+  -- Load Campaign first to check if it's public
+  SELECT * INTO v_campaign FROM public.campaigns WHERE id = p_campaign_id;
+  
+  IF v_campaign IS NULL THEN
+    RETURN json_build_object('accessible', false);
+  END IF;
+
+  -- Check explicit access (now handles public implicitly if we pass null user_id)
+  v_accessible := public.can_access_campaign(p_campaign_id, v_user_id);
+  
+  IF NOT v_accessible THEN
+    RETURN json_build_object('accessible', false);
+  END IF;
+
+  -- Load Workspace
+  SELECT id, name INTO v_workspace FROM public.workspaces WHERE id = v_campaign.workspace_id;
+  
+  -- Roles (handle unauthenticated safely)
+  IF v_user_id IS NOT NULL THEN
+    SELECT role INTO v_workspace_role FROM public.workspace_members 
+    WHERE workspace_id = v_campaign.workspace_id AND user_id = v_user_id AND status = 'active';
+    
+    SELECT role INTO v_campaign_role FROM public.campaign_members 
+    WHERE campaign_id = p_campaign_id AND user_id = v_user_id;
+  END IF;
+
+  RETURN json_build_object(
+    'accessible', true,
+    'campaign', row_to_json(v_campaign),
+    'workspace', row_to_json(v_workspace),
+    'workspace_role', COALESCE(v_workspace_role, 'none'),
+    'campaign_role', COALESCE(v_campaign_role, 'none'),
+    'can_manage', CASE WHEN v_user_id IS NULL THEN false ELSE public.can_manage_campaign(p_campaign_id, v_user_id) END,
+    'can_create_task', CASE WHEN v_user_id IS NULL THEN false ELSE public.can_create_task_in_campaign(p_campaign_id, v_user_id) END,
+    'is_readonly', CASE WHEN v_user_id IS NULL THEN true ELSE NOT public.can_create_task_in_campaign(p_campaign_id, v_user_id) AND NOT public.can_manage_campaign(p_campaign_id, v_user_id) END
+  );
+END;
+$$;
+
+-- Enable RLS read access for public campaigns to anon and authenticated users
+CREATE POLICY "public_campaigns_select" ON public.campaigns
+  FOR SELECT USING (is_public = true);
+
+CREATE POLICY "public_campaigns_sections_select" ON public.sections
+  FOR SELECT USING (
+    EXISTS (SELECT 1 FROM public.campaigns WHERE id = public.sections.campaign_id AND is_public = true)
+  );
+
+CREATE POLICY "public_campaigns_tasks_select" ON public.content_tasks
+  FOR SELECT USING (
+    EXISTS (SELECT 1 FROM public.campaigns WHERE id = public.content_tasks.campaign_id AND is_public = true)
+  );
+
+CREATE POLICY "public_campaigns_subtasks_select" ON public.task_subtasks
+  FOR SELECT USING (
+    EXISTS (SELECT 1 FROM public.campaigns WHERE id = public.task_subtasks.campaign_id AND is_public = true)
+  );
 -- Migration 046: Global License Check RPC
 -- Make get_global_license_status SECURITY DEFINER to allow new users to check 
 -- if the installation is globally licensed regardless of their workspace membership.
@@ -5426,6 +5414,38 @@ BEGIN
   RETURN v_result;
 END;
 $$;
+-- =========================================================================================
+-- MIGRATION: 048_secure_license_columns.sql
+-- PURPOSE: Prevent authenticated users from modifying their own license_plan and license_status
+-- =========================================================================================
+
+CREATE OR REPLACE FUNCTION public.protect_license_columns()
+RETURNS TRIGGER AS $$
+BEGIN
+  -- Check if the license columns are being modified
+  IF (NEW.license_plan IS DISTINCT FROM OLD.license_plan OR 
+      NEW.license_status IS DISTINCT FROM OLD.license_status) THEN
+    
+    -- If the role is a normal authenticated or anon user (from PostgREST)
+    IF current_setting('request.jwt.claim.role', true) IN ('authenticated', 'anon') THEN
+      -- Silently revert the license columns to their original values
+      -- This allows the rest of the UPDATE (e.g. workspace name change) to succeed
+      NEW.license_plan = OLD.license_plan;
+      NEW.license_status = OLD.license_status;
+    END IF;
+  END IF;
+  
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- Drop trigger if exists to allow re-running
+DROP TRIGGER IF EXISTS enforce_license_security ON public.workspaces;
+
+CREATE TRIGGER enforce_license_security
+BEFORE UPDATE ON public.workspaces
+FOR EACH ROW
+EXECUTE FUNCTION public.protect_license_columns();
 -- Migration 048: Sync profiles trigger
 -- Ensures that when an email or metadata is updated in auth.users, it syncs to public.profiles
 
@@ -5460,76 +5480,2171 @@ SET
   full_name = COALESCE(u.raw_user_meta_data->>'full_name', split_part(u.email, '@', 1))
 FROM auth.users u
 WHERE p.id = u.id AND (p.email != u.email OR p.email IS NULL);
-
-
--- Force schema cache reload
-NOTIFY pgrst, 'reload schema';
--- MIGRATION: 048_secure_license_columns.sql
--- PURPOSE: Prevent authenticated users from modifying their own license_plan and license_status
--- =========================================================================================
-
-CREATE OR REPLACE FUNCTION public.protect_license_columns()
-RETURNS TRIGGER AS $$
+-- Create or reuse a one-to-one private channel and atomically add both users.
+-- This avoids client-side inserts being rejected by chat_channel_members RLS.
+CREATE OR REPLACE FUNCTION public.get_or_create_private_channel(
+  p_workspace_id uuid,
+  p_target_user_id uuid,
+  p_encryption_key text
+)
+RETURNS public.chat_channels
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  caller_id uuid := auth.uid();
+  private_channel public.chat_channels;
+  caller_name text;
+  target_name text;
 BEGIN
-  -- Check if the license columns are being modified
-  IF (NEW.license_plan IS DISTINCT FROM OLD.license_plan OR 
-      NEW.license_status IS DISTINCT FROM OLD.license_status) THEN
-    
-    -- If the role is a normal authenticated or anon user (from PostgREST)
-    IF current_setting('request.jwt.claim.role', true) IN ('authenticated', 'anon') THEN
-      -- Silently revert the license columns to their original values
-      -- This allows the rest of the UPDATE (e.g. workspace name change) to succeed
-      NEW.license_plan = OLD.license_plan;
-      NEW.license_status = OLD.license_status;
-    END IF;
+  IF caller_id IS NULL OR p_target_user_id IS NULL OR caller_id = p_target_user_id THEN
+    RAISE EXCEPTION 'Invalid private chat participants';
   END IF;
-  
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
 
--- Drop trigger if exists to allow re-running
-DROP TRIGGER IF EXISTS enforce_license_security ON public.workspaces;
-
-CREATE TRIGGER enforce_license_security
-BEFORE UPDATE ON public.workspaces
-FOR EACH ROW
-EXECUTE FUNCTION public.protect_license_columns();
-
--- =========================================================================================
--- DELETE WORKSPACE RPC
--- =========================================================================================
--- This function securely deletes a workspace and all its related physical storage objects.
--- Relational data is automatically cleaned up by PostgreSQL ON DELETE CASCADE.
-CREATE OR REPLACE FUNCTION public.delete_workspace_data(target_workspace_id UUID)
-RETURNS void AS $$
-BEGIN
-  -- 1. Security Check: Ensure the caller is the owner of the workspace.
   IF NOT EXISTS (
     SELECT 1 FROM public.workspace_members
-    WHERE workspace_id = target_workspace_id
-      AND user_id = auth.uid()
-      AND role = 'owner'
+    WHERE workspace_id = p_workspace_id AND user_id = caller_id AND status = 'active'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.workspace_members
+    WHERE workspace_id = p_workspace_id AND user_id = p_target_user_id AND status = 'active'
   ) THEN
-    RAISE EXCEPTION 'Access denied: Only workspace owners can delete a workspace.';
+    RAISE EXCEPTION 'Both users must be active workspace members';
   END IF;
 
-  -- 2. Delete all files in media-assets bucket for this workspace
-  DELETE FROM storage.objects 
-  WHERE bucket_id = 'media-assets' 
-  AND name LIKE target_workspace_id::text || '/%';
+  PERFORM pg_advisory_xact_lock(
+    hashtextextended(
+      p_workspace_id::text || ':' || LEAST(caller_id::text, p_target_user_id::text) || ':' || GREATEST(caller_id::text, p_target_user_id::text),
+      0
+    )
+  );
 
-  -- 3. Delete all files in chat-attachments bucket for this workspace
-  DELETE FROM storage.objects 
-  WHERE bucket_id = 'chat-attachments' 
-  AND name LIKE target_workspace_id::text || '/%';
+  SELECT channel.* INTO private_channel
+  FROM public.chat_channels channel
+  WHERE channel.workspace_id = p_workspace_id
+    AND channel.channel_type = 'private'
+    AND jsonb_typeof(channel.metadata->'dm_user_ids') = 'array'
+    AND jsonb_array_length(channel.metadata->'dm_user_ids') = 2
+    AND channel.metadata->'dm_user_ids' ? caller_id::text
+    AND channel.metadata->'dm_user_ids' ? p_target_user_id::text
+  ORDER BY channel.created_at
+  LIMIT 1;
 
-  -- 4. Delete all files in report-exports bucket for this workspace
-  DELETE FROM storage.objects 
-  WHERE bucket_id = 'report-exports' 
-  AND name LIKE target_workspace_id::text || '/%';
+  IF private_channel.id IS NULL THEN
+    SELECT COALESCE(full_name, 'User') INTO caller_name FROM public.profiles WHERE id = caller_id;
+    SELECT COALESCE(full_name, 'User') INTO target_name FROM public.profiles WHERE id = p_target_user_id;
 
-  -- 5. Delete the workspace (Cascades to all tables: campaigns, tasks, messages, etc.)
-  DELETE FROM public.workspaces WHERE id = target_workspace_id;
+    INSERT INTO public.chat_channels (
+      workspace_id, name, description, channel_type, is_private, created_by, metadata
+    ) VALUES (
+      p_workspace_id,
+      split_part(caller_name, ' ', 1) || ' & ' || split_part(target_name, ' ', 1),
+      'Direct message thread',
+      'private',
+      true,
+      caller_id,
+      jsonb_build_object(
+        'dm_user_ids', jsonb_build_array(caller_id, p_target_user_id),
+        'encryption_key', p_encryption_key
+      )
+    )
+    RETURNING * INTO private_channel;
+  END IF;
+
+  INSERT INTO public.chat_channel_members (workspace_id, channel_id, user_id, role)
+  VALUES
+    (p_workspace_id, private_channel.id, caller_id, 'owner'),
+    (p_workspace_id, private_channel.id, p_target_user_id, 'member')
+  ON CONFLICT (channel_id, user_id) DO NOTHING;
+
+  RETURN private_channel;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_or_create_private_channel(uuid, uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_or_create_private_channel(uuid, uuid, text) TO authenticated;
+
+-- Repair private channels created by the old client flow where adding the
+-- second participant was silently rejected by RLS.
+INSERT INTO public.chat_channel_members (workspace_id, channel_id, user_id, role)
+SELECT
+  channel.workspace_id,
+  channel.id,
+  participant.user_id,
+  CASE WHEN participant.user_id = channel.created_by THEN 'owner' ELSE 'member' END
+FROM public.chat_channels channel
+CROSS JOIN LATERAL (
+  SELECT participant_id::uuid AS user_id
+  FROM jsonb_array_elements_text(
+    CASE
+      WHEN jsonb_typeof(channel.metadata->'dm_user_ids') = 'array' THEN channel.metadata->'dm_user_ids'
+      ELSE '[]'::jsonb
+    END
+  ) AS participant_ids(participant_id)
+) participant
+JOIN public.workspace_members workspace_member
+  ON workspace_member.workspace_id = channel.workspace_id
+ AND workspace_member.user_id = participant.user_id
+ AND workspace_member.status = 'active'
+WHERE channel.channel_type = 'private'
+  AND jsonb_typeof(channel.metadata->'dm_user_ids') = 'array'
+  AND jsonb_array_length(channel.metadata->'dm_user_ids') = 2
+  AND channel.created_by::text IN (
+    SELECT jsonb_array_elements_text(channel.metadata->'dm_user_ids')
+  )
+ON CONFLICT (channel_id, user_id) DO NOTHING;
+-- MediaFlow Pro comprehensive remediation (additive / re-runnable)
+-- Fixes private-chat isolation, missing chat RPCs, workspace bootstrap drift,
+-- log/ticket spoofing, context-channel races, and public Supabase buckets.
+
+-- ---------------------------------------------------------------------------
+-- 1. Workspace/bootstrap functions missing from some installer bundles
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.get_global_license_status()
+RETURNS json
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  valid_plan text;
+BEGIN
+  SELECT license_plan INTO valid_plan
+  FROM public.workspaces
+  WHERE license_status = 'valid'
+  ORDER BY created_at
+  LIMIT 1;
+
+  RETURN CASE
+    WHEN valid_plan IS NULL THEN json_build_object('valid', false)
+    ELSE json_build_object('valid', true, 'plan', valid_plan)
+  END;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_global_license_status() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_global_license_status() TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.get_or_create_my_workspace()
+RETURNS json
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_workspace_id uuid;
+  v_workspace_name text;
+  v_workspace_slug text;
+  v_result json;
+  v_profile record;
+BEGIN
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'Authentication required';
+  END IF;
+
+  SELECT id, email, full_name INTO v_profile
+  FROM public.profiles
+  WHERE id = v_user_id;
+
+  -- Reuse an invited workspace instead of silently creating an empty personal
+  -- workspace. Prefer owner/admin roles and then the oldest membership.
+  SELECT workspace_id INTO v_workspace_id
+  FROM public.workspace_members
+  WHERE user_id = v_user_id AND status = 'active'
+  ORDER BY
+    CASE role WHEN 'owner' THEN 1 WHEN 'admin' THEN 2 WHEN 'editor' THEN 3 ELSE 4 END,
+    created_at ASC
+  LIMIT 1;
+
+  IF v_workspace_id IS NULL THEN
+    IF v_profile.id IS NULL THEN
+      RAISE EXCEPTION 'Profile not found';
+    END IF;
+
+    v_workspace_name := COALESCE(NULLIF(v_profile.full_name, ''), split_part(v_profile.email, '@', 1), 'User') || '''s Workspace';
+    v_workspace_slug := lower(regexp_replace(COALESCE(NULLIF(v_profile.full_name, ''), split_part(v_profile.email, '@', 1), 'workspace'), '[^a-zA-Z0-9]', '-', 'g'))
+      || '-' || extract(epoch from clock_timestamp())::bigint;
+
+    INSERT INTO public.workspaces (name, slug, owner_id)
+    VALUES (v_workspace_name, v_workspace_slug, v_user_id)
+    RETURNING id INTO v_workspace_id;
+
+    INSERT INTO public.workspace_members (workspace_id, user_id, role, status, invite_source)
+    VALUES (v_workspace_id, v_user_id, 'owner', 'active', 'self_registered')
+    ON CONFLICT (workspace_id, user_id) DO UPDATE
+      SET role = 'owner', status = 'active';
+  END IF;
+
+  SELECT row_to_json(result_row) INTO v_result
+  FROM (
+    SELECT workspace.*, member.role AS member_role
+    FROM public.workspaces workspace
+    JOIN public.workspace_members member
+      ON member.workspace_id = workspace.id
+     AND member.user_id = v_user_id
+     AND member.status = 'active'
+    WHERE workspace.id = v_workspace_id
+  ) result_row;
+
+  RETURN v_result;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_or_create_my_workspace() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_or_create_my_workspace() TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.handle_user_update()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  UPDATE public.profiles
+  SET
+    email = NEW.email,
+    full_name = COALESCE(NULLIF(NEW.raw_user_meta_data->>'full_name', ''), full_name, split_part(NEW.email, '@', 1)),
+    avatar_url = COALESCE(NULLIF(NEW.raw_user_meta_data->>'avatar_url', ''), avatar_url),
+    updated_at = now()
+  WHERE id = NEW.id;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_updated ON auth.users;
+CREATE TRIGGER on_auth_user_updated
+  AFTER UPDATE OF email, raw_user_meta_data ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_user_update();
+
+-- ---------------------------------------------------------------------------
+-- 2. Chat authorization helpers and strict private-channel RLS
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.can_access_chat_channel(channel_uuid uuid, user_uuid uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  channel_record public.chat_channels%ROWTYPE;
+BEGIN
+  IF user_uuid IS NULL THEN
+    RETURN false;
+  END IF;
+
+  SELECT * INTO channel_record
+  FROM public.chat_channels
+  WHERE id = channel_uuid;
+
+  IF channel_record.id IS NULL THEN
+    RETURN false;
+  END IF;
+
+  -- Private means participants only. Workspace roles never bypass this branch.
+  IF channel_record.channel_type = 'private' OR channel_record.is_private THEN
+    RETURN EXISTS (
+      SELECT 1 FROM public.chat_channel_members member
+      WHERE member.channel_id = channel_uuid AND member.user_id = user_uuid
+    );
+  END IF;
+
+  IF public.is_workspace_editor(channel_record.workspace_id, user_uuid) THEN
+    RETURN true;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.chat_channel_members member
+    WHERE member.channel_id = channel_uuid AND member.user_id = user_uuid
+  ) THEN
+    RETURN true;
+  END IF;
+
+  IF channel_record.channel_type = 'workspace' THEN
+    RETURN public.is_workspace_member(channel_record.workspace_id, user_uuid);
+  END IF;
+
+  IF channel_record.channel_type = 'campaign' AND channel_record.campaign_id IS NOT NULL THEN
+    RETURN public.can_access_campaign(channel_record.campaign_id, user_uuid);
+  END IF;
+
+  IF channel_record.channel_type = 'team' AND channel_record.team_id IS NOT NULL THEN
+    RETURN EXISTS (
+      SELECT 1 FROM public.team_members team_member
+      WHERE team_member.team_id = channel_record.team_id AND team_member.user_id = user_uuid
+    );
+  END IF;
+
+  IF channel_record.context_type IS NOT NULL AND channel_record.context_id IS NOT NULL THEN
+    RETURN public.can_access_chat_context(
+      channel_record.workspace_id,
+      channel_record.context_type,
+      channel_record.context_id,
+      user_uuid
+    );
+  END IF;
+
+  RETURN false;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.can_access_chat_channel(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.can_access_chat_channel(uuid, uuid) TO authenticated;
+
+DROP POLICY IF EXISTS chat_channels_select ON public.chat_channels;
+CREATE POLICY chat_channels_select ON public.chat_channels
+  FOR SELECT TO authenticated
+  USING (public.can_access_chat_channel(id, auth.uid()));
+
+DROP POLICY IF EXISTS chat_channels_insert ON public.chat_channels;
+CREATE POLICY chat_channels_insert ON public.chat_channels
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    created_by = auth.uid()
+    AND channel_type <> 'private'
+    AND is_private = false
+    AND public.is_workspace_member(workspace_id, auth.uid())
+    AND (
+      context_type IS NULL
+      OR public.can_access_chat_context(workspace_id, context_type, context_id, auth.uid())
+    )
+  );
+
+DROP POLICY IF EXISTS chat_channels_update ON public.chat_channels;
+CREATE POLICY chat_channels_update ON public.chat_channels
+  FOR UPDATE TO authenticated
+  USING (
+    public.can_access_chat_channel(id, auth.uid())
+    AND (
+      ((channel_type = 'private' OR is_private) AND created_by = auth.uid())
+      OR ((channel_type <> 'private' AND NOT is_private) AND (
+        created_by = auth.uid() OR public.is_workspace_editor(workspace_id, auth.uid())
+      ))
+    )
+  )
+  WITH CHECK (
+    workspace_id IS NOT NULL
+    AND (
+      ((channel_type = 'private' OR is_private) AND created_by = auth.uid())
+      OR ((channel_type <> 'private' AND NOT is_private) AND (
+        created_by = auth.uid() OR public.is_workspace_editor(workspace_id, auth.uid())
+      ))
+    )
+  );
+
+DROP POLICY IF EXISTS chat_channels_delete ON public.chat_channels;
+CREATE POLICY chat_channels_delete ON public.chat_channels
+  FOR DELETE TO authenticated
+  USING (
+    public.can_access_chat_channel(id, auth.uid())
+    AND (
+      ((channel_type = 'private' OR is_private) AND created_by = auth.uid())
+      OR ((channel_type <> 'private' AND NOT is_private) AND (
+        created_by = auth.uid() OR public.is_workspace_editor(workspace_id, auth.uid())
+      ))
+    )
+  );
+
+CREATE OR REPLACE FUNCTION public.protect_chat_scope_columns()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF current_setting('request.jwt.claim.role', true) IN ('authenticated', 'anon')
+     AND (
+       NEW.workspace_id IS DISTINCT FROM OLD.workspace_id
+       OR NEW.created_by IS DISTINCT FROM OLD.created_by
+       OR NEW.channel_type IS DISTINCT FROM OLD.channel_type
+       OR NEW.is_private IS DISTINCT FROM OLD.is_private
+       OR NEW.context_type IS DISTINCT FROM OLD.context_type
+       OR NEW.context_id IS DISTINCT FROM OLD.context_id
+       OR NEW.campaign_id IS DISTINCT FROM OLD.campaign_id
+       OR NEW.team_id IS DISTINCT FROM OLD.team_id
+     ) THEN
+    RAISE EXCEPTION 'Chat channel scope cannot be changed';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS protect_chat_scope ON public.chat_channels;
+CREATE TRIGGER protect_chat_scope
+  BEFORE UPDATE ON public.chat_channels
+  FOR EACH ROW EXECUTE FUNCTION public.protect_chat_scope_columns();
+
+CREATE OR REPLACE FUNCTION public.protect_chat_message_scope_columns()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF current_setting('request.jwt.claim.role', true) IN ('authenticated', 'anon')
+     AND (
+       NEW.workspace_id IS DISTINCT FROM OLD.workspace_id
+       OR NEW.channel_id IS DISTINCT FROM OLD.channel_id
+       OR NEW.sender_id IS DISTINCT FROM OLD.sender_id
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at
+     ) THEN
+    RAISE EXCEPTION 'Chat message ownership and scope cannot be changed';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS protect_chat_message_scope ON public.chat_messages;
+CREATE TRIGGER protect_chat_message_scope
+  BEFORE UPDATE ON public.chat_messages
+  FOR EACH ROW EXECUTE FUNCTION public.protect_chat_message_scope_columns();
+
+DROP POLICY IF EXISTS chat_channel_members_select ON public.chat_channel_members;
+CREATE POLICY chat_channel_members_select ON public.chat_channel_members
+  FOR SELECT TO authenticated
+  USING (public.can_access_chat_channel(channel_id, auth.uid()));
+
+DROP POLICY IF EXISTS chat_channel_members_insert ON public.chat_channel_members;
+CREATE POLICY chat_channel_members_insert ON public.chat_channel_members
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.chat_channels channel
+      WHERE channel.id = channel_id
+        AND channel.channel_type <> 'private'
+        AND channel.is_private = false
+        AND (
+          user_id = auth.uid()
+          OR public.is_workspace_editor(channel.workspace_id, auth.uid())
+        )
+    )
+  );
+
+DROP POLICY IF EXISTS chat_channel_members_update ON public.chat_channel_members;
+CREATE POLICY chat_channel_members_update ON public.chat_channel_members
+  FOR UPDATE TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.chat_channels channel
+      WHERE channel.id = channel_id
+        AND channel.channel_type <> 'private'
+        AND channel.is_private = false
+        AND public.is_workspace_editor(channel.workspace_id, auth.uid())
+    )
+  );
+
+DROP POLICY IF EXISTS chat_channel_members_delete ON public.chat_channel_members;
+CREATE POLICY chat_channel_members_delete ON public.chat_channel_members
+  FOR DELETE TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR EXISTS (
+      SELECT 1 FROM public.chat_channels channel
+      WHERE channel.id = channel_id
+        AND channel.channel_type <> 'private'
+        AND channel.is_private = false
+        AND public.is_workspace_editor(channel.workspace_id, auth.uid())
+    )
+  );
+
+DROP POLICY IF EXISTS chat_messages_select ON public.chat_messages;
+CREATE POLICY chat_messages_select ON public.chat_messages
+  FOR SELECT TO authenticated
+  USING (public.can_access_chat_channel(channel_id, auth.uid()));
+
+DROP POLICY IF EXISTS chat_messages_insert ON public.chat_messages;
+CREATE POLICY chat_messages_insert ON public.chat_messages
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    sender_id = auth.uid()
+    AND public.can_access_chat_channel(channel_id, auth.uid())
+    AND EXISTS (
+      SELECT 1 FROM public.chat_channels channel
+      WHERE channel.id = channel_id AND channel.workspace_id = workspace_id
+    )
+  );
+
+DROP POLICY IF EXISTS chat_messages_update ON public.chat_messages;
+CREATE POLICY chat_messages_update ON public.chat_messages
+  FOR UPDATE TO authenticated
+  USING (sender_id = auth.uid() AND public.can_access_chat_channel(channel_id, auth.uid()))
+  WITH CHECK (sender_id = auth.uid() AND public.can_access_chat_channel(channel_id, auth.uid()));
+
+DROP POLICY IF EXISTS chat_messages_delete ON public.chat_messages;
+CREATE POLICY chat_messages_delete ON public.chat_messages
+  FOR DELETE TO authenticated
+  USING (
+    sender_id = auth.uid()
+    OR EXISTS (
+      SELECT 1 FROM public.chat_channels channel
+      WHERE channel.id = channel_id
+        AND channel.channel_type <> 'private'
+        AND channel.is_private = false
+        AND public.is_workspace_admin(channel.workspace_id, auth.uid())
+    )
+  );
+
+DROP POLICY IF EXISTS chat_message_reactions_select ON public.chat_message_reactions;
+CREATE POLICY chat_message_reactions_select ON public.chat_message_reactions
+  FOR SELECT TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.chat_messages message
+      WHERE message.id = message_id
+        AND public.can_access_chat_channel(message.channel_id, auth.uid())
+    )
+  );
+
+DROP POLICY IF EXISTS chat_message_reactions_insert ON public.chat_message_reactions;
+CREATE POLICY chat_message_reactions_insert ON public.chat_message_reactions
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    user_id = auth.uid()
+    AND EXISTS (
+      SELECT 1 FROM public.chat_messages message
+      WHERE message.id = message_id
+        AND public.can_access_chat_channel(message.channel_id, auth.uid())
+    )
+  );
+
+-- ---------------------------------------------------------------------------
+-- 3. Atomic private/context channel creation and message hiding
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.get_or_create_private_channel(
+  p_workspace_id uuid,
+  p_target_user_id uuid,
+  p_encryption_key text
+)
+RETURNS public.chat_channels
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  caller_id uuid := auth.uid();
+  private_channel public.chat_channels;
+  caller_name text;
+  target_name text;
+BEGIN
+  IF caller_id IS NULL OR p_target_user_id IS NULL OR caller_id = p_target_user_id THEN
+    RAISE EXCEPTION 'Invalid private chat participants';
+  END IF;
+
+  IF NOT public.is_workspace_member(p_workspace_id, caller_id)
+     OR NOT public.is_workspace_member(p_workspace_id, p_target_user_id) THEN
+    RAISE EXCEPTION 'Both users must be active workspace members';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended(
+    p_workspace_id::text || ':' || least(caller_id::text, p_target_user_id::text) || ':' || greatest(caller_id::text, p_target_user_id::text),
+    0
+  ));
+
+  SELECT channel.* INTO private_channel
+  FROM public.chat_channels channel
+  WHERE channel.workspace_id = p_workspace_id
+    AND channel.channel_type = 'private'
+    AND jsonb_typeof(channel.metadata->'dm_user_ids') = 'array'
+    AND jsonb_array_length(channel.metadata->'dm_user_ids') = 2
+    AND channel.metadata->'dm_user_ids' ? caller_id::text
+    AND channel.metadata->'dm_user_ids' ? p_target_user_id::text
+  ORDER BY channel.created_at
+  LIMIT 1;
+
+  IF private_channel.id IS NULL THEN
+    SELECT COALESCE(NULLIF(full_name, ''), 'User') INTO caller_name FROM public.profiles WHERE id = caller_id;
+    SELECT COALESCE(NULLIF(full_name, ''), 'User') INTO target_name FROM public.profiles WHERE id = p_target_user_id;
+
+    INSERT INTO public.chat_channels (
+      workspace_id, name, description, channel_type, is_private, created_by, context_type, context_id, metadata
+    ) VALUES (
+      p_workspace_id,
+      split_part(caller_name, ' ', 1) || ' & ' || split_part(target_name, ' ', 1),
+      'Direct message thread',
+      'private',
+      true,
+      caller_id,
+      'private',
+      gen_random_uuid(),
+      jsonb_build_object(
+        'dm_user_ids', jsonb_build_array(caller_id, p_target_user_id),
+        'encryption_key', p_encryption_key
+      )
+    )
+    RETURNING * INTO private_channel;
+  END IF;
+
+  INSERT INTO public.chat_channel_members (workspace_id, channel_id, user_id, role)
+  VALUES
+    (p_workspace_id, private_channel.id, caller_id, 'owner'),
+    (p_workspace_id, private_channel.id, p_target_user_id, 'member')
+  ON CONFLICT (channel_id, user_id) DO NOTHING;
+
+  RETURN private_channel;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_or_create_private_channel(uuid, uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_or_create_private_channel(uuid, uuid, text) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.get_or_create_context_channel(
+  p_workspace_id uuid,
+  p_context_type text,
+  p_context_id uuid,
+  p_name text,
+  p_description text,
+  p_channel_type text,
+  p_campaign_id uuid DEFAULT NULL,
+  p_team_id uuid DEFAULT NULL,
+  p_encryption_key text DEFAULT NULL
+)
+RETURNS public.chat_channels
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  caller_id uuid := auth.uid();
+  context_channel public.chat_channels;
+BEGIN
+  IF caller_id IS NULL OR p_context_id IS NULL OR p_context_type IS NULL THEN
+    RAISE EXCEPTION 'Invalid chat context';
+  END IF;
+
+  IF NOT public.can_access_chat_context(p_workspace_id, p_context_type, p_context_id, caller_id) THEN
+    RAISE EXCEPTION 'Chat context access denied';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended(
+    p_workspace_id::text || ':' || p_context_type || ':' || p_context_id::text,
+    0
+  ));
+
+  SELECT channel.* INTO context_channel
+  FROM public.chat_channels channel
+  WHERE channel.workspace_id = p_workspace_id
+    AND channel.context_type = p_context_type
+    AND channel.context_id = p_context_id
+    AND channel.channel_type <> 'private'
+  ORDER BY channel.created_at
+  LIMIT 1;
+
+  IF context_channel.id IS NULL THEN
+    INSERT INTO public.chat_channels (
+      workspace_id, name, description, channel_type, is_private, created_by,
+      context_type, context_id, campaign_id, team_id, metadata
+    ) VALUES (
+      p_workspace_id,
+      left(COALESCE(NULLIF(p_name, ''), p_context_type || '-' || left(p_context_id::text, 8)), 50),
+      p_description,
+      CASE WHEN p_channel_type IN ('workspace', 'campaign', 'team') THEN p_channel_type ELSE 'workspace' END,
+      false,
+      caller_id,
+      p_context_type,
+      p_context_id,
+      p_campaign_id,
+      p_team_id,
+      CASE WHEN p_encryption_key IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('encryption_key', p_encryption_key) END
+    ) RETURNING * INTO context_channel;
+  END IF;
+
+  INSERT INTO public.chat_channel_members (workspace_id, channel_id, user_id, role)
+  VALUES (p_workspace_id, context_channel.id, caller_id, 'member')
+  ON CONFLICT (channel_id, user_id) DO NOTHING;
+
+  RETURN context_channel;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_or_create_context_channel(uuid, text, uuid, text, text, text, uuid, uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_or_create_context_channel(uuid, text, uuid, text, text, text, uuid, uuid, text) TO authenticated;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.chat_channels
+    WHERE channel_type <> 'private' AND context_type IS NOT NULL AND context_id IS NOT NULL
+    GROUP BY workspace_id, context_type, context_id
+    HAVING count(*) > 1
+  ) THEN
+    CREATE UNIQUE INDEX IF NOT EXISTS chat_channels_unique_context
+      ON public.chat_channels(workspace_id, context_type, context_id)
+      WHERE channel_type <> 'private' AND context_type IS NOT NULL AND context_id IS NOT NULL;
+  ELSE
+    RAISE NOTICE 'Context channel duplicates exist; application RPC will reuse the oldest channel. Review duplicates before adding the unique index.';
+  END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.hide_chat_message(p_message_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  caller_id uuid := auth.uid();
+  target_channel_id uuid;
+BEGIN
+  SELECT channel_id INTO target_channel_id
+  FROM public.chat_messages
+  WHERE id = p_message_id;
+
+  IF caller_id IS NULL OR target_channel_id IS NULL
+     OR NOT public.can_access_chat_channel(target_channel_id, caller_id) THEN
+    RAISE EXCEPTION 'Message access denied';
+  END IF;
+
+  UPDATE public.chat_messages
+  SET metadata = jsonb_set(
+    COALESCE(metadata, '{}'::jsonb),
+    '{deleted_for}',
+    COALESCE(metadata->'deleted_for', '[]'::jsonb) || to_jsonb(caller_id::text),
+    true
+  )
+  WHERE id = p_message_id
+    AND NOT (COALESCE(metadata->'deleted_for', '[]'::jsonb) ? caller_id::text);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.hide_chat_message(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.hide_chat_message(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.hide_chat_channel_history(p_channel_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  caller_id uuid := auth.uid();
+BEGIN
+  IF caller_id IS NULL OR NOT public.can_access_chat_channel(p_channel_id, caller_id) THEN
+    RAISE EXCEPTION 'Channel access denied';
+  END IF;
+
+  UPDATE public.chat_messages
+  SET metadata = jsonb_set(
+    COALESCE(metadata, '{}'::jsonb),
+    '{deleted_for}',
+    COALESCE(metadata->'deleted_for', '[]'::jsonb) || to_jsonb(caller_id::text),
+    true
+  )
+  WHERE channel_id = p_channel_id
+    AND NOT (COALESCE(metadata->'deleted_for', '[]'::jsonb) ? caller_id::text);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.hide_chat_channel_history(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.hide_chat_channel_history(uuid) TO authenticated;
+
+-- Repair membership rows for legacy private channels. No message/channel is deleted.
+INSERT INTO public.chat_channel_members (workspace_id, channel_id, user_id, role)
+SELECT
+  channel.workspace_id,
+  channel.id,
+  participant.user_id,
+  CASE WHEN participant.user_id = channel.created_by THEN 'owner' ELSE 'member' END
+FROM public.chat_channels channel
+CROSS JOIN LATERAL (
+  SELECT participant_id::uuid AS user_id
+  FROM jsonb_array_elements_text(
+    CASE
+      WHEN jsonb_typeof(channel.metadata->'dm_user_ids') = 'array' THEN channel.metadata->'dm_user_ids'
+      ELSE '[]'::jsonb
+    END
+  ) AS participant_ids(participant_id)
+) participant
+JOIN public.workspace_members workspace_member
+  ON workspace_member.workspace_id = channel.workspace_id
+ AND workspace_member.user_id = participant.user_id
+ AND workspace_member.status = 'active'
+WHERE channel.channel_type = 'private'
+  AND jsonb_typeof(channel.metadata->'dm_user_ids') = 'array'
+  AND jsonb_array_length(channel.metadata->'dm_user_ids') = 2
+ON CONFLICT (channel_id, user_id) DO NOTHING;
+
+-- ---------------------------------------------------------------------------
+-- 4. Prevent forged error logs and support tickets
+-- ---------------------------------------------------------------------------
+
+DROP POLICY IF EXISTS "Users can insert system error logs" ON public.system_error_logs;
+CREATE POLICY "Users can insert their own system error logs" ON public.system_error_logs
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    user_id = auth.uid()
+    AND (workspace_id IS NULL OR public.is_workspace_member(workspace_id, auth.uid()))
+  );
+
+DROP POLICY IF EXISTS "Authenticated users can insert tickets" ON public.support_tickets;
+CREATE POLICY "Users can insert their own tickets" ON public.support_tickets
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    user_id = auth.uid()
+    AND workspace_id IS NOT NULL
+    AND public.is_workspace_member(workspace_id, auth.uid())
+  );
+
+CREATE TABLE IF NOT EXISTS public.integration_request_log (
+  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  workspace_id uuid REFERENCES public.workspaces(id) ON DELETE CASCADE,
+  user_id uuid REFERENCES public.profiles(id) ON DELETE CASCADE,
+  operation text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS integration_request_log_lookup
+  ON public.integration_request_log(workspace_id, user_id, operation, created_at DESC);
+
+ALTER TABLE public.integration_request_log ENABLE ROW LEVEL SECURITY;
+-- Deliberately no client policies: only service-role Edge Functions use this table.
+
+CREATE TABLE IF NOT EXISTS public.user_integration_secrets (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id uuid NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  provider text NOT NULL,
+  api_key text,
+  relay_keys jsonb NOT NULL DEFAULT '[]'::jsonb,
+  relay_enabled boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(workspace_id, user_id, provider)
+);
+
+ALTER TABLE public.user_integration_secrets ENABLE ROW LEVEL SECURITY;
+-- Deliberately no direct client policies. Credentials are written via the
+-- narrow SECURITY DEFINER RPC and read only by the server-side AI proxy.
+
+CREATE OR REPLACE FUNCTION public.set_my_gemini_credentials(
+  p_workspace_id uuid,
+  p_api_key text,
+  p_relay_keys jsonb DEFAULT NULL,
+  p_relay_enabled boolean DEFAULT false
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  caller_id uuid := auth.uid();
+  normalized_key text := NULLIF(btrim(COALESCE(p_api_key, '')), '');
+  normalized_relay jsonb := CASE
+    WHEN p_relay_keys IS NULL THEN NULL
+    WHEN jsonb_typeof(p_relay_keys) = 'array' THEN p_relay_keys
+    ELSE '[]'::jsonb
+  END;
+BEGIN
+  IF caller_id IS NULL OR NOT public.is_workspace_member(p_workspace_id, caller_id) THEN
+    RAISE EXCEPTION 'Workspace access denied';
+  END IF;
+
+  IF normalized_key IS NOT NULL AND length(normalized_key) < 10 THEN
+    RAISE EXCEPTION 'Invalid Gemini API key';
+  END IF;
+
+  INSERT INTO public.user_integration_secrets (
+    workspace_id, user_id, provider, api_key, relay_keys, relay_enabled, updated_at
+  ) VALUES (
+    p_workspace_id, caller_id, 'gemini', normalized_key, COALESCE(normalized_relay, '[]'::jsonb), p_relay_enabled, now()
+  )
+  ON CONFLICT (workspace_id, user_id, provider) DO UPDATE SET
+    api_key = COALESCE(EXCLUDED.api_key, user_integration_secrets.api_key),
+    relay_keys = CASE
+      WHEN p_relay_keys IS NULL THEN user_integration_secrets.relay_keys
+      ELSE EXCLUDED.relay_keys
+    END,
+    relay_enabled = EXCLUDED.relay_enabled,
+    updated_at = now();
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.set_my_gemini_credentials(uuid, text, jsonb, boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.set_my_gemini_credentials(uuid, text, jsonb, boolean) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.clear_my_gemini_credentials(p_workspace_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.is_workspace_member(p_workspace_id, auth.uid()) THEN
+    RAISE EXCEPTION 'Workspace access denied';
+  END IF;
+  DELETE FROM public.user_integration_secrets
+  WHERE workspace_id = p_workspace_id AND user_id = auth.uid() AND provider = 'gemini';
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.clear_my_gemini_credentials(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.clear_my_gemini_credentials(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.get_my_gemini_status(p_workspace_id uuid)
+RETURNS json
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  caller_id uuid := auth.uid();
+  secret_record record;
+BEGIN
+  IF caller_id IS NULL OR NOT public.is_workspace_member(p_workspace_id, caller_id) THEN
+    RAISE EXCEPTION 'Workspace access denied';
+  END IF;
+
+  SELECT api_key, relay_keys, relay_enabled INTO secret_record
+  FROM public.user_integration_secrets
+  WHERE workspace_id = p_workspace_id AND user_id = caller_id AND provider = 'gemini';
+
+  RETURN json_build_object(
+    'configured', COALESCE(length(secret_record.api_key) >= 10, false),
+    'relay_enabled', COALESCE(secret_record.relay_enabled, false),
+    'relay_key_count', COALESCE(jsonb_array_length(secret_record.relay_keys), 0)
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_my_gemini_status(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_my_gemini_status(uuid) TO authenticated;
+
+-- One-time migration from legacy browser-readable preferences.
+INSERT INTO public.user_integration_secrets (
+  workspace_id, user_id, provider, api_key, relay_keys, relay_enabled
+)
+SELECT
+  workspace_id,
+  user_id,
+  'gemini',
+  NULLIF(preferences->>'gemini_api_key', ''),
+  CASE
+    WHEN jsonb_typeof(preferences->'gemini_relay_keys') = 'array' THEN preferences->'gemini_relay_keys'
+    ELSE '[]'::jsonb
+  END,
+  COALESCE((preferences->>'gemini_relay_enabled')::boolean, false)
+FROM public.user_preferences
+WHERE NULLIF(preferences->>'gemini_api_key', '') IS NOT NULL
+   OR jsonb_typeof(preferences->'gemini_relay_keys') = 'array'
+ON CONFLICT (workspace_id, user_id, provider) DO UPDATE SET
+  api_key = COALESCE(EXCLUDED.api_key, user_integration_secrets.api_key),
+  relay_keys = CASE
+    WHEN jsonb_array_length(EXCLUDED.relay_keys) > 0 THEN EXCLUDED.relay_keys
+    ELSE user_integration_secrets.relay_keys
+  END,
+  relay_enabled = EXCLUDED.relay_enabled,
+  updated_at = now();
+
+UPDATE public.user_preferences
+SET preferences = preferences - 'gemini_api_key' - 'gemini_relay_keys', updated_at = now()
+WHERE preferences ? 'gemini_api_key' OR preferences ? 'gemini_relay_keys';
+
+-- ---------------------------------------------------------------------------
+-- 5. Supabase file buckets: private data must require an authenticated policy
+-- ---------------------------------------------------------------------------
+
+UPDATE storage.buckets
+SET public = false
+WHERE id IN ('chat-attachments', 'report-exports');
+
+-- `media-assets` is retained as a legacy public bucket because it currently
+-- also stores public workspace SEO/branding URLs. New private collaboration
+-- uploads should use chat-attachments (private) or a future dedicated private
+-- media bucket; flipping this legacy bucket in-place would break stored URLs.
+
+DROP POLICY IF EXISTS "chat_attachments_select" ON storage.objects;
+CREATE POLICY "chat_attachments_select" ON storage.objects
+  FOR SELECT TO authenticated
+  USING (
+    bucket_id = 'chat-attachments'
+    AND public.is_workspace_member(
+      CASE
+        WHEN (string_to_array(name, '/'))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          THEN (string_to_array(name, '/'))[1]::uuid
+        ELSE NULL
+      END,
+      auth.uid()
+    )
+    AND (
+      -- New format: workspace/channel/uploader/file.
+      (
+        array_length(string_to_array(name, '/'), 1) >= 4
+        AND (string_to_array(name, '/'))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        AND public.can_access_chat_channel((string_to_array(name, '/'))[2]::uuid, auth.uid())
+      )
+      -- Legacy two-segment paths remain readable to workspace members so old
+      -- messages do not break. All new uploads use the scoped format above.
+      OR array_length(string_to_array(name, '/'), 1) = 2
+    )
+  );
+
+DROP POLICY IF EXISTS "chat_attachments_insert" ON storage.objects;
+CREATE POLICY "chat_attachments_insert" ON storage.objects
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    bucket_id = 'chat-attachments'
+    AND array_length(string_to_array(name, '/'), 1) >= 4
+    AND (string_to_array(name, '/'))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    AND (string_to_array(name, '/'))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    AND (string_to_array(name, '/'))[3] = auth.uid()::text
+    AND public.is_workspace_member((string_to_array(name, '/'))[1]::uuid, auth.uid())
+    AND public.can_access_chat_channel((string_to_array(name, '/'))[2]::uuid, auth.uid())
+  );
+
+DROP POLICY IF EXISTS "chat_attachments_delete" ON storage.objects;
+CREATE POLICY "chat_attachments_delete" ON storage.objects
+  FOR DELETE TO authenticated
+  USING (
+    bucket_id = 'chat-attachments'
+    AND (
+      (
+        array_length(string_to_array(name, '/'), 1) >= 4
+        AND (string_to_array(name, '/'))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        AND (string_to_array(name, '/'))[3] = auth.uid()::text
+        AND public.can_access_chat_channel((string_to_array(name, '/'))[2]::uuid, auth.uid())
+      )
+      OR (
+        array_length(string_to_array(name, '/'), 1) = 2
+        AND (string_to_array(name, '/'))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        AND public.is_workspace_admin((string_to_array(name, '/'))[1]::uuid, auth.uid())
+      )
+    )
+  );
+
+NOTIFY pgrst, 'reload schema';
+
+-- BEGIN MIGRATION 050_comprehensive_remediation.sql
+-- MediaFlow Pro comprehensive remediation (additive / re-runnable)
+-- Fixes private-chat isolation, missing chat RPCs, workspace bootstrap drift,
+-- log/ticket spoofing, context-channel races, and public Supabase buckets.
+
+-- ---------------------------------------------------------------------------
+-- 1. Workspace/bootstrap functions missing from some installer bundles
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.get_global_license_status()
+RETURNS json
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  valid_plan text;
+BEGIN
+  SELECT license_plan INTO valid_plan
+  FROM public.workspaces
+  WHERE license_status = 'valid'
+  ORDER BY created_at
+  LIMIT 1;
+
+  RETURN CASE
+    WHEN valid_plan IS NULL THEN json_build_object('valid', false)
+    ELSE json_build_object('valid', true, 'plan', valid_plan)
+  END;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_global_license_status() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_global_license_status() TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.get_or_create_my_workspace()
+RETURNS json
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_workspace_id uuid;
+  v_workspace_name text;
+  v_workspace_slug text;
+  v_result json;
+  v_profile record;
+BEGIN
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'Authentication required';
+  END IF;
+
+  SELECT id, email, full_name INTO v_profile
+  FROM public.profiles
+  WHERE id = v_user_id;
+
+  -- Reuse an invited workspace instead of silently creating an empty personal
+  -- workspace. Prefer owner/admin roles and then the oldest membership.
+  SELECT workspace_id INTO v_workspace_id
+  FROM public.workspace_members
+  WHERE user_id = v_user_id AND status = 'active'
+  ORDER BY
+    CASE role WHEN 'owner' THEN 1 WHEN 'admin' THEN 2 WHEN 'editor' THEN 3 ELSE 4 END,
+    created_at ASC
+  LIMIT 1;
+
+  IF v_workspace_id IS NULL THEN
+    IF v_profile.id IS NULL THEN
+      RAISE EXCEPTION 'Profile not found';
+    END IF;
+
+    v_workspace_name := COALESCE(NULLIF(v_profile.full_name, ''), split_part(v_profile.email, '@', 1), 'User') || '''s Workspace';
+    v_workspace_slug := lower(regexp_replace(COALESCE(NULLIF(v_profile.full_name, ''), split_part(v_profile.email, '@', 1), 'workspace'), '[^a-zA-Z0-9]', '-', 'g'))
+      || '-' || extract(epoch from clock_timestamp())::bigint;
+
+    INSERT INTO public.workspaces (name, slug, owner_id)
+    VALUES (v_workspace_name, v_workspace_slug, v_user_id)
+    RETURNING id INTO v_workspace_id;
+
+    INSERT INTO public.workspace_members (workspace_id, user_id, role, status, invite_source)
+    VALUES (v_workspace_id, v_user_id, 'owner', 'active', 'self_registered')
+    ON CONFLICT (workspace_id, user_id) DO UPDATE
+      SET role = 'owner', status = 'active';
+  END IF;
+
+  SELECT row_to_json(result_row) INTO v_result
+  FROM (
+    SELECT workspace.*, member.role AS member_role
+    FROM public.workspaces workspace
+    JOIN public.workspace_members member
+      ON member.workspace_id = workspace.id
+     AND member.user_id = v_user_id
+     AND member.status = 'active'
+    WHERE workspace.id = v_workspace_id
+  ) result_row;
+
+  RETURN v_result;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_or_create_my_workspace() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_or_create_my_workspace() TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.handle_user_update()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  UPDATE public.profiles
+  SET
+    email = NEW.email,
+    full_name = COALESCE(NULLIF(NEW.raw_user_meta_data->>'full_name', ''), full_name, split_part(NEW.email, '@', 1)),
+    avatar_url = COALESCE(NULLIF(NEW.raw_user_meta_data->>'avatar_url', ''), avatar_url),
+    updated_at = now()
+  WHERE id = NEW.id;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_updated ON auth.users;
+CREATE TRIGGER on_auth_user_updated
+  AFTER UPDATE OF email, raw_user_meta_data ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_user_update();
+
+-- ---------------------------------------------------------------------------
+-- 2. Chat authorization helpers and strict private-channel RLS
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.can_access_chat_channel(channel_uuid uuid, user_uuid uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  channel_record public.chat_channels%ROWTYPE;
+BEGIN
+  IF user_uuid IS NULL THEN
+    RETURN false;
+  END IF;
+
+  SELECT * INTO channel_record
+  FROM public.chat_channels
+  WHERE id = channel_uuid;
+
+  IF channel_record.id IS NULL THEN
+    RETURN false;
+  END IF;
+
+  -- Private means participants only. Workspace roles never bypass this branch.
+  IF channel_record.channel_type = 'private' OR channel_record.is_private THEN
+    RETURN EXISTS (
+      SELECT 1 FROM public.chat_channel_members member
+      WHERE member.channel_id = channel_uuid AND member.user_id = user_uuid
+    );
+  END IF;
+
+  IF public.is_workspace_editor(channel_record.workspace_id, user_uuid) THEN
+    RETURN true;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.chat_channel_members member
+    WHERE member.channel_id = channel_uuid AND member.user_id = user_uuid
+  ) THEN
+    RETURN true;
+  END IF;
+
+  IF channel_record.channel_type = 'workspace' THEN
+    RETURN public.is_workspace_member(channel_record.workspace_id, user_uuid);
+  END IF;
+
+  IF channel_record.channel_type = 'campaign' AND channel_record.campaign_id IS NOT NULL THEN
+    RETURN public.can_access_campaign(channel_record.campaign_id, user_uuid);
+  END IF;
+
+  IF channel_record.channel_type = 'team' AND channel_record.team_id IS NOT NULL THEN
+    RETURN EXISTS (
+      SELECT 1 FROM public.team_members team_member
+      WHERE team_member.team_id = channel_record.team_id AND team_member.user_id = user_uuid
+    );
+  END IF;
+
+  IF channel_record.context_type IS NOT NULL AND channel_record.context_id IS NOT NULL THEN
+    RETURN public.can_access_chat_context(
+      channel_record.workspace_id,
+      channel_record.context_type,
+      channel_record.context_id,
+      user_uuid
+    );
+  END IF;
+
+  RETURN false;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.can_access_chat_channel(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.can_access_chat_channel(uuid, uuid) TO authenticated;
+
+DROP POLICY IF EXISTS chat_channels_select ON public.chat_channels;
+CREATE POLICY chat_channels_select ON public.chat_channels
+  FOR SELECT TO authenticated
+  USING (public.can_access_chat_channel(id, auth.uid()));
+
+DROP POLICY IF EXISTS chat_channels_insert ON public.chat_channels;
+CREATE POLICY chat_channels_insert ON public.chat_channels
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    created_by = auth.uid()
+    AND channel_type <> 'private'
+    AND is_private = false
+    AND public.is_workspace_member(workspace_id, auth.uid())
+    AND (
+      context_type IS NULL
+      OR public.can_access_chat_context(workspace_id, context_type, context_id, auth.uid())
+    )
+  );
+
+DROP POLICY IF EXISTS chat_channels_update ON public.chat_channels;
+CREATE POLICY chat_channels_update ON public.chat_channels
+  FOR UPDATE TO authenticated
+  USING (
+    public.can_access_chat_channel(id, auth.uid())
+    AND (
+      ((channel_type = 'private' OR is_private) AND created_by = auth.uid())
+      OR ((channel_type <> 'private' AND NOT is_private) AND (
+        created_by = auth.uid() OR public.is_workspace_editor(workspace_id, auth.uid())
+      ))
+    )
+  )
+  WITH CHECK (
+    workspace_id IS NOT NULL
+    AND (
+      ((channel_type = 'private' OR is_private) AND created_by = auth.uid())
+      OR ((channel_type <> 'private' AND NOT is_private) AND (
+        created_by = auth.uid() OR public.is_workspace_editor(workspace_id, auth.uid())
+      ))
+    )
+  );
+
+DROP POLICY IF EXISTS chat_channels_delete ON public.chat_channels;
+CREATE POLICY chat_channels_delete ON public.chat_channels
+  FOR DELETE TO authenticated
+  USING (
+    public.can_access_chat_channel(id, auth.uid())
+    AND (
+      ((channel_type = 'private' OR is_private) AND created_by = auth.uid())
+      OR ((channel_type <> 'private' AND NOT is_private) AND (
+        created_by = auth.uid() OR public.is_workspace_editor(workspace_id, auth.uid())
+      ))
+    )
+  );
+
+CREATE OR REPLACE FUNCTION public.protect_chat_scope_columns()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF current_setting('request.jwt.claim.role', true) IN ('authenticated', 'anon')
+     AND (
+       NEW.workspace_id IS DISTINCT FROM OLD.workspace_id
+       OR NEW.created_by IS DISTINCT FROM OLD.created_by
+       OR NEW.channel_type IS DISTINCT FROM OLD.channel_type
+       OR NEW.is_private IS DISTINCT FROM OLD.is_private
+       OR NEW.context_type IS DISTINCT FROM OLD.context_type
+       OR NEW.context_id IS DISTINCT FROM OLD.context_id
+       OR NEW.campaign_id IS DISTINCT FROM OLD.campaign_id
+       OR NEW.team_id IS DISTINCT FROM OLD.team_id
+     ) THEN
+    RAISE EXCEPTION 'Chat channel scope cannot be changed';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS protect_chat_scope ON public.chat_channels;
+CREATE TRIGGER protect_chat_scope
+  BEFORE UPDATE ON public.chat_channels
+  FOR EACH ROW EXECUTE FUNCTION public.protect_chat_scope_columns();
+
+CREATE OR REPLACE FUNCTION public.protect_chat_message_scope_columns()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF current_setting('request.jwt.claim.role', true) IN ('authenticated', 'anon')
+     AND (
+       NEW.workspace_id IS DISTINCT FROM OLD.workspace_id
+       OR NEW.channel_id IS DISTINCT FROM OLD.channel_id
+       OR NEW.sender_id IS DISTINCT FROM OLD.sender_id
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at
+     ) THEN
+    RAISE EXCEPTION 'Chat message ownership and scope cannot be changed';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS protect_chat_message_scope ON public.chat_messages;
+CREATE TRIGGER protect_chat_message_scope
+  BEFORE UPDATE ON public.chat_messages
+  FOR EACH ROW EXECUTE FUNCTION public.protect_chat_message_scope_columns();
+
+DROP POLICY IF EXISTS chat_channel_members_select ON public.chat_channel_members;
+CREATE POLICY chat_channel_members_select ON public.chat_channel_members
+  FOR SELECT TO authenticated
+  USING (public.can_access_chat_channel(channel_id, auth.uid()));
+
+DROP POLICY IF EXISTS chat_channel_members_insert ON public.chat_channel_members;
+CREATE POLICY chat_channel_members_insert ON public.chat_channel_members
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.chat_channels channel
+      WHERE channel.id = channel_id
+        AND channel.channel_type <> 'private'
+        AND channel.is_private = false
+        AND (
+          user_id = auth.uid()
+          OR public.is_workspace_editor(channel.workspace_id, auth.uid())
+        )
+    )
+  );
+
+DROP POLICY IF EXISTS chat_channel_members_update ON public.chat_channel_members;
+CREATE POLICY chat_channel_members_update ON public.chat_channel_members
+  FOR UPDATE TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.chat_channels channel
+      WHERE channel.id = channel_id
+        AND channel.channel_type <> 'private'
+        AND channel.is_private = false
+        AND public.is_workspace_editor(channel.workspace_id, auth.uid())
+    )
+  );
+
+DROP POLICY IF EXISTS chat_channel_members_delete ON public.chat_channel_members;
+CREATE POLICY chat_channel_members_delete ON public.chat_channel_members
+  FOR DELETE TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR EXISTS (
+      SELECT 1 FROM public.chat_channels channel
+      WHERE channel.id = channel_id
+        AND channel.channel_type <> 'private'
+        AND channel.is_private = false
+        AND public.is_workspace_editor(channel.workspace_id, auth.uid())
+    )
+  );
+
+DROP POLICY IF EXISTS chat_messages_select ON public.chat_messages;
+CREATE POLICY chat_messages_select ON public.chat_messages
+  FOR SELECT TO authenticated
+  USING (public.can_access_chat_channel(channel_id, auth.uid()));
+
+DROP POLICY IF EXISTS chat_messages_insert ON public.chat_messages;
+CREATE POLICY chat_messages_insert ON public.chat_messages
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    sender_id = auth.uid()
+    AND public.can_access_chat_channel(channel_id, auth.uid())
+    AND EXISTS (
+      SELECT 1 FROM public.chat_channels channel
+      WHERE channel.id = channel_id AND channel.workspace_id = workspace_id
+    )
+  );
+
+DROP POLICY IF EXISTS chat_messages_update ON public.chat_messages;
+CREATE POLICY chat_messages_update ON public.chat_messages
+  FOR UPDATE TO authenticated
+  USING (sender_id = auth.uid() AND public.can_access_chat_channel(channel_id, auth.uid()))
+  WITH CHECK (sender_id = auth.uid() AND public.can_access_chat_channel(channel_id, auth.uid()));
+
+DROP POLICY IF EXISTS chat_messages_delete ON public.chat_messages;
+CREATE POLICY chat_messages_delete ON public.chat_messages
+  FOR DELETE TO authenticated
+  USING (
+    sender_id = auth.uid()
+    OR EXISTS (
+      SELECT 1 FROM public.chat_channels channel
+      WHERE channel.id = channel_id
+        AND channel.channel_type <> 'private'
+        AND channel.is_private = false
+        AND public.is_workspace_admin(channel.workspace_id, auth.uid())
+    )
+  );
+
+DROP POLICY IF EXISTS chat_message_reactions_select ON public.chat_message_reactions;
+CREATE POLICY chat_message_reactions_select ON public.chat_message_reactions
+  FOR SELECT TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.chat_messages message
+      WHERE message.id = message_id
+        AND public.can_access_chat_channel(message.channel_id, auth.uid())
+    )
+  );
+
+DROP POLICY IF EXISTS chat_message_reactions_insert ON public.chat_message_reactions;
+CREATE POLICY chat_message_reactions_insert ON public.chat_message_reactions
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    user_id = auth.uid()
+    AND EXISTS (
+      SELECT 1 FROM public.chat_messages message
+      WHERE message.id = message_id
+        AND public.can_access_chat_channel(message.channel_id, auth.uid())
+    )
+  );
+
+-- ---------------------------------------------------------------------------
+-- 3. Atomic private/context channel creation and message hiding
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.get_or_create_private_channel(
+  p_workspace_id uuid,
+  p_target_user_id uuid,
+  p_encryption_key text
+)
+RETURNS public.chat_channels
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  caller_id uuid := auth.uid();
+  private_channel public.chat_channels;
+  caller_name text;
+  target_name text;
+BEGIN
+  IF caller_id IS NULL OR p_target_user_id IS NULL OR caller_id = p_target_user_id THEN
+    RAISE EXCEPTION 'Invalid private chat participants';
+  END IF;
+
+  IF NOT public.is_workspace_member(p_workspace_id, caller_id)
+     OR NOT public.is_workspace_member(p_workspace_id, p_target_user_id) THEN
+    RAISE EXCEPTION 'Both users must be active workspace members';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended(
+    p_workspace_id::text || ':' || least(caller_id::text, p_target_user_id::text) || ':' || greatest(caller_id::text, p_target_user_id::text),
+    0
+  ));
+
+  SELECT channel.* INTO private_channel
+  FROM public.chat_channels channel
+  WHERE channel.workspace_id = p_workspace_id
+    AND channel.channel_type = 'private'
+    AND jsonb_typeof(channel.metadata->'dm_user_ids') = 'array'
+    AND jsonb_array_length(channel.metadata->'dm_user_ids') = 2
+    AND channel.metadata->'dm_user_ids' ? caller_id::text
+    AND channel.metadata->'dm_user_ids' ? p_target_user_id::text
+  ORDER BY channel.created_at
+  LIMIT 1;
+
+  IF private_channel.id IS NULL THEN
+    SELECT COALESCE(NULLIF(full_name, ''), 'User') INTO caller_name FROM public.profiles WHERE id = caller_id;
+    SELECT COALESCE(NULLIF(full_name, ''), 'User') INTO target_name FROM public.profiles WHERE id = p_target_user_id;
+
+    INSERT INTO public.chat_channels (
+      workspace_id, name, description, channel_type, is_private, created_by, context_type, context_id, metadata
+    ) VALUES (
+      p_workspace_id,
+      split_part(caller_name, ' ', 1) || ' & ' || split_part(target_name, ' ', 1),
+      'Direct message thread',
+      'private',
+      true,
+      caller_id,
+      'private',
+      gen_random_uuid(),
+      jsonb_build_object(
+        'dm_user_ids', jsonb_build_array(caller_id, p_target_user_id),
+        'encryption_key', p_encryption_key
+      )
+    )
+    RETURNING * INTO private_channel;
+  END IF;
+
+  INSERT INTO public.chat_channel_members (workspace_id, channel_id, user_id, role)
+  VALUES
+    (p_workspace_id, private_channel.id, caller_id, 'owner'),
+    (p_workspace_id, private_channel.id, p_target_user_id, 'member')
+  ON CONFLICT (channel_id, user_id) DO NOTHING;
+
+  RETURN private_channel;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_or_create_private_channel(uuid, uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_or_create_private_channel(uuid, uuid, text) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.get_or_create_context_channel(
+  p_workspace_id uuid,
+  p_context_type text,
+  p_context_id uuid,
+  p_name text,
+  p_description text,
+  p_channel_type text,
+  p_campaign_id uuid DEFAULT NULL,
+  p_team_id uuid DEFAULT NULL,
+  p_encryption_key text DEFAULT NULL
+)
+RETURNS public.chat_channels
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  caller_id uuid := auth.uid();
+  context_channel public.chat_channels;
+BEGIN
+  IF caller_id IS NULL OR p_context_id IS NULL OR p_context_type IS NULL THEN
+    RAISE EXCEPTION 'Invalid chat context';
+  END IF;
+
+  IF NOT public.can_access_chat_context(p_workspace_id, p_context_type, p_context_id, caller_id) THEN
+    RAISE EXCEPTION 'Chat context access denied';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended(
+    p_workspace_id::text || ':' || p_context_type || ':' || p_context_id::text,
+    0
+  ));
+
+  SELECT channel.* INTO context_channel
+  FROM public.chat_channels channel
+  WHERE channel.workspace_id = p_workspace_id
+    AND channel.context_type = p_context_type
+    AND channel.context_id = p_context_id
+    AND channel.channel_type <> 'private'
+  ORDER BY channel.created_at
+  LIMIT 1;
+
+  IF context_channel.id IS NULL THEN
+    INSERT INTO public.chat_channels (
+      workspace_id, name, description, channel_type, is_private, created_by,
+      context_type, context_id, campaign_id, team_id, metadata
+    ) VALUES (
+      p_workspace_id,
+      left(COALESCE(NULLIF(p_name, ''), p_context_type || '-' || left(p_context_id::text, 8)), 50),
+      p_description,
+      CASE WHEN p_channel_type IN ('workspace', 'campaign', 'team') THEN p_channel_type ELSE 'workspace' END,
+      false,
+      caller_id,
+      p_context_type,
+      p_context_id,
+      p_campaign_id,
+      p_team_id,
+      CASE WHEN p_encryption_key IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('encryption_key', p_encryption_key) END
+    ) RETURNING * INTO context_channel;
+  END IF;
+
+  INSERT INTO public.chat_channel_members (workspace_id, channel_id, user_id, role)
+  VALUES (p_workspace_id, context_channel.id, caller_id, 'member')
+  ON CONFLICT (channel_id, user_id) DO NOTHING;
+
+  RETURN context_channel;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_or_create_context_channel(uuid, text, uuid, text, text, text, uuid, uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_or_create_context_channel(uuid, text, uuid, text, text, text, uuid, uuid, text) TO authenticated;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.chat_channels
+    WHERE channel_type <> 'private' AND context_type IS NOT NULL AND context_id IS NOT NULL
+    GROUP BY workspace_id, context_type, context_id
+    HAVING count(*) > 1
+  ) THEN
+    CREATE UNIQUE INDEX IF NOT EXISTS chat_channels_unique_context
+      ON public.chat_channels(workspace_id, context_type, context_id)
+      WHERE channel_type <> 'private' AND context_type IS NOT NULL AND context_id IS NOT NULL;
+  ELSE
+    RAISE NOTICE 'Context channel duplicates exist; application RPC will reuse the oldest channel. Review duplicates before adding the unique index.';
+  END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.hide_chat_message(p_message_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  caller_id uuid := auth.uid();
+  target_channel_id uuid;
+BEGIN
+  SELECT channel_id INTO target_channel_id
+  FROM public.chat_messages
+  WHERE id = p_message_id;
+
+  IF caller_id IS NULL OR target_channel_id IS NULL
+     OR NOT public.can_access_chat_channel(target_channel_id, caller_id) THEN
+    RAISE EXCEPTION 'Message access denied';
+  END IF;
+
+  UPDATE public.chat_messages
+  SET metadata = jsonb_set(
+    COALESCE(metadata, '{}'::jsonb),
+    '{deleted_for}',
+    COALESCE(metadata->'deleted_for', '[]'::jsonb) || to_jsonb(caller_id::text),
+    true
+  )
+  WHERE id = p_message_id
+    AND NOT (COALESCE(metadata->'deleted_for', '[]'::jsonb) ? caller_id::text);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.hide_chat_message(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.hide_chat_message(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.hide_chat_channel_history(p_channel_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  caller_id uuid := auth.uid();
+BEGIN
+  IF caller_id IS NULL OR NOT public.can_access_chat_channel(p_channel_id, caller_id) THEN
+    RAISE EXCEPTION 'Channel access denied';
+  END IF;
+
+  UPDATE public.chat_messages
+  SET metadata = jsonb_set(
+    COALESCE(metadata, '{}'::jsonb),
+    '{deleted_for}',
+    COALESCE(metadata->'deleted_for', '[]'::jsonb) || to_jsonb(caller_id::text),
+    true
+  )
+  WHERE channel_id = p_channel_id
+    AND NOT (COALESCE(metadata->'deleted_for', '[]'::jsonb) ? caller_id::text);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.hide_chat_channel_history(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.hide_chat_channel_history(uuid) TO authenticated;
+
+-- Repair membership rows for legacy private channels. No message/channel is deleted.
+INSERT INTO public.chat_channel_members (workspace_id, channel_id, user_id, role)
+SELECT
+  channel.workspace_id,
+  channel.id,
+  participant.user_id,
+  CASE WHEN participant.user_id = channel.created_by THEN 'owner' ELSE 'member' END
+FROM public.chat_channels channel
+CROSS JOIN LATERAL (
+  SELECT participant_id::uuid AS user_id
+  FROM jsonb_array_elements_text(
+    CASE
+      WHEN jsonb_typeof(channel.metadata->'dm_user_ids') = 'array' THEN channel.metadata->'dm_user_ids'
+      ELSE '[]'::jsonb
+    END
+  ) AS participant_ids(participant_id)
+) participant
+JOIN public.workspace_members workspace_member
+  ON workspace_member.workspace_id = channel.workspace_id
+ AND workspace_member.user_id = participant.user_id
+ AND workspace_member.status = 'active'
+WHERE channel.channel_type = 'private'
+  AND jsonb_typeof(channel.metadata->'dm_user_ids') = 'array'
+  AND jsonb_array_length(channel.metadata->'dm_user_ids') = 2
+ON CONFLICT (channel_id, user_id) DO NOTHING;
+
+-- ---------------------------------------------------------------------------
+-- 4. Prevent forged error logs and support tickets
+-- ---------------------------------------------------------------------------
+
+DROP POLICY IF EXISTS "Users can insert system error logs" ON public.system_error_logs;
+CREATE POLICY "Users can insert their own system error logs" ON public.system_error_logs
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    user_id = auth.uid()
+    AND (workspace_id IS NULL OR public.is_workspace_member(workspace_id, auth.uid()))
+  );
+
+DROP POLICY IF EXISTS "Authenticated users can insert tickets" ON public.support_tickets;
+CREATE POLICY "Users can insert their own tickets" ON public.support_tickets
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    user_id = auth.uid()
+    AND workspace_id IS NOT NULL
+    AND public.is_workspace_member(workspace_id, auth.uid())
+  );
+
+CREATE TABLE IF NOT EXISTS public.integration_request_log (
+  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  workspace_id uuid REFERENCES public.workspaces(id) ON DELETE CASCADE,
+  user_id uuid REFERENCES public.profiles(id) ON DELETE CASCADE,
+  operation text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS integration_request_log_lookup
+  ON public.integration_request_log(workspace_id, user_id, operation, created_at DESC);
+
+ALTER TABLE public.integration_request_log ENABLE ROW LEVEL SECURITY;
+-- Deliberately no client policies: only service-role Edge Functions use this table.
+
+CREATE TABLE IF NOT EXISTS public.user_integration_secrets (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id uuid NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  provider text NOT NULL,
+  api_key text,
+  relay_keys jsonb NOT NULL DEFAULT '[]'::jsonb,
+  relay_enabled boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(workspace_id, user_id, provider)
+);
+
+ALTER TABLE public.user_integration_secrets ENABLE ROW LEVEL SECURITY;
+-- Deliberately no direct client policies. Credentials are written via the
+-- narrow SECURITY DEFINER RPC and read only by the server-side AI proxy.
+
+CREATE OR REPLACE FUNCTION public.set_my_gemini_credentials(
+  p_workspace_id uuid,
+  p_api_key text,
+  p_relay_keys jsonb DEFAULT NULL,
+  p_relay_enabled boolean DEFAULT false
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  caller_id uuid := auth.uid();
+  normalized_key text := NULLIF(btrim(COALESCE(p_api_key, '')), '');
+  normalized_relay jsonb := CASE
+    WHEN p_relay_keys IS NULL THEN NULL
+    WHEN jsonb_typeof(p_relay_keys) = 'array' THEN p_relay_keys
+    ELSE '[]'::jsonb
+  END;
+BEGIN
+  IF caller_id IS NULL OR NOT public.is_workspace_member(p_workspace_id, caller_id) THEN
+    RAISE EXCEPTION 'Workspace access denied';
+  END IF;
+
+  IF normalized_key IS NOT NULL AND length(normalized_key) < 10 THEN
+    RAISE EXCEPTION 'Invalid Gemini API key';
+  END IF;
+
+  INSERT INTO public.user_integration_secrets (
+    workspace_id, user_id, provider, api_key, relay_keys, relay_enabled, updated_at
+  ) VALUES (
+    p_workspace_id, caller_id, 'gemini', normalized_key, COALESCE(normalized_relay, '[]'::jsonb), p_relay_enabled, now()
+  )
+  ON CONFLICT (workspace_id, user_id, provider) DO UPDATE SET
+    api_key = COALESCE(EXCLUDED.api_key, user_integration_secrets.api_key),
+    relay_keys = CASE
+      WHEN p_relay_keys IS NULL THEN user_integration_secrets.relay_keys
+      ELSE EXCLUDED.relay_keys
+    END,
+    relay_enabled = EXCLUDED.relay_enabled,
+    updated_at = now();
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.set_my_gemini_credentials(uuid, text, jsonb, boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.set_my_gemini_credentials(uuid, text, jsonb, boolean) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.clear_my_gemini_credentials(p_workspace_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.is_workspace_member(p_workspace_id, auth.uid()) THEN
+    RAISE EXCEPTION 'Workspace access denied';
+  END IF;
+  DELETE FROM public.user_integration_secrets
+  WHERE workspace_id = p_workspace_id AND user_id = auth.uid() AND provider = 'gemini';
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.clear_my_gemini_credentials(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.clear_my_gemini_credentials(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.get_my_gemini_status(p_workspace_id uuid)
+RETURNS json
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  caller_id uuid := auth.uid();
+  secret_record record;
+BEGIN
+  IF caller_id IS NULL OR NOT public.is_workspace_member(p_workspace_id, caller_id) THEN
+    RAISE EXCEPTION 'Workspace access denied';
+  END IF;
+
+  SELECT api_key, relay_keys, relay_enabled INTO secret_record
+  FROM public.user_integration_secrets
+  WHERE workspace_id = p_workspace_id AND user_id = caller_id AND provider = 'gemini';
+
+  RETURN json_build_object(
+    'configured', COALESCE(length(secret_record.api_key) >= 10, false),
+    'relay_enabled', COALESCE(secret_record.relay_enabled, false),
+    'relay_key_count', COALESCE(jsonb_array_length(secret_record.relay_keys), 0)
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_my_gemini_status(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_my_gemini_status(uuid) TO authenticated;
+
+-- One-time migration from legacy browser-readable preferences.
+INSERT INTO public.user_integration_secrets (
+  workspace_id, user_id, provider, api_key, relay_keys, relay_enabled
+)
+SELECT
+  workspace_id,
+  user_id,
+  'gemini',
+  NULLIF(preferences->>'gemini_api_key', ''),
+  CASE
+    WHEN jsonb_typeof(preferences->'gemini_relay_keys') = 'array' THEN preferences->'gemini_relay_keys'
+    ELSE '[]'::jsonb
+  END,
+  COALESCE((preferences->>'gemini_relay_enabled')::boolean, false)
+FROM public.user_preferences
+WHERE NULLIF(preferences->>'gemini_api_key', '') IS NOT NULL
+   OR jsonb_typeof(preferences->'gemini_relay_keys') = 'array'
+ON CONFLICT (workspace_id, user_id, provider) DO UPDATE SET
+  api_key = COALESCE(EXCLUDED.api_key, user_integration_secrets.api_key),
+  relay_keys = CASE
+    WHEN jsonb_array_length(EXCLUDED.relay_keys) > 0 THEN EXCLUDED.relay_keys
+    ELSE user_integration_secrets.relay_keys
+  END,
+  relay_enabled = EXCLUDED.relay_enabled,
+  updated_at = now();
+
+UPDATE public.user_preferences
+SET preferences = preferences - 'gemini_api_key' - 'gemini_relay_keys', updated_at = now()
+WHERE preferences ? 'gemini_api_key' OR preferences ? 'gemini_relay_keys';
+
+-- ---------------------------------------------------------------------------
+-- 5. Supabase file buckets: private data must require an authenticated policy
+-- ---------------------------------------------------------------------------
+
+INSERT INTO storage.buckets (id, name, public)
+VALUES
+  ('media-assets', 'media-assets', true),
+  ('private-media', 'private-media', false),
+  ('chat-attachments', 'chat-attachments', false),
+  ('report-exports', 'report-exports', false),
+  ('avatars', 'avatars', true)
+ON CONFLICT (id) DO NOTHING;
+
+UPDATE storage.buckets
+SET public = false
+WHERE id IN ('chat-attachments', 'report-exports');
+
+DROP POLICY IF EXISTS "media_assets_delete" ON storage.objects;
+CREATE POLICY "media_assets_delete" ON storage.objects
+  FOR DELETE TO authenticated
+  USING (
+    bucket_id IN ('media-assets', 'private-media')
+    AND (string_to_array(name, '/'))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    AND public.is_workspace_member((string_to_array(name, '/'))[1]::uuid, auth.uid())
+  );
+
+DROP POLICY IF EXISTS "private_media_select" ON storage.objects;
+CREATE POLICY "private_media_select" ON storage.objects
+  FOR SELECT TO authenticated
+  USING (
+    bucket_id = 'private-media'
+    AND (string_to_array(name, '/'))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    AND public.is_workspace_member((string_to_array(name, '/'))[1]::uuid, auth.uid())
+  );
+
+DROP POLICY IF EXISTS "private_media_insert" ON storage.objects;
+CREATE POLICY "private_media_insert" ON storage.objects
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    bucket_id = 'private-media'
+    AND (string_to_array(name, '/'))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    AND public.is_workspace_member((string_to_array(name, '/'))[1]::uuid, auth.uid())
+  );
+
+-- `media-assets` is retained as a legacy public bucket because it currently
+-- also stores public workspace SEO/branding URLs. New private collaboration
+-- uploads should use chat-attachments (private) or a future dedicated private
+-- media bucket; flipping this legacy bucket in-place would break stored URLs.
+
+DROP POLICY IF EXISTS "chat_attachments_select" ON storage.objects;
+CREATE POLICY "chat_attachments_select" ON storage.objects
+  FOR SELECT TO authenticated
+  USING (
+    bucket_id = 'chat-attachments'
+    AND public.is_workspace_member(
+      CASE
+        WHEN (string_to_array(name, '/'))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          THEN (string_to_array(name, '/'))[1]::uuid
+        ELSE NULL
+      END,
+      auth.uid()
+    )
+    AND (
+      -- New format: workspace/channel/uploader/file.
+      (
+        array_length(string_to_array(name, '/'), 1) >= 4
+        AND (string_to_array(name, '/'))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        AND public.can_access_chat_channel((string_to_array(name, '/'))[2]::uuid, auth.uid())
+      )
+      -- Legacy two-segment paths remain readable to workspace members so old
+      -- messages do not break. All new uploads use the scoped format above.
+      OR array_length(string_to_array(name, '/'), 1) = 2
+    )
+  );
+
+DROP POLICY IF EXISTS "chat_attachments_insert" ON storage.objects;
+CREATE POLICY "chat_attachments_insert" ON storage.objects
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    bucket_id = 'chat-attachments'
+    AND array_length(string_to_array(name, '/'), 1) >= 4
+    AND (string_to_array(name, '/'))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    AND (string_to_array(name, '/'))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    AND (string_to_array(name, '/'))[3] = auth.uid()::text
+    AND public.is_workspace_member((string_to_array(name, '/'))[1]::uuid, auth.uid())
+    AND public.can_access_chat_channel((string_to_array(name, '/'))[2]::uuid, auth.uid())
+  );
+
+DROP POLICY IF EXISTS "chat_attachments_delete" ON storage.objects;
+CREATE POLICY "chat_attachments_delete" ON storage.objects
+  FOR DELETE TO authenticated
+  USING (
+    bucket_id = 'chat-attachments'
+    AND (
+      (
+        array_length(string_to_array(name, '/'), 1) >= 4
+        AND (string_to_array(name, '/'))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        AND (string_to_array(name, '/'))[3] = auth.uid()::text
+        AND public.can_access_chat_channel((string_to_array(name, '/'))[2]::uuid, auth.uid())
+      )
+      OR (
+        array_length(string_to_array(name, '/'), 1) = 2
+        AND (string_to_array(name, '/'))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        AND public.is_workspace_admin((string_to_array(name, '/'))[1]::uuid, auth.uid())
+      )
+    )
+  );
+
+NOTIFY pgrst, 'reload schema';
+-- END MIGRATION 050_comprehensive_remediation.sql
+
+-- BEGIN MIGRATION 052_professional_campaign_permalinks.sql
+-- Migration 052: Professional campaign permalinks
+-- Adds stable slugs for campaigns while preserving legacy ID-based links.
+
+ALTER TABLE public.campaigns
+  ADD COLUMN IF NOT EXISTS slug TEXT;
+
+CREATE OR REPLACE FUNCTION public.slugify_text(input_text text)
+RETURNS text
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+DECLARE
+  result text;
+BEGIN
+  result := lower(coalesce(input_text, ''));
+  result := regexp_replace(result, '[^a-z0-9]+', '-', 'g');
+  result := regexp_replace(result, '^-+|-+$', '', 'g');
+  result := regexp_replace(result, '-{2,}', '-', 'g');
+  RETURN result;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.generate_campaign_slug(p_name text, p_campaign_id uuid DEFAULT NULL)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+AS $$
+DECLARE
+  v_base text := public.slugify_text(coalesce(nullif(p_name, ''), 'campaign'));
+  v_candidate text;
+  v_suffix text := CASE WHEN p_campaign_id IS NULL THEN '' ELSE substr(replace(p_campaign_id::text, '-', ''), 1, 8) END;
+  v_counter integer := 0;
+BEGIN
+  IF v_base = '' THEN
+    v_base := 'campaign';
+  END IF;
+
+  v_candidate := v_base;
+  LOOP
+    EXIT WHEN NOT EXISTS (
+      SELECT 1
+      FROM public.campaigns c
+      WHERE c.slug = v_candidate
+        AND (p_campaign_id IS NULL OR c.id <> p_campaign_id)
+    );
+
+    IF v_suffix <> '' THEN
+      v_candidate := v_base || '-' || v_suffix;
+      EXIT WHEN NOT EXISTS (
+        SELECT 1
+        FROM public.campaigns c
+        WHERE c.slug = v_candidate
+          AND (p_campaign_id IS NULL OR c.id <> p_campaign_id)
+      );
+    END IF;
+
+    v_counter := v_counter + 1;
+    v_candidate := v_base || '-' || v_counter::text;
+  END LOOP;
+
+  RETURN v_candidate;
+END;
+$$;
+
+UPDATE public.campaigns
+SET slug = public.generate_campaign_slug(name, id)
+WHERE slug IS NULL OR slug = '';
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_campaigns_slug ON public.campaigns(slug);
+
+CREATE OR REPLACE FUNCTION public.ensure_campaign_slug()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NEW.slug IS NULL OR NEW.slug = '' THEN
+    NEW.slug := public.generate_campaign_slug(NEW.name, NEW.id);
+  ELSE
+    NEW.slug := public.slugify_text(NEW.slug);
+    IF NEW.slug = '' THEN
+      NEW.slug := public.generate_campaign_slug(NEW.name, NEW.id);
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_ensure_campaign_slug ON public.campaigns;
+CREATE TRIGGER trg_ensure_campaign_slug
+BEFORE INSERT OR UPDATE OF name, slug ON public.campaigns
+FOR EACH ROW
+EXECUTE FUNCTION public.ensure_campaign_slug();
+
+CREATE OR REPLACE FUNCTION public.get_campaign_access_context_by_permalink(p_campaign_permalink text)
+RETURNS json
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_campaign record;
+  v_workspace record;
+  v_workspace_role text;
+  v_campaign_role text;
+  v_accessible boolean;
+BEGIN
+  SELECT * INTO v_campaign
+  FROM public.campaigns
+  WHERE id::text = p_campaign_permalink
+     OR slug = p_campaign_permalink
+  LIMIT 1;
+
+  IF v_campaign IS NULL THEN
+    RETURN json_build_object('accessible', false);
+  END IF;
+
+  v_accessible := public.can_access_campaign(v_campaign.id, v_user_id);
+
+  IF NOT v_accessible THEN
+    RETURN json_build_object('accessible', false);
+  END IF;
+
+  SELECT id, name INTO v_workspace
+  FROM public.workspaces
+  WHERE id = v_campaign.workspace_id;
+
+  IF v_user_id IS NOT NULL THEN
+    SELECT role INTO v_workspace_role
+    FROM public.workspace_members
+    WHERE workspace_id = v_campaign.workspace_id
+      AND user_id = v_user_id
+      AND status = 'active';
+
+    SELECT role INTO v_campaign_role
+    FROM public.campaign_members
+    WHERE campaign_id = v_campaign.id
+      AND user_id = v_user_id;
+  END IF;
+
+  RETURN json_build_object(
+    'accessible', true,
+    'campaign', row_to_json(v_campaign),
+    'workspace', row_to_json(v_workspace),
+    'workspace_role', COALESCE(v_workspace_role, 'none'),
+    'campaign_role', COALESCE(v_campaign_role, 'none'),
+    'can_manage', CASE WHEN v_user_id IS NULL THEN false ELSE public.can_manage_campaign(v_campaign.id, v_user_id) END,
+    'can_create_task', CASE WHEN v_user_id IS NULL THEN false ELSE public.can_create_task_in_campaign(v_campaign.id, v_user_id) END,
+    'is_readonly', CASE WHEN v_user_id IS NULL THEN true ELSE NOT public.can_create_task_in_campaign(v_campaign.id, v_user_id) AND NOT public.can_manage_campaign(v_campaign.id, v_user_id) END
+  );
+END;
+$$;
+-- END MIGRATION 052_professional_campaign_permalinks.sql
+
+-- BEGIN MIGRATION 052_workspace_feature_flags.sql
+-- =========================================================================================
+-- MIGRATION: 052_workspace_feature_flags.sql
+-- PURPOSE: Add feature_flags column to workspaces for phased module rollout
+-- =========================================================================================
+
+ALTER TABLE workspaces 
+  ADD COLUMN IF NOT EXISTS feature_flags JSONB DEFAULT '{}'::jsonb;
+-- END MIGRATION 052_workspace_feature_flags.sql

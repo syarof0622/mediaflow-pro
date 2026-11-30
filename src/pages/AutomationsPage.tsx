@@ -1,3 +1,5 @@
+import { isSupabaseConfigured } from '../lib/supabase';
+import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../store/authStore';
 import { useAppStore } from '../store/appStore';
@@ -10,6 +12,7 @@ import { workflowAutomationService, AutomationRun } from '../services/workflowAu
 import { campaignService } from '../services/campaignService';
 import { WorkflowAutomation, Project } from '../types';
 import { showToast } from '../lib/toast';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { useNavigate } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 
@@ -66,8 +69,8 @@ const defaultForm: FormState = {
 
 export function AutomationsPage() {
   const { workspace: authWorkspace, profile, workspaceRole } = useAuthStore();
-  const { currentWorkspace } = useAppStore();
-  const activeWorkspace = authWorkspace || currentWorkspace;
+  const { currentWorkspace } = useDemoStore();
+  const activeWorkspace = (isSupabaseConfigured ? authWorkspace : currentWorkspace);
 
   const [automations, setAutomations] = useState<WorkflowAutomation[]>([]);
   const [runs, setRuns] = useState<AutomationRun[]>([]);
@@ -222,18 +225,20 @@ export function AutomationsPage() {
     }
   };
 
+  const [isClearLogsConfirmOpen, setIsClearLogsConfirmOpen] = useState(false);
+
   const handleClearLogs = async () => {
+    setIsClearLogsConfirmOpen(false);
     if (!activeWorkspace?.id) return;
-    if (!window.confirm('Delete all execution history (logs)? This action cannot be undone.')) return;
-    
+
     try {
       await workflowAutomationService.clearAutomationRuns(activeWorkspace.id);
       setRuns([]);
       setRunsPage(1);
-      showToast.success('Riwayat eksekusi berhasil dihapus');
+      showToast.success('Execution history cleared successfully');
     } catch (err: any) {
       console.error(err);
-      showToast.error(err.message || 'Gagal menghapus riwayat');
+      showToast.error(err.message || 'Failed to clear history');
     }
   };
 
@@ -335,12 +340,12 @@ export function AutomationsPage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
+    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
       {/* Header */}
-      <div className="flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
-        <div>
+      <div className="page-command-bar flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
+        <div className="page-command-title">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
               <Zap size={18} className="text-white" />
             </div>
             Workflow Automation
@@ -349,7 +354,7 @@ export function AutomationsPage() {
             Create simple rules to automate repetitive media workflow actions.
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0 w-full sm:w-auto justify-between sm:justify-start">
+        <div className="page-command-actions flex items-center gap-2 flex-shrink-0 w-full sm:w-auto justify-between sm:justify-start">
           <button type="button" 
             onClick={loadData}
             className="flex items-center justify-center p-2.5 bg-white dark:bg-slate-800 text-slate-500 hover:text-indigo-600 border border-slate-200 dark:border-slate-700 rounded-xl transition-colors tooltip-trigger relative group"
@@ -367,7 +372,7 @@ export function AutomationsPage() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto w-full p-4 sm:p-6 lg:p-8 space-y-6 pb-24">
+      <div className="flex-1 overflow-y-auto w-full p-4 sm:p-6 space-y-6 pb-24">
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
@@ -503,7 +508,7 @@ export function AutomationsPage() {
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">Recent Automation Runs</h2>
           {runs.length > 0 && canManage && (
             <button type="button" 
-              onClick={handleClearLogs}
+              onClick={() => setIsClearLogsConfirmOpen(true)}
               className="text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-900/20 dark:hover:bg-rose-900/40 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5"
             >
               <Trash2 size={14} />
@@ -589,7 +594,7 @@ export function AutomationsPage() {
 
       {/* ─── Create/Edit Automation Modal ─── */}
       {isFormOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-[95vw] sm:max-w-xl w-full shadow-xl border border-slate-200 dark:border-slate-800 overflow-y-auto max-h-[90vh]">
             <div className="p-6">
               <div className="flex items-center justify-between mb-6">
@@ -768,7 +773,7 @@ export function AutomationsPage() {
 
       {/* ─── Delete Confirm Modal ─── */}
       {deletingId && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-[95vw] sm:max-w-sm w-full p-6 shadow-xl border border-slate-200 dark:border-slate-800 text-center">
             <div className="w-12 h-12 bg-rose-50 dark:bg-rose-900/20 text-rose-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
               <Trash2 size={24} />
@@ -789,7 +794,7 @@ export function AutomationsPage() {
 
       {/* ─── Test Modal ─── */}
       {isTestModalOpen && testAutomation && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-[95vw] sm:max-w-md w-full shadow-xl border border-slate-200 dark:border-slate-800 flex flex-col max-h-[85vh]">
             <div className="p-6 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
               <div>
@@ -832,6 +837,15 @@ export function AutomationsPage() {
         </div>
       )}
       </div>
+
+      <ConfirmDialog
+        open={isClearLogsConfirmOpen}
+        title="Clear Execution History"
+        description="Delete all execution history (logs)? This action cannot be undone."
+        confirmLabel="Delete"
+        onConfirm={handleClearLogs}
+        onCancel={() => setIsClearLogsConfirmOpen(false)}
+      />
     </div>
   );
 }

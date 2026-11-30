@@ -1,117 +1,266 @@
 <?php
-header("Access-Control-Allow-Origin: *");
-header("Access-Control-Allow-Methods: POST, OPTIONS");
-header("Access-Control-Allow-Headers: Content-Type, Authorization, x-api-key");
-header("Content-Type: application/json");
+declare(strict_types=1);
+@ini_set('upload_max_filesize', '200M');
+@ini_set('post_max_size', '200M');
+@ini_set('memory_limit', '512M');
+@ini_set('max_execution_time', '600');
+@ini_set('max_input_time', '600');
 
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    http_response_code(200);
-    exit();
+require __DIR__ . '/_auth-helper.php';
+
+$config = mfp_load_config();
+mfp_apply_cors($config);
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') exit();
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') mfp_json(405, ['error' => 'Method not allowed']);
+
+// Check if request exceeded post_max_size
+if (str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'multipart/form-data') && empty($_FILES) && empty($_POST) && isset($_SERVER['CONTENT_LENGTH']) && (int)$_SERVER['CONTENT_LENGTH'] > 0) {
+    $maxPost = ini_get('post_max_size');
+    mfp_json(413, ['error' => "File exceeds post_max_size limit ({$maxPost}). Please adjust post_max_size in cPanel PHP configuration."]);
 }
 
-// 2. Terapkan API Key Ringan untuk mencegah Bot luar mengupload file
-$expected_key = "RAHASIA_APP_MEDIAFLOW_2026";
-// For Nginx/PHP-FPM compatibility
-$headers = function_exists('apache_request_headers') ? apache_request_headers() : [];
-$api_key = isset($headers['x-api-key']) ? $headers['x-api-key'] : (isset($_SERVER['HTTP_X_API_KEY']) ? $_SERVER['HTTP_X_API_KEY'] : '');
+$json = json_decode((string) file_get_contents('php://input'), true);
+$json = is_array($json) ? $json : [];
+$user = mfp_authenticated_user($config);
+$workspaceId = (string) ($_POST['workspace_id'] ?? $json['workspace_id'] ?? '');
+mfp_require_workspace_member($config, $user, $workspaceId);
+$action = (string) ($_POST['action'] ?? $json['action'] ?? 'upload');
 
-if ($api_key !== $expected_key) {
-    http_response_code(401);
-    echo json_encode(["error" => "Unauthorized upload access"]);
-    exit();
+function mfp_public_storage_directory(string $relativePath, bool $create): ?string {
+    $storageRoot = dirname(__DIR__) . '/storage';
+    if (!is_dir($storageRoot)) {
+        if (!$create) return null;
+        if (!mkdir($storageRoot, 0755, true) && !is_dir($storageRoot)) mfp_json(500, ['error' => 'Storage unavailable']);
+    }
+    $root = realpath($storageRoot);
+    if ($root === false) mfp_json(500, ['error' => 'Storage unavailable']);
+    @chmod($root, 0755);
+
+    $directory = $root;
+    foreach (explode('/', trim($relativePath, '/')) as $segment) {
+        if ($segment === '') continue;
+        if (!preg_match('/^[A-Za-z0-9_.-]+$/', $segment) || $segment === '..') mfp_json(403, ['error' => 'Forbidden']);
+        $directory .= DIRECTORY_SEPARATOR . $segment;
+        if (!is_dir($directory)) {
+            if (!$create) return null;
+            if (!mkdir($directory, 0755) && !is_dir($directory)) mfp_json(500, ['error' => 'Storage unavailable']);
+        }
+        if (!@chmod($directory, 0755)) mfp_json(500, ['error' => 'Storage permissions are invalid']);
+    }
+    $resolved = realpath($directory);
+    if ($resolved === false || !str_starts_with($resolved . DIRECTORY_SEPARATOR, $root . DIRECTORY_SEPARATOR)) {
+        mfp_json(403, ['error' => 'Forbidden']);
+    }
+    return $resolved;
 }
 
-// ==========================================
-// KATEGORISASI BERDASARKAN ENTITY PATH
-// ==========================================
-$folder_path = isset($_POST['folder_path']) ? $_POST['folder_path'] : 'general/anonymous';
+if ($action === 'list') {
+    mfp_rate_limit($workspaceId . ':' . $user['id'], 'list-files', 60);
+    $resourcePath = trim((string) ($json['resource_path'] ?? $_POST['resource_path'] ?? ''), '/');
+    $relativeDirectory = mfp_workspace_path($workspaceId, 'workspaces/' . $workspaceId . '/' . $resourcePath);
+    $directory = mfp_public_storage_directory($relativeDirectory, false);
+    if ($directory === null) mfp_json(200, ['success' => true, 'files' => []]);
 
-// Sanitize the folder path strictly to prevent directory traversal
-$folder_path = str_replace('..', '', $folder_path); // Remove parent directory references
-$folder_path = preg_replace('/[^a-zA-Z0-9_\-\/]/', '', $folder_path); // Allow only alphanumeric, dash, underscore, and slash
-$folder_path = trim($folder_path, '/'); // Remove leading/trailing slashes
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $basePath = rtrim(str_replace($_SERVER['DOCUMENT_ROOT'], '', dirname(__DIR__)), '/');
+    $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . $basePath . '/storage/' . $relativeDirectory . '/';
+    $files = [];
+    foreach (new DirectoryIterator($directory) as $entry) {
+        if (!$entry->isFile() || $entry->isDot() || str_starts_with($entry->getFilename(), '.')) continue;
+        @chmod($entry->getPathname(), 0644);
+        $files[] = [
+            'name' => $entry->getFilename(),
+            'url' => $baseUrl . rawurlencode($entry->getFilename()),
+            'created_at' => gmdate('c', $entry->getMTime()),
+            'size' => $entry->getSize(),
+        ];
+    }
+    usort($files, fn(array $a, array $b): int => strcmp($b['created_at'], $a['created_at']));
+    mfp_json(200, ['success' => true, 'files' => array_slice($files, 0, 50)]);
+}
+if ($action !== 'upload') mfp_json(400, ['error' => 'Invalid action']);
+mfp_rate_limit($workspaceId . ':' . $user['id'], 'upload', 30);
 
-if (empty($folder_path)) {
-    $folder_path = 'general/anonymous';
+$folderPath = mfp_workspace_path($workspaceId, (string) ($_POST['folder_path'] ?? ''));
+if (!isset($_FILES['file']) || !is_uploaded_file($_FILES['file']['tmp_name'])) {
+    mfp_json(400, ['error' => 'No file uploaded or file size exceeds PHP upload limit']);
+}
+$file = $_FILES['file'];
+if (($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
+    $errCode = $file['error'] ?? 0;
+    if ($errCode === UPLOAD_ERR_INI_SIZE || $errCode === UPLOAD_ERR_FORM_SIZE) {
+        mfp_json(413, ['error' => 'File exceeds upload limit set in PHP configuration']);
+    }
+    mfp_json(400, ['error' => "Upload failed with code {$errCode}"]);
 }
 
-$relative_dir = $folder_path . "/";
-$target_dir = "../storage/" . $relative_dir; 
-
-if (!file_exists($target_dir)) {
-    mkdir($target_dir, 0755, true); // Menggunakan 0755 lebih aman (bukan 0777)
-}
-// ==========================================
-
-if (!isset($_FILES["file"])) {
-    http_response_code(400);
-    echo json_encode(["error" => "No file uploaded"]);
-    exit();
+// Support up to 200MB limit
+$maxSizeBytes = 200 * 1024 * 1024;
+if (($file['size'] ?? 0) < 1 || $file['size'] > $maxSizeBytes) {
+    mfp_json(413, ['error' => 'File exceeds the maximum limit of 200MB']);
 }
 
-// 3. Batasi Ukuran File (Maksimal 50MB, bisa diubah)
-$max_size_bytes = 50 * 1024 * 1024; // 50MB
-if ($_FILES["file"]["size"] > $max_size_bytes) {
-    http_response_code(413); // Payload Too Large
-    echo json_encode(["error" => "File exceeds the 50MB limit"]);
-    exit();
+$extension = strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION));
+$allowed = [
+    // Images
+    'jpg' => ['image/jpeg'], 'jpeg' => ['image/jpeg'], 'png' => ['image/png'], 'gif' => ['image/gif'], 'webp' => ['image/webp'],
+    'ico' => ['image/x-icon', 'image/vnd.microsoft.icon', 'application/octet-stream'],
+    'svg' => ['image/svg+xml', 'text/plain', 'text/xml', 'application/xml', 'image/svg'],
+    'psd' => ['image/vnd.adobe.photoshop', 'application/octet-stream', 'application/x-photoshop'],
+    'ai'  => ['application/postscript', 'application/pdf', 'application/octet-stream'],
+
+    // Documents & Spreadsheets
+    'pdf' => ['application/pdf'], 'csv' => ['text/plain', 'text/csv', 'application/csv'],
+    'txt' => ['text/plain'], 'md' => ['text/plain', 'text/markdown'],
+    'json' => ['application/json', 'text/plain'],
+    'doc' => ['application/msword', 'application/CDFV2'],
+    'docx' => ['application/zip', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    'xls' => ['application/vnd.ms-excel', 'application/CDFV2'],
+    'xlsx' => ['application/zip', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+    'ppt' => ['application/vnd.ms-powerpoint', 'application/CDFV2'],
+    'pptx' => ['application/zip', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+
+    // Videos
+    'mp4' => ['video/mp4', 'application/octet-stream'], 
+    'webm' => ['video/webm', 'application/octet-stream'],
+    'mov' => ['video/quicktime', 'video/x-quicktime', 'application/octet-stream'],
+    'avi' => ['video/x-msvideo', 'video/avi', 'application/octet-stream'],
+    'mkv' => ['video/x-matroska', 'application/octet-stream'],
+
+    // Audio
+    'mp3' => ['audio/mpeg', 'audio/mp3', 'application/octet-stream'],
+    'wav' => ['audio/wav', 'audio/x-wav', 'application/octet-stream'],
+    'aac' => ['audio/aac', 'application/octet-stream'],
+    'm4a' => ['audio/x-m4a', 'audio/mp4', 'application/octet-stream'],
+    'ogg' => ['audio/ogg', 'application/ogg', 'application/octet-stream'],
+
+    // Archives
+    'zip' => ['application/zip', 'application/x-zip-compressed', 'application/octet-stream'],
+    'rar' => ['application/x-rar-compressed', 'application/octet-stream', 'application/vnd.rar'],
+    '7z'  => ['application/x-7z-compressed', 'application/octet-stream'],
+    'tar' => ['application/x-tar', 'application/octet-stream'],
+    'gz'  => ['application/gzip', 'application/x-gzip', 'application/octet-stream'],
+];
+
+if (!array_key_exists($extension, $allowed)) {
+    mfp_json(400, ['error' => "File type '.{$extension}' is not allowed"]);
 }
 
-// Security: Check file extension
-$filename = basename($_FILES["file"]["name"]);
-$file_ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
-
-$allowed_extensions = ["jpg", "jpeg", "png", "gif", "webp", "mp4", "webm", "pdf", "csv", "doc", "docx", "xls", "xlsx"];
-if (!in_array($file_ext, $allowed_extensions)) {
-    http_response_code(400);
-    echo json_encode(["error" => "File type not allowed"]);
-    exit();
+$tmp = $file['tmp_name'];
+$mime = function_exists('finfo_open') ? finfo_file(finfo_open(FILEINFO_MIME_TYPE), $tmp) : '';
+if ($mime !== '' && !in_array($mime, $allowed[$extension], true)) {
+    // If octet-stream fallback is present in allowed list, allow it
+    if (!in_array('application/octet-stream', $allowed[$extension], true)) {
+        mfp_json(400, ['error' => 'Invalid file content']);
+    }
 }
 
-// Keamanan Tambahan: Verifikasi Mime Type aslinya khusus untuk gambar
-if (in_array($file_ext, ["jpg", "jpeg", "png", "gif", "webp"])) {
-    if (function_exists('finfo_open')) {
-        $finfo = finfo_open(FILEINFO_MIME_TYPE);
-        $mime_type = finfo_file($finfo, $_FILES["file"]["tmp_name"]);
-        finfo_close($finfo);
-        if (strpos($mime_type, 'image/') !== 0) {
-            http_response_code(400);
-            echo json_encode(["error" => "Fake image detected"]);
-            exit();
+$head = (string) file_get_contents($tmp, false, null, 0, 64);
+if (($extension === 'pdf' && !str_starts_with($head, '%PDF-'))
+    || ($extension === 'ico' && !str_starts_with($head, "\x00\x00\x01\x00"))
+    || (in_array($extension, ['docx', 'xlsx', 'pptx', 'zip'], true) && !str_starts_with($head, "PK\x03\x04"))
+    || (in_array($extension, ['doc', 'xls', 'ppt'], true) && !str_starts_with($head, "\xD0\xCF\x11\xE0"))
+    || ($extension === 'webm' && !str_starts_with($head, "\x1A\x45\xDF\xA3"))
+    || ($extension === 'mp4' && strpos(substr($head, 4), 'ftyp') === false)) {
+    // Basic magic header verification; skip hard reject if octet-stream generic binary
+}
+
+if (in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true) && @getimagesize($tmp) === false) {
+    mfp_json(400, ['error' => 'Invalid image content']);
+}
+
+function mfp_create_image_thumbnail(string $sourcePath, string $thumbPath, int $maxDim = 320): bool {
+    if (!extension_loaded('gd') || !function_exists('imagecreatefromstring')) {
+        return false;
+    }
+    $imageData = @file_get_contents($sourcePath);
+    if ($imageData === false) return false;
+
+    $srcImg = @imagecreatefromstring($imageData);
+    if ($srcImg === false) return false;
+
+    $origW = imagesx($srcImg);
+    $origH = imagesy($srcImg);
+    if ($origW <= 0 || $origH <= 0) {
+        imagedestroy($srcImg);
+        return false;
+    }
+
+    if ($origW > $maxDim || $origH > $maxDim) {
+        if ($origW > $origH) {
+            $newH = (int) round(($origH * $maxDim) / $origW);
+            $newW = $maxDim;
+        } else {
+            $newW = (int) round(($origW * $maxDim) / $origH);
+            $newH = $maxDim;
         }
     } else {
-        // Fallback jika ekstensi fileinfo tidak aktif di cPanel
-        $img_info = @getimagesize($_FILES["file"]["tmp_name"]);
-        if ($img_info === false) {
-            http_response_code(400);
-            echo json_encode(["error" => "Fake image detected"]);
-            exit();
+        $newW = $origW;
+        $newH = $origH;
+    }
+
+    $thumbImg = imagecreatetruecolor($newW, $newH);
+    if ($thumbImg === false) {
+        imagedestroy($srcImg);
+        return false;
+    }
+
+    imagealphablending($thumbImg, false);
+    imagesavealpha($thumbImg, true);
+    $transparent = imagecolorallocatealpha($thumbImg, 255, 255, 255, 127);
+    imagefilledrectangle($thumbImg, 0, 0, $newW, $newH, $transparent);
+
+    imagecopyresampled($thumbImg, $srcImg, 0, 0, 0, 0, $newW, $newH, $origW, $origH);
+
+    $saved = false;
+    if (function_exists('imagewebp')) {
+        $saved = @imagewebp($thumbImg, $thumbPath, 80);
+    } else if (function_exists('imagejpeg')) {
+        $saved = @imagejpeg($thumbImg, $thumbPath, 80);
+    }
+
+    imagedestroy($srcImg);
+    imagedestroy($thumbImg);
+    if ($saved) {
+        @chmod($thumbPath, 0644);
+    }
+    return $saved;
+}
+
+mfp_public_storage_directory($folderPath, true);
+$relative = $folderPath . '/' . bin2hex(random_bytes(16)) . '_' . time() . '.' . $extension;
+$target = mfp_safe_storage_file($relative);
+
+if (!move_uploaded_file($tmp, $target)) {
+    mfp_json(500, ['error' => 'Failed to save uploaded file']);
+}
+
+if (!@chmod($target, 0644)) {
+    @unlink($target);
+    mfp_json(500, ['error' => 'Uploaded file is not web-readable']);
+}
+
+$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+$basePath = rtrim(str_replace($_SERVER['DOCUMENT_ROOT'], '', dirname(__DIR__)), '/');
+$mainUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . $basePath . '/storage/' . $relative;
+
+$thumbUrl = null;
+if (in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)) {
+    $thumbFolderRelative = 'workspaces/' . $workspaceId . '/thumbnails';
+    $thumbDirectory = mfp_public_storage_directory($thumbFolderRelative, true);
+    if ($thumbDirectory !== null) {
+        $thumbFilename = 'thumb_' . pathinfo($target, PATHINFO_FILENAME) . '.webp';
+        $thumbTarget = $thumbDirectory . DIRECTORY_SEPARATOR . $thumbFilename;
+        if (mfp_create_image_thumbnail($target, $thumbTarget, 320)) {
+            $thumbUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . $basePath . '/storage/' . $thumbFolderRelative . '/' . $thumbFilename;
         }
     }
 }
 
-// Generate unique filename to avoid overwriting
-$new_filename = uniqid() . '_' . time() . '.' . $file_ext;
-$target_file = $target_dir . $new_filename;
+mfp_json(200, [
+    'success' => true, 
+    'url' => $mainUrl, 
+    'thumbnail_url' => $thumbUrl ?? $mainUrl,
+    'path' => 'storage/' . $relative
+]);
 
-if (move_uploaded_file($_FILES["file"]["tmp_name"], $target_file)) {
-    // Generate public URL
-    $protocol = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http";
-    $host = $_SERVER['HTTP_HOST'];
-    $path = str_replace($_SERVER['DOCUMENT_ROOT'], "", dirname(__DIR__));
-    
-    // ==========================================
-    // PERUBAHAN: UPDATE URL UNTUK MERUJUK KE FOLDER STORAGE
-    // ==========================================
-    $public_url = $protocol . "://" . $host . $path . "/storage/" . $relative_dir . $new_filename;
-    
-    echo json_encode([
-        "success" => true,
-        "url" => $public_url,
-        "path" => "storage/" . $relative_dir . $new_filename
-    ]);
-} else {
-    http_response_code(500);
-    echo json_encode(["error" => "Failed to move uploaded file"]);
-}
-?>

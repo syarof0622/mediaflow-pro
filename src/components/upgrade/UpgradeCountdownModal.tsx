@@ -51,10 +51,10 @@ export function UpgradeCountdownModal({ notice, onDismiss, onAcknowledge }: Upgr
       <div className="bg-white dark:bg-slate-900 rounded-[2rem] shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200/50 dark:border-slate-700/50 relative">
         
         {/* Top Decorative Header */}
-        <div className={`h-32 w-full absolute top-0 left-0 bg-gradient-to-br ${
-          notice.priority === 'critical' ? 'from-rose-500 to-orange-500' :
-          notice.priority === 'high' ? 'from-orange-400 to-amber-500' :
-          'from-indigo-500 to-purple-600'
+        <div className={`h-32 w-full absolute top-0 left-0 ${
+          notice.priority === 'critical' ? 'bg-rose-500' :
+          notice.priority === 'high' ? 'bg-orange-500' :
+          'bg-indigo-600'
         } opacity-10`} />
 
         <div className="relative pt-10 px-8 pb-8 flex flex-col items-center text-center">

@@ -1,3 +1,4 @@
+import { useDemoStore } from '../../store/demoStore';
 import React, { useState, useEffect, useRef } from 'react';
 import { TaskMediaLink, TaskMediaComment, taskMediaService } from '../../services/taskMediaService';
 import { useAuthStore } from '../../store/authStore';
@@ -17,7 +18,7 @@ interface MediaReviewModalProps {
 
 export function MediaReviewModal({ mediaLink, onClose }: MediaReviewModalProps) {
   const { profile } = useAuthStore();
-  const { currentWorkspace } = useAppStore();
+  const { currentWorkspace } = useDemoStore();
   const [comments, setComments] = useState<TaskMediaComment[]>([]);
   const [isLoadingComments, setIsLoadingComments] = useState(true);
   

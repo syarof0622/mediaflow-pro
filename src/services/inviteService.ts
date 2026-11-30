@@ -61,6 +61,20 @@ export const inviteService = {
     if (error) throw error;
   },
 
+  /**
+   * Permanently delete an invite link.
+   */
+  deleteInviteLink: async (inviteId: string): Promise<void> => {
+    if (!isSupabaseConfigured || !supabase) throw new Error('Supabase not configured');
+
+    const { error } = await supabase
+      .from('invite_links')
+      .delete()
+      .eq('id', inviteId);
+
+    if (error) throw error;
+  },
+
   validateInviteToken: async (token: string): Promise<any> => {
     if (!isSupabaseConfigured || !supabase) throw new Error('Supabase not configured');
     

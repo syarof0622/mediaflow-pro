@@ -4,27 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>MediaFlow Pro</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&amp;family=IBM+Plex+Mono:wght@500;600&amp;family=Sora:wght@500;600;700&amp;display=swap" />
     <!-- Patch for React DOM exceptions caused by browser translation tools (e.g. Google Translate) -->
-    <script>
-      if (typeof Node === 'function' && Node.prototype) {
-        const originalRemoveChild = Node.prototype.removeChild;
-        Node.prototype.removeChild = function(child) {
-          if (child.parentNode !== this) {
-            if (console) console.warn('React Translation Bug: Cannot remove a child from a different parent', child, this);
-            return child;
-          }
-          return originalRemoveChild.apply(this, arguments);
-        };
-        const originalInsertBefore = Node.prototype.insertBefore;
-        Node.prototype.insertBefore = function(newNode, referenceNode) {
-          if (referenceNode && referenceNode.parentNode !== this) {
-            if (console) console.warn('React Translation Bug: Cannot insert before a reference node from a different parent', referenceNode, this);
-            return newNode;
-          }
-          return originalInsertBefore.apply(this, arguments);
-        };
-      }
-    </script>
+    <script src="/react-patch.js"></script>
     <script src="/theme.js"></script>
   </head>
   <body>

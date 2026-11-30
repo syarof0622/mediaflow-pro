@@ -1,3 +1,4 @@
+import { useDemoStore } from '../../store/demoStore';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   X, Sparkles, Send, Loader2, Calendar, ClipboardList, FileText, 
@@ -24,7 +25,8 @@ interface Message {
 }
 
 export function ChatAssistant() {
-  const { selectedTaskId, projects } = useAppStore();
+  const { selectedTaskId } = useAppStore();
+  const { projects } = useDemoStore();
   const { profile, workspace: authWorkspace } = useAuthStore();
   const { projectId } = useParams<{ projectId: string }>();
 
@@ -54,7 +56,7 @@ export function ChatAssistant() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const activeUser = profile || { id: undefined, full_name: 'User', email: '', role: 'member' };
-  const activeWorkspace = authWorkspace || { id: 'w1', name: 'Creative Studio' };
+  const activeWorkspace = authWorkspace;
 
   // Scroll to bottom
   useEffect(() => {
@@ -88,7 +90,7 @@ export function ChatAssistant() {
         let tasksList: Task[] = [];
         if (projectId) {
           tasksList = await taskService.listTasksByCampaign(projectId);
-        } else if (activeWorkspace?.id) {
+        } else if (activeWorkspace?.id && activeWorkspace.id !== 'w1') {
           tasksList = await taskService.listTasks(activeWorkspace.id);
         }
 
@@ -114,7 +116,7 @@ export function ChatAssistant() {
         }
         
         // Fetch API Key from Preferences
-        if (activeWorkspace?.id) {
+        if (activeWorkspace?.id && activeWorkspace.id !== 'w1') {
            const prefs = await settingsService.getUserPreferences(activeWorkspace.id);
            if (prefs.gemini_api_key) setStoredGeminiKey(prefs.gemini_api_key);
         }
@@ -160,7 +162,7 @@ export function ChatAssistant() {
     if (!selectedTaskId) return;
     try {
       await taskService.updateTask(selectedTaskId, { description: text });
-      useAppStore.getState().updateTask(selectedTaskId, { description: text });
+      useDemoStore.getState().updateTask(selectedTaskId, { description: text });
       
       // Dispatch custom events
       document.dispatchEvent(new CustomEvent('task-updated', { detail: { taskId: selectedTaskId } }));
@@ -193,7 +195,7 @@ export function ChatAssistant() {
         await taskService.createTask({
           title,
           project_id: targetCampaignId,
-          workspace_id: activeWorkspace.id,
+          workspace_id: activeWorkspace?.id || '',
           section_id: sectionId,
           status: 'Idea',
           priority: 'Medium',
@@ -233,7 +235,7 @@ export function ChatAssistant() {
     const systemContext = `
 [SYSTEM CONTEXT]
 User: ${activeUser.full_name} (${activeUser.email}, role: ${activeUser.role})
-Workspace: ${activeWorkspace.name}
+Workspace: ${activeWorkspace?.name || 'Workspace'}
 Current Campaign: ${currentCampaign ? `"${currentCampaign.name}" (Progress: ${currentCampaign.progress}%, Health: ${currentCampaign.health})` : 'Main Dashboard'}
 Active Task: ${selectedTask ? `"${selectedTask.title}" (Status: ${selectedTask.status}, Priority: ${selectedTask.priority}, Description: ${selectedTask.description || 'N/A'}, Comments Count: ${taskComments.length})` : 'No active task opened'}
 Stats: Total Tasks=${stats.total}, Overdue=${stats.overdue}, Pending Approvals=${stats.pending}
@@ -362,7 +364,7 @@ Please use the **Quick Actions** below or type keywords like *checklist*, *capti
       let finalResponse = localResponse;
 
       // Safe Gemini call using shared callGeminiAPI with multi-model fallback
-      const activeApiKey = storedGeminiKey || import.meta.env.VITE_GEMINI_API_KEY;
+      const activeApiKey = storedGeminiKey;
       
       if (activeApiKey && activeApiKey !== 'MY_GEMINI_API_KEY' && activeApiKey.length > 10) {
         // Build conversational memory
@@ -387,7 +389,7 @@ Please use the **Quick Actions** below or type keywords like *checklist*, *capti
               }
             });
 
-            const generatedText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+            const generatedText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
             if (generatedText) {
               finalResponse = generatedText;
             }
@@ -405,12 +407,12 @@ Please use the **Quick Actions** below or type keywords like *checklist*, *capti
                 }]);
                 await new Promise(resolve => setTimeout(resolve, 60000));
               } else {
-                finalResponse = localResponse + '\n\n---\n⚠️ *Catatan: Respons ini adalah template lokal karena kuota API Gratis (Free Tier) Anda telah habis. Silakan tunggu beberapa menit atau upgrade ke API berbayar.*';
+                finalResponse = localResponse + '\n\n---\n⚠️ *Note: This response is a local template because your free-tier API quota is exhausted. Please wait a few minutes or upgrade to a paid API plan.*';
               }
             } else {
               // Non-rate-limit error, use local fallback
               console.error('Gemini API error in Chat:', apiErr);
-              finalResponse = localResponse + '\n\n---\n⚠️ *Catatan: Respons ini adalah template lokal karena API mengalami gangguan.*';
+              finalResponse = localResponse + '\n\n---\n⚠️ *Note: This response is a local template because the API is experiencing issues.*';
               break;
             }
           }
@@ -429,7 +431,7 @@ Please use the **Quick Actions** below or type keywords like *checklist*, *capti
       setMessages(prev => [...prev, {
         id: `ai-err-${Date.now()}`,
         sender: 'ai',
-        text: localResponse || 'Terjadi kesalahan saat menghubungi API. Berikut adalah respons template lokal.',
+        text: localResponse || 'An error occurred while contacting the API. Here is a local template response.',
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       }]);
     } finally {
@@ -570,7 +572,7 @@ Please use the **Quick Actions** below or type keywords like *checklist*, *capti
               <div className={`w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center text-[10px] font-bold ${
                 msg.sender === 'user'
                   ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300'
-                  : 'bg-gradient-to-br from-indigo-500 to-purple-600 text-white shadow-sm'
+                  : 'bg-indigo-600 text-white shadow-sm'
               }`}>
                 {msg.sender === 'user' ? getInitials(activeUser.full_name) : <Sparkles size={12} />}
               </div>
@@ -622,7 +624,7 @@ Please use the **Quick Actions** below or type keywords like *checklist*, *capti
 
         {isLoading && (
           <div className="flex gap-2.5">
-            <div className="w-7 h-7 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center shadow-sm">
+            <div className="w-7 h-7 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow-sm">
               <Loader2 size={12} className="animate-spin" />
             </div>
             <div className="bg-slate-100 dark:bg-slate-800 border border-slate-100 dark:border-slate-800 rounded-2xl rounded-tl-none p-3 shadow-sm text-xs text-slate-400 flex items-center gap-2">

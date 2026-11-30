@@ -1,3 +1,4 @@
+import { clearQueryCache } from '../lib/queryCache';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { UserProfile, Workspace } from '../types';
 
@@ -15,9 +16,36 @@ export interface UserPreferences {
   gemini_api_key?: string;
   gemini_relay_enabled?: boolean;
   gemini_relay_keys?: string[];
+  gemini_configured?: boolean;
+  gemini_relay_key_count?: number;
 }
 
+export const SERVER_MANAGED_GEMINI_KEY = '__server_managed__';
+
 export const settingsService = {
+  getAiServiceStatus: async (workspaceId: string): Promise<{ configured: boolean; message?: string }> => {
+    if (!isSupabaseConfigured || !supabase) return { configured: false, message: 'Supabase session is unavailable' };
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) return { configured: false, message: 'Not authenticated' };
+    try {
+      const response = await fetch('/api/ai-proxy.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ workspace_id: workspaceId, operation: 'health' })
+      });
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('json')) {
+        return { configured: false, message: 'AI Proxy terhalang proteksi WAF / Cloudflare bot challenge (non-JSON response).' };
+      }
+      const data = await response.json().catch(() => null);
+      if (response.ok && data?.configured === true) return { configured: true };
+      if (response.status === 400 && data?.error === 'Invalid request') return { configured: true };
+      return { configured: false, message: data?.message || data?.error?.message || data?.error || `HTTP ${response.status}` };
+    } catch {
+      return { configured: false, message: 'AI proxy is unreachable' };
+    }
+  },
+
   getProfile: async (userId: string): Promise<UserProfile | null> => {
     if (!isSupabaseConfigured || !supabase) return null;
     const { data, error } = await supabase
@@ -46,6 +74,7 @@ export const settingsService = {
       .single();
 
     if (error) throw error;
+    clearQueryCache();
     return data;
   },
 
@@ -58,6 +87,7 @@ export const settingsService = {
       .maybeSingle();
       
     if (error) throw error;
+    clearQueryCache();
     return data;
   },
 
@@ -71,6 +101,7 @@ export const settingsService = {
       .single();
 
     if (error) throw error;
+    clearQueryCache();
     return data;
   },
 
@@ -80,18 +111,30 @@ export const settingsService = {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error('Not authenticated');
 
-    const { data, error } = await supabase
-      .from('user_preferences')
-      .select('preferences')
-      .eq('user_id', user.id)
-      .eq('workspace_id', workspaceId)
-      .maybeSingle();
+    const [{ data, error }, { data: geminiStatus, error: geminiStatusError }] = await Promise.all([
+      supabase
+        .from('user_preferences')
+        .select('preferences')
+        .eq('user_id', user.id)
+        .eq('workspace_id', workspaceId)
+        .maybeSingle(),
+      supabase.rpc('get_my_gemini_status', { p_workspace_id: workspaceId })
+    ]);
 
     if (error && error.code !== 'PGRST116') {
       console.error('Error fetching preferences:', error);
       return {};
     }
-    return data?.preferences || {};
+    const preferences = data?.preferences || {};
+    if (geminiStatusError) return preferences;
+    return {
+      ...preferences,
+      gemini_api_key: geminiStatus?.configured ? SERVER_MANAGED_GEMINI_KEY : '',
+      gemini_configured: Boolean(geminiStatus?.configured),
+      gemini_relay_enabled: Boolean(geminiStatus?.relay_enabled),
+      gemini_relay_keys: [],
+      gemini_relay_key_count: Number(geminiStatus?.relay_key_count || 0)
+    };
   },
 
   updateUserPreferences: async (workspaceId: string, preferences: UserPreferences): Promise<boolean> => {
@@ -100,12 +143,44 @@ export const settingsService = {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error('Not authenticated');
 
+    const {
+      gemini_api_key: geminiApiKey,
+      gemini_relay_keys: geminiRelayKeys,
+      gemini_configured: geminiConfigured,
+      gemini_relay_key_count: geminiRelayKeyCount,
+      ...safePreferences
+    } = preferences;
+
+    if (geminiApiKey === '' && geminiConfigured) {
+      const { error: clearError } = await supabase.rpc('clear_my_gemini_credentials', {
+        p_workspace_id: workspaceId
+      });
+      if (clearError) throw clearError;
+    } else if (geminiApiKey && geminiApiKey !== SERVER_MANAGED_GEMINI_KEY) {
+      const { error: credentialError } = await supabase.rpc('set_my_gemini_credentials', {
+        p_workspace_id: workspaceId,
+        p_api_key: geminiApiKey,
+        p_relay_keys: geminiRelayKeys || [],
+        p_relay_enabled: Boolean(preferences.gemini_relay_enabled)
+      });
+      if (credentialError) throw credentialError;
+    } else if (geminiApiKey === SERVER_MANAGED_GEMINI_KEY) {
+      const replacementRelayKeys = (geminiRelayKeys || []).filter(Boolean);
+      const { error: credentialError } = await supabase.rpc('set_my_gemini_credentials', {
+        p_workspace_id: workspaceId,
+        p_api_key: null,
+        p_relay_keys: replacementRelayKeys.length > 0 || geminiRelayKeyCount === 0 ? replacementRelayKeys : null,
+        p_relay_enabled: Boolean(preferences.gemini_relay_enabled)
+      });
+      if (credentialError) throw credentialError;
+    }
+
     const { error } = await supabase
       .from('user_preferences')
       .upsert({ 
         user_id: user.id, 
         workspace_id: workspaceId, 
-        preferences 
+        preferences: safePreferences
       }, { onConflict: 'user_id,workspace_id' });
 
     if (error) {
@@ -115,10 +190,11 @@ export const settingsService = {
     return true;
   },
 
-  getIntegrationStatus: (preferences?: UserPreferences) => {
-    const isGeminiConfigured = preferences?.gemini_api_key ? true : !!import.meta.env.VITE_GEMINI_API_KEY;
+  getIntegrationStatus: (preferences?: UserPreferences, aiService?: { configured: boolean; message?: string }) => {
+    const isGeminiConfigured = Boolean(preferences?.gemini_configured || preferences?.gemini_api_key);
+    const isGeminiReady = isGeminiConfigured && aiService?.configured !== false;
     const relayEnabled = preferences?.gemini_relay_enabled;
-    const relayKeys = preferences?.gemini_relay_keys || [];
+    const relayKeyCount = preferences?.gemini_relay_key_count || 0;
     
     return {
       supabase: {
@@ -126,10 +202,14 @@ export const settingsService = {
         description: 'Primary database, auth, and realtime backend.'
       },
       gemini: {
-        status: isGeminiConfigured ? 'Connected' : 'Not configured',
-        description: relayEnabled 
-          ? `AI Content Assistant (${relayKeys.length} Relay Keys Active)` 
-          : 'AI Content Assistant (Secured via Supabase Preferences)'
+        status: isGeminiReady ? 'Connected' : 'Not configured',
+        description: !isGeminiConfigured
+          ? 'Gemini API key has not been connected.'
+          : aiService?.configured === false
+          ? `Gemini key is stored, but the cPanel AI proxy is not ready: ${aiService.message || 'server credential missing'}`
+          : relayEnabled
+          ? `AI Content Assistant (${relayKeyCount} Relay Keys Active)`
+          : 'AI Content Assistant (server-managed credentials)'
       },
       realtime: {
         status: isSupabaseConfigured ? 'Connected' : 'Not configured',

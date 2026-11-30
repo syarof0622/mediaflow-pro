@@ -1,47 +1,21 @@
+import { cachedQuery, clearQueryCache } from '../lib/queryCache';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { UserProfile } from '../types';
 import { mockUsers } from '../data/mockData';
 
-// Simple in-memory cache
-let profilesCache: UserProfile[] | null = null;
-let profilesCacheTime = 0;
-const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
-
 export const profileService = {
   getProfiles: async (): Promise<UserProfile[]> => {
-    // Return from cache if valid
-    if (profilesCache && Date.now() - profilesCacheTime < CACHE_TTL) {
-      return [...profilesCache];
-    }
+    if (!isSupabaseConfigured) return [...mockUsers];
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return [];
+    return cachedQuery(`profiles:${session.user.id}`, async () => {
+      const { data, error } = await supabase.from('profiles').select('*').limit(200);
+      if (error) throw error;
+      return data || [];
+    });
+  },
+  clearCache: clearQueryCache,
 
-    if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .limit(200);
-        
-      if (error) {
-        console.error('Error fetching profiles:', error);
-        throw error;
-      }
-      
-      profilesCache = data;
-      profilesCacheTime = Date.now();
-      return data;
-    }
-    
-    // Fallback to mock data
-    profilesCache = mockUsers;
-    profilesCacheTime = Date.now();
-    return mockUsers;
-  },
-  
-  // Clear cache utility if needed
-  clearCache: () => {
-    profilesCache = null;
-    profilesCacheTime = 0;
-  },
-  
   getProfile: async (id: string): Promise<UserProfile | null> => {
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase

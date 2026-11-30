@@ -1,3 +1,5 @@
+import { isSupabaseConfigured } from '../lib/supabase';
+import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../store/authStore';
 import { useAppStore } from '../store/appStore';
@@ -14,8 +16,8 @@ import { format, parseISO } from 'date-fns';
 
 export function BrainstormingPage() {
   const { workspace: authWorkspace, profile } = useAuthStore();
-  const { currentWorkspace } = useAppStore();
-  const activeWorkspace = authWorkspace || currentWorkspace;
+  const { currentWorkspace } = useDemoStore();
+  const activeWorkspace = (isSupabaseConfigured ? authWorkspace : currentWorkspace);
   const navigate = useNavigate();
 
   const [boards, setBoards] = useState<BrainstormingBoard[]>([]);
@@ -142,12 +144,12 @@ export function BrainstormingPage() {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 space-y-8 bg-slate-50 dark:bg-slate-900/50 min-h-full">
+    <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-8 bg-slate-50 dark:bg-slate-900/50 min-h-full">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-        <div>
+      <div className="page-command-bar flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+        <div className="page-command-title">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
               <BrainCircuit size={18} className="text-white" />
             </div>
             Brainstorming
@@ -156,7 +158,7 @@ export function BrainstormingPage() {
             Create mind maps and wireframes to visualize your ideas.
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0 w-full sm:w-auto">
+        <div className="page-command-actions flex items-center gap-2 flex-shrink-0 w-full sm:w-auto">
           <button type="button" 
             onClick={loadData}
             className="flex items-center justify-center p-2.5 bg-white dark:bg-slate-800 text-slate-500 hover:text-indigo-600 border border-slate-200 dark:border-slate-700 rounded-xl transition-colors tooltip-trigger"
@@ -250,7 +252,7 @@ export function BrainstormingPage() {
 
       {/* Create Modal */}
       {isFormOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full shadow-xl border border-slate-200 dark:border-slate-800">
             <div className="p-6">
               <div className="flex items-center justify-between mb-6">

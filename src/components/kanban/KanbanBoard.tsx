@@ -1,6 +1,7 @@
+import { useDemoStore } from '../../store/demoStore';
 import React, { useState, useEffect, useRef } from 'react';
-import { DndContext, DragOverlay, closestCorners, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, DragStartEvent, DragEndEvent, DragOverEvent } from '@dnd-kit/core';
-import { SortableContext, verticalListSortingStrategy, useSortable, sortableKeyboardCoordinates, arrayMove } from '@dnd-kit/sortable';
+import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDroppable, useSensor, useSensors, DragStartEvent, DragEndEvent, pointerWithin, rectIntersection, type CollisionDetection } from '@dnd-kit/core';
+import { SortableContext, verticalListSortingStrategy, useSortable, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useAppStore } from '../../store/appStore';
 import { useAuthStore } from '../../store/authStore';
@@ -23,9 +24,10 @@ interface KanbanBoardProps {
 }
 
 export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadonly = false }: KanbanBoardProps) {
-  const { setSelectedTask, currentWorkspace } = useAppStore();
+  const { setSelectedTask } = useAppStore();
+  const { currentWorkspace } = useDemoStore();
   const { workspace: authWorkspace } = useAuthStore();
-  const workspace = authWorkspace || currentWorkspace;
+  const workspace = (isSupabaseConfigured ? authWorkspace : currentWorkspace);
   
   const [localSections, setLocalSections] = useState<Section[]>([]);
   const [localTasks, setLocalTasks] = useState<Task[]>([]);
@@ -144,12 +146,30 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
   const [activeTask, setActiveTask] = useState<Task | null>(null);
 
   const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 10 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
+  // Only select a new drop target after the pointer actually enters it. Using
+  // closestCorners made adjacent columns become active before the pointer
+  // reached them, which made cards feel like they jumped between stages.
+  const collisionDetectionStrategy = React.useCallback<CollisionDetection>((args) => {
+    const pointerCollisions = pointerWithin(args);
+    return pointerCollisions.length > 0 ? pointerCollisions : rectIntersection(args);
+  }, []);
+
   const previousTasksRef = useRef<Task[]>([]);
+
+  const handleSubtaskCreated = React.useCallback((parentTaskId: string) => {
+    setSubtaskCounts(previous => {
+      const current = previous[parentTaskId] || { completed: 0, total: 0 };
+      return {
+        ...previous,
+        [parentTaskId]: { ...current, total: current.total + 1 }
+      };
+    });
+  }, []);
 
   const handleDragStart = (event: DragStartEvent) => {
     const { active } = event;
@@ -219,23 +239,47 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
   };
 
   const handleDragEnd = async (event: DragEndEvent) => {
-    if (isReadonly) return;
     const { active, over } = event;
     setActiveTask(null);
-    if (!over) return;
+    if (isReadonly || !over) return;
 
     const activeId = active.id as string;
     const overId = over.id as string;
-
     const activeIndex = localTasks.findIndex(t => t.id === activeId);
-    let overIndex = localTasks.findIndex(t => t.id === overId);
-    
-    let finalTasks = [...localTasks];
+    if (activeIndex === -1) return;
 
-    // If dropping over another task within the same or different list, dnd-kit uses drag end to complete ordering
-    if (activeId !== overId && overIndex !== -1) {
-      finalTasks = arrayMove(finalTasks, activeIndex, overIndex);
-      setLocalTasks(finalTasks);
+    const draggedTask = localTasks[activeIndex];
+    const overTask = localTasks.find(t => t.id === overId);
+    const targetSection = overTask
+      ? localSections.find(section => section.id === overTask.section_id)
+      : localSections.find(section => section.id === overId);
+
+    if (!targetSection) return;
+
+    const finalTasks = localTasks.filter(task => task.id !== activeId);
+    const movedTask: Task = {
+      ...draggedTask,
+      section_id: targetSection.id,
+      status: statusMap[targetSection.name] || 'Draft'
+    };
+
+    if (overTask && overTask.id !== activeId) {
+      const overIndex = finalTasks.findIndex(task => task.id === overTask.id);
+      const draggedRect = active.rect.current.translated;
+      const insertAfter = Boolean(
+        draggedRect && draggedRect.top + draggedRect.height / 2 > over.rect.top + over.rect.height / 2
+      );
+      finalTasks.splice(Math.max(0, overIndex + (insertAfter ? 1 : 0)), 0, movedTask);
+    } else if (overTask?.id === activeId) {
+      // The card was released without moving to a different target.
+      finalTasks.splice(activeIndex, 0, movedTask);
+    } else {
+      // Dropping on an empty part of a column appends the card to that stage.
+      const lastTargetIndex = finalTasks.reduce(
+        (lastIndex, task, index) => task.section_id === targetSection.id ? index : lastIndex,
+        -1
+      );
+      finalTasks.splice(lastTargetIndex >= 0 ? lastTargetIndex + 1 : finalTasks.length, 0, movedTask);
     }
 
     // Now compute positions for all tasks
@@ -273,65 +317,6 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
     }
   };
 
-  const handleDragOver = (event: DragOverEvent) => {
-    if (isReadonly) return;
-    const { active, over } = event;
-    if (!over) return;
-    
-    const activeId = active.id as string;
-    const overId = over.id as string;
-
-    if (activeId === overId) return;
-
-    const isActiveTask = active.data.current?.type === 'Task';
-    const isOverTask = over.data.current?.type === 'Task';
-    const isOverColumn = over.data.current?.type === 'Column';
-
-    if (!isActiveTask) return;
-
-    if (isOverTask) {
-      const aTask = localTasks.find(t => t.id === activeId);
-      const oTask = localTasks.find(t => t.id === overId);
-      
-      if (!aTask || !oTask) return;
-
-      if (aTask.section_id !== oTask.section_id) {
-         const targetSection = localSections.find(s => s.id === oTask.section_id);
-         if (!targetSection) return;
-
-         const activeIndex = localTasks.findIndex(t => t.id === activeId);
-         const overIndex = localTasks.findIndex(t => t.id === overId);
-         
-         const newTasks = [...localTasks];
-         const removed = { ...newTasks[activeIndex], section_id: targetSection.id, status: statusMap[targetSection.name] || 'Draft' };
-         newTasks.splice(activeIndex, 1);
-         
-         const isBelowOverItem = over && active.rect.current.translated && active.rect.current.translated.top > over.rect.top + over.rect.height;
-         const modifier = isBelowOverItem ? 1 : 0;
-         const newIndex = overIndex >= 0 ? overIndex + modifier : newTasks.length;
-         
-         const adjustedIndex = (activeIndex < overIndex) ? newIndex - 1 : newIndex;
-         
-         newTasks.splice(adjustedIndex, 0, removed as any);
-         setLocalTasks(newTasks);
-      }
-    } else if (isOverColumn) {
-      const aTask = localTasks.find(t => t.id === activeId);
-      if (!aTask) return;
-      if (aTask.section_id !== overId) {
-         const targetSection = localSections.find(s => s.id === overId);
-         if (!targetSection) return;
-         
-         const activeIndex = localTasks.findIndex(t => t.id === activeId);
-         const newTasks = [...localTasks];
-         const removed = { ...newTasks[activeIndex], section_id: targetSection.id, status: statusMap[targetSection.name] || 'Draft' };
-         newTasks.splice(activeIndex, 1);
-         newTasks.push(removed as any);
-         setLocalTasks(newTasks);
-      }
-    }
-  };
-
   if (isLoading) {
     return (
       <div className="flex-1 h-full flex items-center justify-center p-6">
@@ -341,15 +326,16 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
   }
 
   return (
-    <div className="flex-1 min-h-0 min-w-0 h-full overflow-x-auto overflow-y-hidden p-4 sm:p-6 scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-600 pb-10 relative snap-x snap-mandatory">
+    <div className="flex-1 min-h-0 min-w-0 h-full overflow-x-auto overflow-y-hidden scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-600 relative overscroll-x-contain">
       <DndContext 
         sensors={sensors} 
-        collisionDetection={closestCorners} 
+        collisionDetection={collisionDetectionStrategy}
+        autoScroll={{ acceleration: 2, interval: 16, threshold: { x: 0.1, y: 0.15 } }}
         onDragStart={!isReadonly ? handleDragStart : undefined}
-        onDragOver={!isReadonly ? handleDragOver : undefined}
         onDragEnd={!isReadonly ? handleDragEnd : undefined}
+        onDragCancel={() => setActiveTask(null)}
       >
-        <div className="flex gap-6 h-full items-start min-w-max">
+        <div className="flex gap-6 h-full items-start w-max min-w-full px-4 sm:px-6 pt-4 sm:pt-6 pb-10">
           {localSections.length === 0 ? (
             <div className="flex flex-col items-center justify-center w-full max-w-sm mx-auto mt-20 text-center gap-4">
               <div className="w-16 h-16 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center text-slate-400">
@@ -386,11 +372,12 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
                   users={users}
                   subtaskCounts={subtaskCounts}
                   onTaskUpdate={onTaskUpdate}
+                  onSubtaskCreated={handleSubtaskCreated}
                   isReadonly={isReadonly}
                 />
               ))}
               {!isReadonly && (
-                <button type="button" onClick={openAddSection} className="flex-shrink-0 w-[85vw] sm:w-[300px] h-14 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30 flex items-center justify-center gap-2 text-slate-500 font-medium hover:text-slate-800 hover:border-slate-400 dark:hover:text-slate-200 dark:hover:border-slate-500 transition-all cursor-pointer snap-start">
+                <button type="button" onClick={openAddSection} className="flex-shrink-0 w-[85vw] sm:w-[300px] h-14 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30 flex items-center justify-center gap-2 text-slate-500 font-medium hover:text-slate-800 hover:border-slate-400 dark:hover:text-slate-200 dark:hover:border-slate-500 transition-all cursor-pointer">
                   <Plus size={20} />
                   Add Section
                 </button>
@@ -504,8 +491,8 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
   );
 }
 
-const KanbanColumn = React.memo(function KanbanColumn({ section, tasks, onTaskClick, onEdit, onDelete, users, subtaskCounts, onTaskUpdate, isReadonly }: { key?: React.Key, section: Section, tasks: Task[], onTaskClick?: (id:string)=>void, onEdit: () => void, onDelete: () => void, users: UserProfile[], subtaskCounts: Record<string, { completed: number; total: number }>, onTaskUpdate?: (taskId: string, updates: Partial<Task>) => void, isReadonly?: boolean }) {
-  const { setNodeRef } = useSortable({
+const KanbanColumn = React.memo(function KanbanColumn({ section, tasks, onTaskClick, onEdit, onDelete, users, subtaskCounts, onTaskUpdate, onSubtaskCreated, isReadonly }: { key?: React.Key, section: Section, tasks: Task[], onTaskClick?: (id:string)=>void, onEdit: () => void, onDelete: () => void, users: UserProfile[], subtaskCounts: Record<string, { completed: number; total: number }>, onTaskUpdate?: (taskId: string, updates: Partial<Task>) => void, onSubtaskCreated?: (parentTaskId: string) => void, isReadonly?: boolean }) {
+  const { setNodeRef } = useDroppable({
     id: section.id,
     data: { type: 'Column', section }
   });
@@ -516,7 +503,7 @@ const KanbanColumn = React.memo(function KanbanColumn({ section, tasks, onTaskCl
   };
 
   return (
-    <div className="flex flex-col flex-shrink-0 w-[85vw] sm:w-[320px] bg-slate-100/50 dark:bg-slate-800/40 rounded-3xl max-h-full border border-slate-200/50 dark:border-slate-700/50 overflow-visible snap-start">
+    <div className="flex flex-col flex-shrink-0 w-[85vw] sm:w-[320px] bg-slate-100/50 dark:bg-slate-800/40 rounded-3xl max-h-full border border-slate-200/50 dark:border-slate-700/50 overflow-visible">
       <div className="p-4 flex items-center justify-between">
         <h3 className="font-bold text-sm tracking-wide flex items-center gap-2 text-slate-800 dark:text-slate-200 uppercase">
           {section.name}
@@ -567,7 +554,7 @@ const KanbanColumn = React.memo(function KanbanColumn({ section, tasks, onTaskCl
       <div ref={setNodeRef} className="px-3 pb-4 flex-1 overflow-y-auto space-y-3 min-h-[150px] scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-600">
         <SortableContext items={tasks.map(t => t.id)} strategy={verticalListSortingStrategy}>
           {tasks.map(task => (
-            <SortableTaskCard key={task.id} task={task} onClick={() => onTaskClick?.(task.id)} onSubtaskClick={(id) => onTaskClick?.(id)} users={users} subtaskStats={subtaskCounts[task.id]} onTaskUpdate={onTaskUpdate} isReadonly={isReadonly} />
+            <SortableTaskCard key={task.id} task={task} onClick={() => onTaskClick?.(task.id)} onSubtaskClick={(id) => onTaskClick?.(id)} users={users} subtaskStats={subtaskCounts[task.id]} onTaskUpdate={onTaskUpdate} onSubtaskCreated={onSubtaskCreated} isReadonly={isReadonly} />
           ))}
         </SortableContext>
         
@@ -581,7 +568,7 @@ const KanbanColumn = React.memo(function KanbanColumn({ section, tasks, onTaskCl
   );
 });
 
-const SortableTaskCard = React.memo(function SortableTaskCard({ task, onClick, onSubtaskClick, users, subtaskStats, onTaskUpdate, isReadonly }: { key?: React.Key, task: Task, onClick?: () => void, onSubtaskClick?: (id: string) => void, users: UserProfile[], subtaskStats?: { completed: number; total: number }, onTaskUpdate?: (taskId: string, updates: Partial<Task>) => void, isReadonly?: boolean }) {
+const SortableTaskCard = React.memo(function SortableTaskCard({ task, onClick, onSubtaskClick, users, subtaskStats, onTaskUpdate, onSubtaskCreated, isReadonly }: { key?: React.Key, task: Task, onClick?: () => void, onSubtaskClick?: (id: string) => void, users: UserProfile[], subtaskStats?: { completed: number; total: number }, onTaskUpdate?: (taskId: string, updates: Partial<Task>) => void, onSubtaskCreated?: (parentTaskId: string) => void, isReadonly?: boolean }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
     data: { type: 'Task', task }
@@ -595,17 +582,19 @@ const SortableTaskCard = React.memo(function SortableTaskCard({ task, onClick, o
 
   return (
     <div ref={setNodeRef} style={{ ...style, touchAction: 'manipulation' }} {...(!isReadonly ? { ...attributes, ...listeners } : {})} className="select-none">
-      <TaskCard task={task} onClick={onClick} onSubtaskClick={onSubtaskClick} isDragging={isDragging} users={users} subtaskStats={subtaskStats} onTaskUpdate={onTaskUpdate} />
+      <TaskCard task={task} onClick={onClick} onSubtaskClick={onSubtaskClick} isDragging={isDragging} users={users} subtaskStats={subtaskStats} onTaskUpdate={onTaskUpdate} onSubtaskCreated={onSubtaskCreated} />
     </div>
   );
 });
 
-const TaskCard = React.memo(function TaskCard({ task, onClick, onSubtaskClick, isDragging, isOverlay, users = [], subtaskStats, onTaskUpdate }: { task: Task, onClick?: () => void, onSubtaskClick?: (id: string) => void, isDragging?: boolean, isOverlay?: boolean, users?: UserProfile[], subtaskStats?: { completed: number; total: number }, onTaskUpdate?: (taskId: string, updates: Partial<Task>) => void }) {
+const TaskCard = React.memo(function TaskCard({ task, onClick, onSubtaskClick, isDragging, isOverlay, users = [], subtaskStats, onTaskUpdate, onSubtaskCreated }: { task: Task, onClick?: () => void, onSubtaskClick?: (id: string) => void, isDragging?: boolean, isOverlay?: boolean, users?: UserProfile[], subtaskStats?: { completed: number; total: number }, onTaskUpdate?: (taskId: string, updates: Partial<Task>) => void, onSubtaskCreated?: (parentTaskId: string) => void }) {
   const isOverdue = task.due_date && isPast(parseISO(task.due_date)) && !isToday(parseISO(task.due_date));
+  const currentUser = useAuthStore(state => state.profile);
   
   const [isExpanded, setIsExpanded] = useState(false);
   const [subtasks, setSubtasks] = useState<any[]>([]);
   const [isLoadingSubtasks, setIsLoadingSubtasks] = useState(false);
+  const [isCreatingSubtask, setIsCreatingSubtask] = useState(false);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
 
   const handleToggleExpand = async (e: React.MouseEvent) => {
@@ -644,26 +633,40 @@ const TaskCard = React.memo(function TaskCard({ task, onClick, onSubtaskClick, i
     }
   };
 
-  const handleAddSubtask = async (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && newSubtaskTitle.trim()) {
-      e.stopPropagation();
-      e.preventDefault();
-      const title = newSubtaskTitle.trim();
+  const handleAddSubtask = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const title = newSubtaskTitle.trim();
+    if (!title || isCreatingSubtask) return;
+    if (!currentUser) {
+      showToast.error('Your user profile is not ready. Please refresh and try again.');
+      return;
+    }
+
+    setIsCreatingSubtask(true);
+    try {
+      const created = await taskService.createTask({
+        workspace_id: task.workspace_id,
+        project_id: task.project_id,
+        parent_task_id: task.id,
+        section_id: task.section_id,
+        title,
+        status: 'Idea',
+        priority: 'Medium',
+        approval_status: 'Draft',
+        creator_id: currentUser.id,
+        position: subtasks.length
+      });
+      setSubtasks(previous => [...previous, created]);
       setNewSubtaskTitle('');
-      try {
-        const created = await taskService.createTask({
-          workspace_id: task.workspace_id,
-          project_id: task.project_id,
-          parent_task_id: task.id,
-          section_id: task.section_id,
-          title: title,
-          status: 'Idea'
-        });
-        setSubtasks(prev => [...prev, created]);
-        document.dispatchEvent(new CustomEvent('task-created', { detail: { projectId: task.project_id } }));
-      } catch (err) {
-        console.error(err);
-      }
+      onSubtaskCreated?.(task.id);
+      showToast.success('Subtask added');
+    } catch (err) {
+      console.error('Failed to add subtask:', err);
+      showToast.error((err as { message?: string })?.message || 'Failed to add subtask');
+    } finally {
+      setIsCreatingSubtask(false);
     }
   };
 
@@ -775,21 +778,33 @@ const TaskCard = React.memo(function TaskCard({ task, onClick, onSubtaskClick, i
                   </span>
                 </div>
               ))}
-              <div className="flex items-center gap-2 py-1 px-1">
-                 <Plus size={14} className="text-slate-400 shrink-0" />
+              <form
+                onSubmit={handleAddSubtask}
+                onClick={e => e.stopPropagation()}
+                onPointerDown={e => e.stopPropagation()}
+                onKeyDown={e => e.stopPropagation()}
+                onKeyUp={e => e.stopPropagation()}
+                className="flex items-center gap-2 py-1 px-1"
+              >
+                 <button
+                   type="submit"
+                   disabled={!newSubtaskTitle.trim() || isCreatingSubtask}
+                   aria-label="Add subtask"
+                   title="Add subtask"
+                   className="text-slate-400 hover:text-indigo-600 disabled:opacity-50 disabled:hover:text-slate-400 shrink-0 transition-colors"
+                 >
+                   {isCreatingSubtask ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                 </button>
                  <input 
                    type="text"
                    placeholder="Add subtask..."
                    value={newSubtaskTitle}
                    onChange={e => setNewSubtaskTitle(e.target.value)}
-                   onKeyDown={e => {
-                     e.stopPropagation();
-                     handleAddSubtask(e);
-                   }}
-                   onPointerDown={e => e.stopPropagation()}
+                   disabled={isCreatingSubtask}
+                   autoComplete="off"
                    className="text-xs bg-transparent border-none outline-none flex-1 text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:ring-0"
                  />
-              </div>
+              </form>
             </div>
           )}
         </div>

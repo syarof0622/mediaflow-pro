@@ -13,9 +13,10 @@ const syncToCentral = async (action: 'create' | 'update_status', ticket: any) =>
     }
 
     // [SECURITY] Proxy through Edge Function instead of calling central server directly
-    await supabase.functions.invoke('sync-ticket', {
-      body: { action, ticket }
+    const { data, error } = await supabase.functions.invoke('sync-ticket', {
+      body: { action, ticket: { id: ticket.id } }
     });
+    if (error || !data?.success) throw error || new Error(data?.error || 'Ticket sync failed');
   } catch (err) {
     console.error("Failed to sync ticket to central server:", err);
   }

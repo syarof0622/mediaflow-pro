@@ -1,3 +1,4 @@
+import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAppStore } from '../store/appStore';
 import { useAuthStore } from '../store/authStore';
@@ -47,8 +48,9 @@ const MOCK_ACTIVITIES = [
 
 export function DashboardPage() {
   const navigate = useNavigate();
-  const mockAppStore = useAppStore();
-  const { toggleAIPanel, setSelectedTask, updateTask: updateLocalTask } = mockAppStore;
+  const mockAppStore = useDemoStore();
+  const { toggleAIPanel, setSelectedTask } = useAppStore();
+  const { updateTask: updateLocalTask } = mockAppStore;
   const { profile, workspace, session, loading: authLoading, initialized: authInitialized } = useAuthStore();
   const isDemo = !isSupabaseConfigured;
 
@@ -456,7 +458,7 @@ export function DashboardPage() {
     
     if (supabase && currentWorkspace?.id) {
       channel = supabase
-        .channel(`dashboard-tasks-${currentWorkspace.id}`)
+        .channel(`dashboard-tasks-${currentWorkspace.id}-${Math.random().toString(36).substring(7)}`)
         .on(
           'postgres_changes',
           {
@@ -481,7 +483,7 @@ export function DashboardPage() {
     };
     document.addEventListener('task-created', handleCreated);
     return () => {
-      if (channel) channel.unsubscribe();
+      if (channel) supabase.removeChannel(channel);
       document.removeEventListener('task-created', handleCreated);
     };
   }, [currentWorkspace?.id, isDemo, authInitialized]);
@@ -503,15 +505,21 @@ export function DashboardPage() {
      }
   };
 
+  // "Open" means still in progress: not yet scheduled or published. Every widget uses this one definition.
+  const isOpenTask = (t: Task) => t.status !== 'Published' && t.status !== 'Scheduled';
+
+  // get_my_assigned_tasks is cross-workspace by design, but the dashboard is workspace-scoped.
   const myTasks = useMemo(() => {
     if (!currentUser) return [];
-    if (isDemo) {
-      return tasks.filter(t => t.assignee_id === currentUser.id);
-    }
-    return myAssignedTasks.filter(t => t.assignee_id === currentUser.id);
-  }, [tasks, myAssignedTasks, isDemo, currentUser]);
+    const source = isDemo ? tasks : myAssignedTasks;
+    return source.filter(t =>
+      t.assignee_id === currentUser.id &&
+      (!currentWorkspace?.id || !t.workspace_id || t.workspace_id === currentWorkspace.id)
+    );
+  }, [tasks, myAssignedTasks, isDemo, currentUser, currentWorkspace?.id]);
+
+  const myOpenTasks = useMemo(() => myTasks.filter(isOpenTask), [myTasks]);
   
-  // Dynamic Calculations (Tasks 3 & 2)
   const totalTasksCount = tasks.length;
   
   const overdueTasksCount = useMemo(() => {
@@ -519,8 +527,7 @@ export function DashboardPage() {
       t.due_date && 
       isPast(parseISO(t.due_date)) && 
       !isToday(parseISO(t.due_date)) && 
-      t.status !== 'Published' && 
-      t.status !== 'Scheduled'
+      isOpenTask(t)
     ).length;
   }, [tasks]);
 
@@ -528,14 +535,7 @@ export function DashboardPage() {
     return tasks.filter(t => 
       t.due_date && 
       isToday(parseISO(t.due_date)) && 
-      t.status !== 'Published'
-    ).length;
-  }, [tasks]);
-
-  const publishedThisWeekCount = useMemo(() => {
-    return tasks.filter(t => 
-      t.status === 'Published' && 
-      (!t.due_date || isThisWeek(parseISO(t.due_date)))
+      isOpenTask(t)
     ).length;
   }, [tasks]);
 
@@ -546,21 +546,20 @@ export function DashboardPage() {
     ).length;
   }, [tasks]);
 
-  const activeProjectsCount = useMemo(() => {
+  const activeProjects = useMemo(() => {
     return projects.filter(p => 
       !p.archived &&
       p.status !== 'Archived' &&
       p.status !== 'Completed'
-    ).length;
+    );
   }, [projects]);
+  const activeProjectsCount = activeProjects.length;
 
   const overdueRevisionsCount = useMemo(() => {
     return tasks.filter(t => t.approval_status === 'Needs Revision').length;
   }, [tasks]);
 
-  const teamCapacityCount = useMemo(() => {
-    return tasks.filter(t => t.status !== 'Published' && t.status !== 'Scheduled').length;
-  }, [tasks]);
+  const openTasksCount = useMemo(() => tasks.filter(isOpenTask).length, [tasks]);
 
   const getCampaignMembers = (campaignId: string) => {
     const assigneeIds = Array.from(
@@ -593,7 +592,7 @@ export function DashboardPage() {
       )) {
         try {
           const d = parseISO(activity.created_at);
-          if (isThisWeek(d)) {
+          if (isThisWeek(d, { weekStartsOn: 1 })) {
             days[getDay(d)].completed += 1;
           }
         } catch (e) {
@@ -609,7 +608,7 @@ export function DashboardPage() {
         if (t.status === 'Published' && t.due_date) {
           try {
             const d = parseISO(t.due_date);
-            if (isThisWeek(d)) {
+            if (isThisWeek(d, { weekStartsOn: 1 })) {
               days[getDay(d)].completed += 1;
             }
           } catch (e) {
@@ -634,6 +633,20 @@ export function DashboardPage() {
     const shifted = [...days.slice(1), days[0]];
     return shifted;
   }, [activities, tasks, isDemo]);
+
+  // The stat card and the chart describe the same thing, so they share one number.
+  const publishedThisWeekCount = useMemo(
+    () => chartData.reduce((sum, d) => sum + d.completed, 0),
+    [chartData]
+  );
+  // chartData runs Monday to Sunday.
+  const todayChartIndex = (new Date().getDay() + 6) % 7;
+  const greeting = (() => {
+    const hour = new Date().getHours();
+    if (hour < 12) return 'Good morning';
+    if (hour < 18) return 'Good afternoon';
+    return 'Good evening';
+  })();
 
   // Show skeleton while auth is loading OR data is being fetched
   if (isLoading || (!authInitialized && !isDemo)) {
@@ -732,12 +745,12 @@ export function DashboardPage() {
     );
   }
   return (
-    <div className="flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
+    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
       {/* Header */}
-      <div className="flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
+      <div className="hidden sm:flex flex-shrink-0 px-6 py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
               <LayoutDashboard size={18} className="text-white" />
             </div>
             Media Dashboard
@@ -748,33 +761,30 @@ export function DashboardPage() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 space-y-6 pb-24 overflow-x-hidden">
+      <div className="mobile-content-stream flex-1 overflow-y-auto w-full px-4 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6 pb-10 overflow-x-hidden">
 
       {/* Top Section - Hero & Primary Stats */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
         
         {/* Hero Card */}
-        <div className="lg:col-span-7 rounded-3xl bg-slate-900 dark:bg-slate-950 p-6 sm:p-10 text-white shadow-xl relative overflow-hidden group min-h-[220px] sm:min-h-[340px] flex flex-col justify-between border border-slate-800">
+        <div className="mobile-editorial-brief lg:col-span-7 rounded-2xl sm:rounded-3xl bg-white sm:bg-slate-900 dark:bg-slate-950 p-5 sm:p-10 text-slate-950 sm:text-white shadow-sm sm:shadow-xl relative overflow-hidden group min-h-[220px] sm:min-h-[340px] flex flex-col justify-between border border-slate-200 sm:border-slate-800">
            {/* Background Effects */}
-           <div className="absolute top-0 right-0 w-full h-full bg-gradient-to-br from-indigo-500/10 via-purple-500/5 to-transparent z-0"></div>
-           <div className="absolute -top-24 -right-24 w-96 h-96 bg-indigo-500/20 rounded-full blur-[80px] pointer-events-none"></div>
-           <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-purple-500/20 rounded-full blur-[80px] pointer-events-none"></div>
            
            <div className="relative z-10 flex flex-col h-full justify-between flex-1">
               <div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-800/60 border border-slate-700/50 text-slate-300 text-[10px] sm:text-xs font-semibold backdrop-blur-md mb-3 sm:mb-6 shadow-sm">
+                <div className="mobile-brief-label inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg sm:rounded-full sm:bg-slate-800/60 border sm:border-slate-700/50 text-[10px] sm:text-xs font-semibold backdrop-blur-md mb-4 sm:mb-6 sm:text-slate-300">
                   <Calendar size={14} className="text-indigo-400" />
                   {format(new Date(), 'EEEE, MMMM do')}
                 </div>
-                <h2 className="text-2xl sm:text-4xl font-extrabold mb-1 sm:mb-2 tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-white to-slate-400">
-                  Good morning, {currentUser?.full_name?.split(' ')[0] || 'Member'}
+                <h2 className="text-2xl sm:text-4xl font-semibold sm:font-extrabold mb-1.5 sm:mb-2 tracking-[-0.04em] text-slate-950 sm:text-white dark:text-white">
+                  {greeting}, {currentUser?.full_name?.split(' ')[0] || 'Member'}
                 </h2>
-                <p className="text-slate-400 max-w-md text-xs sm:text-base leading-relaxed mb-4 sm:mb-6">
-                  Your team is running <strong className="text-white font-semibold">{activeProjectsCount} active campaigns</strong> with <strong className="text-white font-semibold">{totalTasksCount} total tasks</strong>. Here's your briefing for today.
+                <p className="text-slate-600 sm:text-slate-400 max-w-md text-sm sm:text-base leading-relaxed mb-5 sm:mb-6 line-clamp-2 sm:line-clamp-none dark:text-slate-400">
+                  Your team is running <strong className="text-slate-950 sm:text-white font-semibold dark:text-white">{activeProjectsCount} active campaigns</strong> with <strong className="text-slate-950 sm:text-white font-semibold dark:text-white">{totalTasksCount} total tasks</strong>. Here's your briefing for today.
                 </p>
 
                 {/* Mini Stat Cards */}
-                <div className="flex flex-wrap gap-2 sm:gap-3 mb-4 sm:mb-8">
+                <div className="hidden sm:flex flex-wrap gap-3 mb-8">
                   <div className="bg-slate-800/50 border border-slate-700/50 rounded-2xl px-3 sm:px-4 py-2 sm:py-3 flex items-center gap-2 sm:gap-3 backdrop-blur-md shadow-sm">
                     <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-indigo-500/20 flex items-center justify-center text-indigo-400">
                       <Calendar size={16} className="sm:w-[18px] sm:h-[18px]" />
@@ -797,51 +807,51 @@ export function DashboardPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-2 sm:gap-3 mt-auto">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5 sm:gap-3 mt-auto">
                 <button type="button" 
                   onClick={(e) => { e.stopPropagation(); navigate('/my-tasks'); }}
-                  className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all shadow-md flex items-center gap-1.5 sm:gap-2 hover:scale-[1.02] active:scale-95 cursor-pointer z-20 relative"
+                  className="bg-slate-950 sm:bg-indigo-600 hover:bg-slate-800 sm:hover:bg-indigo-500 text-white px-3 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all shadow-sm flex items-center justify-center gap-1.5 sm:gap-2 active:scale-95 cursor-pointer z-20 relative"
                 >
                   <Sparkles size={14} className="sm:w-[16px] sm:h-[16px] text-indigo-200"/> Plan my day
                 </button>
                 <button type="button" 
                   onClick={(e) => { e.stopPropagation(); navigate('/projects'); }} 
-                  className="bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer z-20 relative shadow-sm"
+                  className="bg-white sm:bg-slate-800 hover:bg-slate-50 sm:hover:bg-slate-700 text-slate-900 sm:text-white border border-slate-300 sm:border-slate-700 px-3 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer z-20 relative shadow-sm dark:bg-slate-800 dark:text-white dark:border-slate-700"
                 >
-                  View Calendar
+                  View Campaigns
                 </button>
               </div>
            </div>
         </div>
 
         {/* Actionable 6 Stats Column */}
-        <div className="lg:col-span-5 flex flex-col gap-3 sm:gap-6">
-           <div className="grid grid-cols-2 sm:grid-cols-2 gap-3 sm:gap-4 flex-1">
+        <div className="lg:col-span-5 min-w-0 flex flex-col gap-3 sm:gap-6">
+           <div className="grid grid-flow-col auto-cols-[72%] snap-x snap-mandatory overflow-x-auto sm:grid-flow-row sm:auto-cols-auto sm:grid-cols-2 sm:overflow-visible gap-3 sm:gap-4 flex-1 pb-1 sm:pb-0">
              <StatBox title="Content Due Today" value={todayCount} icon={Calendar} color="amber" />
              <StatBox title="Pending Approvals" value={pendingApprovalCount} icon={Clock} color="indigo" />
              <StatBox title="Active Campaigns" value={activeProjectsCount} icon={FolderKanban} color="blue" />
              <StatBox title="Published This Week" value={publishedThisWeekCount} icon={CheckCircle2} color="emerald" />
-             <StatBox title="Overdue Revisions" value={overdueRevisionsCount} icon={AlertCircle} color="rose" />
-             <StatBox title="Team Capacity" value={teamCapacityCount} icon={Users} color="purple" />
+             <StatBox title="Needs Revision" value={overdueRevisionsCount} icon={AlertCircle} color="rose" />
+             <StatBox title="Open Tasks" value={openTasksCount} icon={Users} color="purple" />
            </div>
         </div>
       </div>
 
       {/* Middle Section - Tasks & Insights */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
         
         {/* My Priorities */}
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-sm flex flex-col">
-            <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <h2 className="font-semibold text-lg flex items-center gap-2 text-slate-900 dark:text-white">
+        <div className="mobile-section-card lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl shadow-sm flex flex-col overflow-hidden">
+            <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <h2 className="font-semibold text-base sm:text-lg flex items-center gap-2 text-slate-900 dark:text-white">
                 <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 flex items-center justify-center"><CheckCircle2 size={18}/></div>
-                My Priorities
+                My Assignments
               </h2>
               <button type="button" onClick={(e) => { e.stopPropagation(); navigate('/my-tasks'); }} className="text-sm font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 px-3 py-1.5 rounded-lg transition-colors cursor-pointer relative z-20 pointer-events-auto">View All</button>
             </div>
             <div className="flex-1 overflow-y-auto p-3 h-[250px] sm:h-[400px]">
               <div className="space-y-1.5">
-                {myTasks.filter(t => t.status !== 'Published' && t.status !== 'Scheduled').slice(0, 6).map(task => {
+                {myOpenTasks.slice(0, 6).map(task => {
                   const isOverdue = task.due_date && isPast(parseISO(task.due_date)) && !isToday(parseISO(task.due_date));
                   const isDueToday = task.due_date && isToday(parseISO(task.due_date));
                   return (
@@ -868,13 +878,13 @@ export function DashboardPage() {
                           </span>
                         )}
                         {task.priority === 'High' || task.priority === 'Urgent' ? (
-                           <span className="text-rose-600 dark:text-rose-400 flex items-center gap-1"><AlertTriangle size={12}/> High</span>
+                           <span className="text-rose-600 dark:text-rose-400 flex items-center gap-1"><AlertTriangle size={12}/> {task.priority}</span>
                         ) : null}
                       </div>
                     </div>
                   </div>
                 )})}
-                {myTasks.filter(t => t.status !== 'Published' && t.status !== 'Scheduled').length === 0 && (
+                {myOpenTasks.length === 0 && (
                   <div className="h-full flex flex-col items-center justify-center text-center p-8 text-slate-500">
                     <div className="w-16 h-16 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center mb-4">
                       <CheckCircle2 size={32} className="text-slate-300" />
@@ -888,27 +898,27 @@ export function DashboardPage() {
         </div>
 
         {/* Right Column - Productivity & Recent Activity */}
-        <div className="lg:col-span-5 flex flex-col gap-6">
+        <div className="lg:col-span-5 flex flex-col gap-4 sm:gap-6">
           
           {/* Productivity Chart */}
-          <div className="border border-slate-200 dark:border-slate-800 rounded-3xl p-6 bg-white dark:bg-slate-900 shadow-sm flex flex-col h-[260px]">
+          <div className="mobile-section-card border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 bg-white dark:bg-slate-900 shadow-sm flex flex-col h-[240px] sm:h-[260px]">
                <div className="flex items-center justify-between mb-4">
-                  <h2 className="font-semibold text-lg flex items-center gap-2 text-slate-900 dark:text-white">
+                  <h2 className="font-semibold text-base sm:text-lg flex items-center gap-2 text-slate-900 dark:text-white">
                     <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 flex items-center justify-center"><TrendingUp size={18}/></div>
                     Content Published
                   </h2>
                   <span className="text-xs font-semibold text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-full">This Week</span>
                </div>
                <div className="flex-1 min-h-[160px]">
-                 <ResponsiveContainer width="100%" height="100%">
+                 <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 400, height: 160 }}>
                     <BarChart data={chartData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-border-light)" opacity={0.5} />
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#94A3B8" opacity={0.25} />
                       <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94A3B8' }} dy={10} />
                       <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94A3B8' }} />
-                      <Tooltip cursor={{fill: 'var(--color-border-light)', opacity: 0.2}} contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)', padding: '12px' }} />
+                      <Tooltip cursor={{fill: '#94A3B8', opacity: 0.15}} contentStyle={{ borderRadius: '12px', border: 'none', backgroundColor: '#0F172A', color: '#F8FAFC', padding: '8px 12px' }} itemStyle={{ color: '#F8FAFC' }} labelStyle={{ color: '#94A3B8' }} />
                       <Bar dataKey="completed" radius={[6, 6, 0, 0]} maxBarSize={40}>
                         {chartData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={index === chartData.length - 1 ? '#4F46E5' : '#818CF8'} opacity={index === chartData.length - 1 ? 1 : 0.6} />
+                          <Cell key={`cell-${index}`} fill={index === todayChartIndex ? '#4F46E5' : '#818CF8'} opacity={index === todayChartIndex ? 1 : 0.6} />
                         ))}
                       </Bar>
                     </BarChart>
@@ -917,8 +927,8 @@ export function DashboardPage() {
           </div>
 
           {/* Recent Activity */}
-          <div className="border border-slate-200 dark:border-slate-800 rounded-3xl p-6 bg-white dark:bg-slate-900 shadow-sm flex flex-col h-[260px]">
-            <h2 className="font-semibold text-lg flex items-center gap-2 text-slate-900 dark:text-white mb-4">
+          <div className="mobile-section-card border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 bg-white dark:bg-slate-900 shadow-sm flex flex-col h-[240px] sm:h-[260px]">
+            <h2 className="font-semibold text-base sm:text-lg flex items-center gap-2 text-slate-900 dark:text-white mb-4">
               <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 flex items-center justify-center"><ActivityIcon size={18}/></div>
               Recent Activity
             </h2>
@@ -952,21 +962,21 @@ export function DashboardPage() {
       </div>
 
       {/* Bottom Section - Active Campaigns */}
-      <div className="border border-slate-200 dark:border-slate-800 rounded-3xl bg-white dark:bg-slate-900 shadow-sm overflow-hidden mt-6">
-          <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-            <h2 className="font-semibold text-lg flex items-center gap-2 text-slate-900 dark:text-white">
+      <div className="mobile-section-card border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+          <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+            <h2 className="font-semibold text-base sm:text-lg flex items-center gap-2 text-slate-900 dark:text-white">
                <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-900/40 text-blue-600 flex items-center justify-center"><FolderKanban size={18}/></div>
                Active Campaigns
             </h2>
-            <button type="button" onClick={(e) => { e.stopPropagation(); navigate('/projects'); }} className="text-sm font-medium text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors bg-slate-50 dark:bg-slate-800 px-4 py-2 rounded-lg cursor-pointer relative z-20 pointer-events-auto">View Media Programs</button>
+            <button type="button" onClick={(e) => { e.stopPropagation(); navigate('/projects'); }} className="text-xs sm:text-sm font-medium text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors bg-slate-50 dark:bg-slate-800 px-3 sm:px-4 py-2 rounded-lg cursor-pointer relative z-20 pointer-events-auto"><span className="sm:hidden">View all</span><span className="hidden sm:inline">View Campaigns</span></button>
           </div>
-          <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {projects.slice(0, 4).map(project => (
+          <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+            {activeProjects.slice(0, 4).map(project => (
               <div onClick={() => navigate('/projects/' + project.id)} key={project.id} className="group p-5 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700/50 hover:shadow-lg transition-all cursor-pointer bg-white dark:bg-slate-900 flex flex-col justify-between h-48 relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-bl from-slate-50 to-transparent dark:from-slate-800 rounded-bl-full -mr-4 -mt-4 opacity-50 transition-transform group-hover:scale-110"></div>
+                <div className="absolute top-0 right-0 w-24 h-24 bg-slate-50 dark:bg-slate-800 rounded-bl-full -mr-4 -mt-4 opacity-50 transition-transform group-hover:scale-110"></div>
                 <div>
                    <div className="flex items-start justify-between mb-4">
-                     <div className="w-10 h-10 rounded-xl flex items-center justify-center shadow-sm" style={{ backgroundColor: `${project.color}15`, color: project.color, border: `1px solid ${project.color}30` }}>
+                     <div className="w-10 h-10 rounded-xl flex items-center justify-center shadow-sm" style={{ backgroundColor: `${project.color || '#6366f1'}15`, color: project.color || '#6366f1', border: `1px solid ${project.color || '#6366f1'}30` }}>
                        <FolderKanban size={20} />
                      </div>
                       <span className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full ${
@@ -1012,12 +1022,10 @@ export function DashboardPage() {
                 <div>
                    <div className="flex items-center justify-between text-xs text-slate-500 mb-2 font-medium">
                       <span>Progress</span>
-                      <span className={project.progress > 80 ? 'text-emerald-600' : ''}>{project.progress}%</span>
+                      <span className={(project.progress ?? 0) > 80 ? 'text-emerald-600' : ''}>{project.progress ?? 0}%</span>
                    </div>
                    <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
-                     <div className="h-full rounded-full transition-all duration-1000 ease-out relative" style={{ width: `${project.progress}%`, backgroundColor: project.color }}>
-                        <div className="absolute top-0 right-0 bottom-0 w-8 bg-white/30 skew-x-12 translate-x-4"></div>
-                     </div>
+                     <div className="h-full rounded-full transition-all duration-1000 ease-out" style={{ width: `${project.progress ?? 0}%`, backgroundColor: project.color || '#6366f1' }} />
                    </div>
                 </div>
               </div>
@@ -1040,7 +1048,7 @@ function StatBox({ title, value, icon: Icon, color }: { title: string, value: st
   };
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-3xl p-3 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between group hover:shadow-md transition-all min-h-[90px] sm:min-h-0">
+    <div className="mobile-stat-card snap-start bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between group hover:shadow-md transition-all min-h-[132px] sm:min-h-0">
        <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center mb-2 sm:mb-4 border ${colorStyles[color]} group-hover:scale-110 transition-transform shadow-sm`}>
           <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
        </div>
@@ -1054,23 +1062,23 @@ function StatBox({ title, value, icon: Icon, color }: { title: string, value: st
 
 function DashboardSkeleton() {
   return (
-    <div className="h-full overflow-y-auto w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 space-y-6 pb-24 animate-pulse overflow-x-hidden">
+    <div className="h-full overflow-y-auto w-full px-4 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6 pb-10 animate-pulse overflow-x-hidden">
       {/* Header */}
-      <div className="mb-2 space-y-2">
+      <div className="hidden sm:block mb-2 space-y-2">
         <div className="h-8 w-48 bg-slate-200 dark:bg-slate-800 rounded-lg"></div>
         <div className="h-4 w-72 bg-slate-200 dark:bg-slate-800 rounded-lg"></div>
       </div>
 
       {/* Top Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
         {/* Hero Shimmer */}
-        <div className="lg:col-span-7 rounded-3xl h-[340px] bg-slate-200 dark:bg-slate-800"></div>
+        <div className="lg:col-span-7 rounded-2xl sm:rounded-3xl h-[220px] sm:h-[340px] bg-slate-200 dark:bg-slate-800"></div>
         
         {/* 6 Stats Card Grid Shimmer */}
         <div className="lg:col-span-5 flex flex-col gap-4 sm:gap-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 flex-1">
             {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="bg-slate-200 dark:bg-slate-800 rounded-3xl p-5 h-[110px] flex flex-col justify-between">
+              <div key={i} className="bg-slate-200 dark:bg-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-5 min-h-[132px] sm:min-h-0 sm:h-[110px] flex flex-col justify-between">
                 <div className="w-10 h-10 rounded-xl bg-slate-300 dark:bg-slate-700"></div>
                 <div className="space-y-1">
                   <div className="h-6 w-8 bg-slate-300 dark:bg-slate-700 rounded"></div>
@@ -1083,9 +1091,9 @@ function DashboardSkeleton() {
       </div>
 
       {/* Middle Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* My Priorities Shimmer */}
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 h-[460px] flex flex-col gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
+        {/* My Assignments Shimmer */}
+        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 h-[330px] sm:h-[480px] flex flex-col gap-4">
           <div className="flex justify-between items-center mb-2">
             <div className="h-6 w-32 bg-slate-200 dark:bg-slate-800 rounded"></div>
             <div className="h-8 w-16 bg-slate-200 dark:bg-slate-800 rounded-lg"></div>
@@ -1104,12 +1112,12 @@ function DashboardSkeleton() {
         </div>
 
         {/* Productivity Chart & Recent Activity Shimmer */}
-        <div className="lg:col-span-5 flex flex-col gap-6">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 h-[260px] flex flex-col gap-4">
+        <div className="lg:col-span-5 flex flex-col gap-4 sm:gap-6">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 h-[240px] sm:h-[260px] flex flex-col gap-4">
             <div className="h-6 w-36 bg-slate-200 dark:bg-slate-800 rounded"></div>
             <div className="flex-1 bg-slate-100 dark:bg-slate-800 rounded-xl"></div>
           </div>
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 h-[260px] flex flex-col gap-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 h-[240px] sm:h-[260px] flex flex-col gap-4">
             <div className="h-6 w-32 bg-slate-200 dark:bg-slate-800 rounded"></div>
             <div className="space-y-3">
               <div className="flex gap-3">
@@ -1125,9 +1133,9 @@ function DashboardSkeleton() {
       </div>
 
       {/* Bottom Campaigns Shimmer */}
-      <div className="border border-slate-200 dark:border-slate-800 rounded-3xl bg-white dark:bg-slate-900 p-6 flex flex-col gap-4 animate-in fade-in duration-300">
+      <div className="border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 p-4 sm:p-6 flex flex-col gap-4 animate-in fade-in duration-300">
         <div className="h-6 w-40 bg-slate-200 dark:bg-slate-800 rounded"></div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5 h-48 flex flex-col justify-between">
               <div className="flex justify-between items-start">
@@ -1145,4 +1153,3 @@ function DashboardSkeleton() {
     </div>
   );
 }
-

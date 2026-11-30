@@ -40,7 +40,7 @@ export function ToastContainer() {
   const { bgClass, icon } = getStyleAndIcon();
 
   return (
-    <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[9999] w-[calc(100%-2rem)] sm:w-auto sm:min-w-[350px] sm:max-w-md animate-in fade-in slide-in-from-bottom-6 duration-300">
+    <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] sm:bottom-8 left-1/2 -translate-x-1/2 z-[9999] w-[calc(100%-2rem)] sm:w-auto sm:min-w-[350px] sm:max-w-md animate-in fade-in slide-in-from-bottom-6 duration-300">
       <div className={`flex items-center justify-between gap-3 px-5 py-4 rounded-2xl shadow-2xl border border-white/10 dark:border-black/10 backdrop-blur-md font-semibold text-sm ${bgClass}`}>
         <div className="flex items-center gap-2.5">
           {icon}

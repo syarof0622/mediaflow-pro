@@ -5,14 +5,23 @@ import './index.css';
 
 import { loadRuntimeConfig, getRuntimeConfig } from './lib/runtimeConfig';
 import { initSupabase } from './lib/supabase';
-import { OnboardingWizard } from './components/setup/OnboardingWizard';
+
 
 // Bootstrap the application
 const bootstrap = async () => {
   const isConfigLoaded = await loadRuntimeConfig();
   
+  // @ts-ignore
+  if (!window._reactRoot) {
+    // @ts-ignore
+    window._reactRoot = createRoot(document.getElementById('root')!);
+  }
+  // @ts-ignore
+  const root = window._reactRoot;
+
   if (!isConfigLoaded) {
-    createRoot(document.getElementById('root')!).render(
+    const { OnboardingWizard } = await import('./components/setup/OnboardingWizard');
+    root.render(
       <StrictMode>
         <OnboardingWizard />
       </StrictMode>
@@ -26,7 +35,7 @@ const bootstrap = async () => {
     initSupabase(config.SUPABASE_URL, config.SUPABASE_ANON_KEY);
   }
 
-  createRoot(document.getElementById('root')!).render(
+  root.render(
     <StrictMode>
       <App />
     </StrictMode>

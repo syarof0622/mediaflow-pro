@@ -1,3 +1,4 @@
+import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 const KanbanBoard = React.lazy(() => import('../components/kanban/KanbanBoard').then(module => ({ default: module.KanbanBoard })));
@@ -27,7 +28,8 @@ import { CampaignSettingsModal } from '../components/campaign/CampaignSettingsMo
 export function ProjectPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();
-  const { projects: mockProjects, selectedTaskId } = useAppStore();
+  const { selectedTaskId } = useAppStore();
+  const { projects: mockProjects } = useDemoStore();
   const { workspace, profile } = useAuthStore();
   const { details: licenseDetails } = useLicense();
   
@@ -152,27 +154,15 @@ export function ProjectPage() {
   const handleOpenCampaignChat = async () => {
     if (!project || !workspace?.id) return;
     try {
-      // 1. List channels to see if one matches this campaign
-      const chans = await chatService.listChatChannels(workspace.id);
-      const existing = chans.find(c => c.campaign_id === project.id);
-      
-      if (existing) {
-        navigate(`/chat?channel=${existing.id}`);
+      const channel = await chatService.getOrCreateCampaignChannel(workspace.id, project.id, project.name);
+      if (channel) {
+        navigate(`/chat?channel=${channel.id}`);
       } else {
-        // 2. Auto-create a campaign channel
-        const newChan = await chatService.createChannel({
-          workspace_id: workspace.id,
-          campaign_id: project.id,
-          name: `campaign-${project.name.toLowerCase().replace(/\s+/g, '-')}`,
-          description: `Discussion for ${project.name} campaign`,
-          channel_type: 'campaign',
-          is_private: false
-        });
-        navigate(`/chat?channel=${newChan.id}`);
+        showToast.error('Could not open campaign chat.');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to open campaign chat:', err);
-      showToast.error('Could not open campaign chat.');
+      showToast.error(`Could not open campaign chat: ${err?.message || err}`);
     }
   };
 
@@ -311,13 +301,13 @@ export function ProjectPage() {
         </div>
 
       {/* Tab Navigation - Sticky */}
-      <div className="sticky top-0 z-40 px-4 sm:px-6 pt-2 pb-0 border-b border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-sm">
-        <div className="flex flex-wrap items-center gap-2 sm:gap-6 text-sm font-medium text-slate-500">
+      <div className="flex-shrink-0 sticky top-0 z-40 px-4 sm:px-6 pt-2 pb-0 border-b border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-sm overflow-x-auto">
+        <div className="flex min-w-max flex-nowrap items-center gap-5 sm:gap-6 text-sm font-medium text-slate-500">
           <TabButton active={view === 'overview'} onClick={() => setView('overview')} icon={Activity} label="Overview" />
           <TabButton active={view === 'board'} onClick={() => setView('board')} icon={LayoutGrid} label="Board" />
           <TabButton active={view === 'list'} onClick={() => setView('list')} icon={List} label="List" />
           <TabButton active={view === 'calendar'} icon={CalendarIcon} label="Calendar" onClick={() => setView('calendar')} />
-          <TabButton active={view === 'timeline'} icon={FileClock} label="Timeline" className="hidden sm:flex" onClick={() => setView('timeline')} />
+          <TabButton active={view === 'timeline'} icon={FileClock} label="Timeline" onClick={() => setView('timeline')} />
         </div>
       </div>
 
@@ -393,6 +383,7 @@ export function ProjectPage() {
       {isAddMemberModalOpen && workspace?.id && project && (
         <CampaignAddMemberModal 
           campaignId={project.id} 
+          campaignSlug={project.slug}
           workspaceId={workspace.id} 
           existingMembers={campaignMembers}
           isPublic={project.is_public}
