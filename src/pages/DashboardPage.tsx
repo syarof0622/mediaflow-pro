@@ -748,7 +748,7 @@ export function DashboardPage() {
   return (
     <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
       {/* Header */}
-      <div className="hidden sm:flex flex-shrink-0 px-6 py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
+      <div className="page-command-title-only flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
             <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
@@ -756,13 +756,13 @@ export function DashboardPage() {
             </div>
             Media Dashboard
           </h1>
-          <p className="text-slate-500 text-xs mt-1.5 ml-[46px]">
+          <p className="text-slate-500 dark:text-slate-400 text-xs mt-1.5 ml-[46px]">
             Here is what's happening across your media team today.
           </p>
         </div>
       </div>
 
-      <div className="mobile-content-stream flex-1 overflow-y-auto w-full px-4 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6 pb-10 overflow-x-hidden">
+      <div className="mobile-content-stream flex-1 overflow-y-auto w-full px-4 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6 pb-24 sm:pb-10 overflow-x-hidden">
 
       {/* Top Section - Hero & Primary Stats */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">

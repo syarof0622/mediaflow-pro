@@ -233,7 +233,7 @@ export function MyTasksPage() {
   return (
     <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
       {/* Header */}
-      <div className="hidden sm:flex flex-shrink-0 px-6 py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex-col gap-4 z-10 relative">
+      <div className="page-command-title-only flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col gap-4 z-10 relative">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
             <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
@@ -241,7 +241,7 @@ export function MyTasksPage() {
             </div>
             My Assignments
           </h1>
-          <p className="text-slate-500 text-xs mt-1.5 ml-[46px]">
+          <p className="text-slate-500 dark:text-slate-400 text-xs mt-1.5 ml-[46px]">
             Manage and track all tasks assigned to you.
           </p>
         </div>
@@ -255,9 +255,9 @@ export function MyTasksPage() {
             My Assignments
           </div>
           <div>
-            <h1 className="text-[1.55rem] leading-8 font-semibold tracking-tight text-slate-950 dark:text-white">
+            <h2 className="text-[1.55rem] leading-8 font-semibold tracking-tight text-slate-950 dark:text-white">
               Your work queue, cleaned up.
-            </h1>
+            </h2>
             <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">
               Tasks assigned to you, grouped by what needs attention now.
             </p>

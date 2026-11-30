@@ -14,6 +14,7 @@ import { format, parseISO } from 'date-fns';
 import { isSuperAdmin } from '../lib/permissions';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useLicense } from '../contexts/LicenseContext';
+import { PageGridSkeleton } from '../components/layout/LoadingSkeleton';
 
 export function UpgradeCenterPage() {
   const { workspace: authWorkspace, profile, workspaceRole } = useAuthStore();
@@ -150,8 +151,8 @@ export function UpgradeCenterPage() {
   if (!isAdmin) {
     if (location.state?.requiredPlan) {
       return (
-        <div className="flex h-full items-center justify-center bg-slate-50 dark:bg-slate-900 p-6">
-          <div className="bg-white dark:bg-slate-800 p-8 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-700 max-w-md w-full">
+        <div className="mobile-page-canvas flex h-full items-center justify-center bg-slate-50 dark:bg-slate-900/40 p-6">
+          <div className="bg-white dark:bg-slate-900 p-8 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 max-w-md w-full">
             <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/30 p-4 rounded-xl flex items-start gap-3 text-amber-800 dark:text-amber-400 mb-6">
               <AlertTriangle className="shrink-0 mt-0.5" size={20} />
               <div>
@@ -161,9 +162,9 @@ export function UpgradeCenterPage() {
             </div>
             
             <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-2">Want to unlock this feature?</h2>
-            <p className="text-slate-500 mb-6 text-sm">Please contact your Workspace Administrator or Owner to upgrade the subscription plan for this workspace.</p>
+            <p className="text-slate-500 dark:text-slate-400 mb-6 text-sm">Please contact your Workspace Administrator or Owner to upgrade the subscription plan for this workspace.</p>
             
-            <button type="button" onClick={() => navigate(-1)} className="w-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 dark:text-slate-200 text-slate-700 font-bold py-3 rounded-xl transition-colors">
+            <button type="button" onClick={() => navigate(-1)} className="w-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 text-slate-700 font-bold py-3 rounded-xl transition-colors">
               Go Back
             </button>
           </div>
@@ -172,11 +173,11 @@ export function UpgradeCenterPage() {
     }
 
     return (
-      <div className="flex h-full items-center justify-center bg-slate-50 dark:bg-slate-900 p-6">
-        <div className="bg-white dark:bg-slate-800 p-8 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-700 text-center max-w-md w-full">
+      <div className="mobile-page-canvas flex h-full items-center justify-center bg-slate-50 dark:bg-slate-900/40 p-6">
+        <div className="bg-white dark:bg-slate-900 p-8 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 text-center max-w-md w-full">
           <ShieldAlert className="w-16 h-16 text-rose-500 mx-auto mb-4" />
           <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-2">Access Denied</h2>
-          <p className="text-slate-500 mb-6">Only workspace owners and admins can access the Upgrade Center.</p>
+          <p className="text-slate-500 dark:text-slate-400 mb-6">Only workspace owners and admins can access the Upgrade Center.</p>
           <button type="button" onClick={() => navigate('/')} className="w-full px-6 py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-colors">Return to Dashboard</button>
         </div>
       </div>
@@ -194,7 +195,7 @@ export function UpgradeCenterPage() {
             </div>
             Upgrade Center
           </h1>
-          <p className="text-slate-500 text-xs mt-1.5 ml-[46px]">
+          <p className="text-slate-500 dark:text-slate-400 text-xs mt-1.5 ml-[46px]">
             Manage application upgrades, database migrations, and system credentials.
           </p>
         </div>
@@ -226,9 +227,7 @@ export function UpgradeCenterPage() {
         </div>
 
         {isLoading ? (
-          <div className="flex justify-center p-12">
-            <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-          </div>
+          <PageGridSkeleton cards={3} />
         ) : (
           <>
             {/* NOTICES TAB */}

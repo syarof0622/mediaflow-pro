@@ -15,6 +15,7 @@ import { profileService } from '../services/profileService';
 import { CreativeRequest, Project, UserProfile, Section } from '../types';
 import { showToast } from '../lib/toast';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { PageGridSkeleton } from '../components/layout/LoadingSkeleton';
 
 const REQUEST_TYPES = [
   'Graphic Design', 'Caption Writing', 'Video Editing', 'Photo Documentation',
@@ -288,8 +289,29 @@ export function CreativeRequestsPage() {
     urgent: safeRequests.filter(r => r.priority === 'Urgent').length
   };
 
-  if (isLoading) return <div className="p-8 flex justify-center"><Loader2 className="animate-spin text-indigo-500" /></div>;
-  if (error) return <div className="p-8 text-rose-500 text-center">{error}</div>;
+  if (isLoading) {
+    return (
+      <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
+        <div className="page-command-bar flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
+          <div className="page-command-title">
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
+              <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+                <ClipboardList size={18} className="text-white" />
+              </div>
+              Creative Requests
+            </h1>
+            <p className="text-slate-500 dark:text-slate-400 text-xs mt-1.5 ml-[46px]">
+              Collect, review, and convert media production requests into actionable content tasks.
+            </p>
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <PageGridSkeleton cards={6} />
+        </div>
+      </div>
+    );
+  }
+  if (error) return <div className="flex-1 flex items-center justify-center p-8 text-rose-500 text-center bg-slate-50 dark:bg-slate-900/40">{error}</div>;
 
   return (
     <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
@@ -302,7 +324,7 @@ export function CreativeRequestsPage() {
             </div>
             Creative Requests
           </h1>
-          <p className="text-slate-500 text-xs mt-1.5 ml-[46px]">
+          <p className="text-slate-500 dark:text-slate-400 text-xs mt-1.5 ml-[46px]">
             Collect, review, and convert media production requests into actionable content tasks.
           </p>
         </div>
@@ -375,7 +397,7 @@ export function CreativeRequestsPage() {
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50 dark:bg-slate-900/40">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6 pb-24 bg-slate-50 dark:bg-slate-900/40">
         {filteredRequests.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center p-6 text-center">
             <ClipboardList size={48} className="text-slate-300 dark:text-slate-700 mb-4" />
@@ -386,12 +408,12 @@ export function CreativeRequestsPage() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
             {filteredRequests.map(req => {
               const camp = safeCampaigns.find(c => c.id === req.campaign_id);
               const user = safeUsers.find(u => u.id === req.requested_by);
               return (
-                <div key={req.id} className="bg-white dark:bg-slate-800 rounded-xl p-5 border border-slate-200 dark:border-slate-700 shadow-sm relative group">
+                <div key={req.id} className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm relative group hover:shadow-md transition-all">
                   <div className={`absolute top-0 left-0 right-0 h-1 rounded-t-xl ${
                     req.status === 'Converted to Task' || req.status === 'Completed' ? 'bg-emerald-500' :
                     req.status === 'Rejected' ? 'bg-rose-500' :

@@ -9,7 +9,6 @@ import { campaignService } from '../services/campaignService';
 import { Project } from '../types';
 import { showToast } from '../lib/toast';
 import { CampaignsSkeleton } from '../components/layout/LoadingSkeleton';
-import { PageShell } from '../components/layout/PageShell';
 
 export function ProjectListPage() {
   const { workspace: authWorkspace, profile } = useAuthStore();
@@ -182,24 +181,24 @@ export function ProjectListPage() {
 
   return (
     <>
-      <div className="flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden">
+      <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
         {/* Header */}
-        <div className="page-command-bar flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="page-command-title">
-              <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-                <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
-                  <FolderKanban size={18} className="text-white" />
-                </div>
-                Campaigns
-              </h1>
-              <p className="text-slate-500 text-xs mt-1.5 ml-[46px]">
-                Manage all your campaigns and projects in one place to monitor team progress.
-              </p>
-            </div>
+        <div className="page-command-bar flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
+          <div className="page-command-title">
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
+              <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+                <FolderKanban size={18} className="text-white" />
+              </div>
+              Campaigns
+            </h1>
+            <p className="text-slate-500 dark:text-slate-400 text-xs mt-1.5 ml-[46px]">
+              Manage all your campaigns and projects in one place to monitor team progress.
+            </p>
+          </div>
+          <div className="page-command-actions flex items-center gap-2 flex-shrink-0 w-full sm:w-auto justify-between sm:justify-start">
             <button type="button"
               onClick={openCreateModal}
-              className="px-4 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 active:bg-indigo-800 transition-all flex items-center justify-center sm:justify-start gap-1.5 shadow-sm shadow-indigo-600/15 w-full sm:w-auto"
+              className="flex-1 sm:flex-none justify-center px-5 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 active:bg-indigo-800 transition-all flex items-center gap-2 shadow-sm shadow-indigo-600/15"
             >
               <Plus size={16} /> New Campaign
             </button>
@@ -207,7 +206,7 @@ export function ProjectListPage() {
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 pb-24">
       {error ? (
         <div className="bg-rose-50 text-rose-600 p-4 rounded-xl flex items-center gap-3">
           <AlertCircle size={20} />

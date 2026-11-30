@@ -1056,7 +1056,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
   };
 
   return (
-    <div className={`flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-950 relative ${isWidget ? 'h-full w-full' : 'flex-1 h-full'}`}>
+    <div className={`flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-900/40 relative ${isWidget ? 'h-full w-full' : 'mobile-page-canvas flex-1 h-full'}`}>
       
       {!isWidget && (
         <div className="page-command-title-only flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
@@ -1067,7 +1067,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
               </div>
               Team Chat
             </h1>
-            <p className="text-slate-500 text-xs mt-1.5 ml-[46px]">
+            <p className="text-slate-500 dark:text-slate-400 text-xs mt-1.5 ml-[46px]">
               Collaborate and communicate with your team members in real-time.
             </p>
           </div>
@@ -1428,7 +1428,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
 
             {/* Context Selector Bar */}
             {!isWidget && (
-              <div className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-850 px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs z-10">
+              <div className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs z-10">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-bold text-slate-500 dark:text-slate-400">Chat Context:</span>
                 
@@ -2062,7 +2062,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
             <div className="pt-6 border-t border-slate-100 dark:border-slate-800 space-y-3">
               <button type="button" 
                 onClick={handleLeaveChannel}
-                className="w-full py-2.5 bg-slate-50 hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200 dark:border-slate-800 dark:bg-slate-850 dark:hover:bg-rose-950/20 dark:text-slate-300 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+                className="w-full py-2.5 bg-slate-50 hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200 dark:border-slate-800 dark:bg-slate-800/80 dark:hover:bg-rose-950/20 dark:text-slate-300 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
               >
                 <LogOut size={14} /> Leave Channel
               </button>
@@ -3075,7 +3075,7 @@ function EntityCard({ entityType, entityId, activeWorkspace, currentUserId, isOw
             </div>
           )}
           {entity.agenda && (
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/50 p-2 rounded-lg border border-slate-100 dark:border-slate-850 mt-2 italic">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/50 p-2 rounded-lg border border-slate-100 dark:border-slate-800 mt-2 italic">
               Agenda: {entity.agenda}
             </p>
           )}

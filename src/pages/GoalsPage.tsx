@@ -326,46 +326,46 @@ export function GoalsPage() {
   return (
     <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
       {/* Header */}
-      <div className="flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 z-10 relative">
-        <div className="page-command-bar flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-3 sm:mb-5">
-          <div className="page-command-title">
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-              <div className="w-9 h-9 bg-indigo-100 dark:bg-indigo-950/40 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
-                <Target size={18} className="text-white" />
-              </div>
-              Publication Goals
-            </h1>
-            <p className="text-slate-500 text-xs mt-1.5 ml-[46px]">
-              Track media output, campaign targets, approval speed, and publication performance.
-            </p>
-          </div>
+      <div className="page-command-bar flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
+        <div className="page-command-title">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
+            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
+              <Target size={18} className="text-white" />
+            </div>
+            Publication Goals
+          </h1>
+          <p className="text-slate-500 dark:text-slate-400 text-xs mt-1.5 ml-[46px]">
+            Track media output, campaign targets, approval speed, and publication performance.
+          </p>
+        </div>
+        <div className="page-command-actions flex items-center gap-2 flex-shrink-0 w-full sm:w-auto justify-between sm:justify-start">
           <button type="button" 
             onClick={handleOpenCreate}
-            className="px-4 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 active:bg-indigo-800 transition-all flex items-center justify-center sm:justify-start gap-1.5 shadow-sm shadow-indigo-600/20 hover:shadow-md hover:shadow-indigo-600/20 w-full sm:w-auto"
+            className="flex-1 sm:flex-none justify-center px-5 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 active:bg-indigo-800 transition-all flex items-center gap-2 shadow-sm shadow-indigo-600/15"
           >
             <Plus size={16} /> New Goal
           </button>
         </div>
+      </div>
 
+      {/* Goals Body */}
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 pb-24">
         {/* Summary Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
           <SummaryCard label="Total Goals" value={summaryCards.total} icon={<Target size={16} />} color="slate" />
           <SummaryCard label="On Track" value={summaryCards.onTrack} icon={<TrendingUp size={16} />} color="emerald" />
           <SummaryCard label="At Risk" value={summaryCards.atRisk} icon={<AlertCircle size={16} />} color="amber" />
           <SummaryCard label="Completed" value={summaryCards.completed} icon={<CheckCircle2 size={16} />} color="indigo" />
         </div>
-      </div>
 
-      {/* Goals Grid */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6">
         {safeGoals.length === 0 ? (
-          <div className="h-full flex items-center justify-center p-6">
-            <div className="max-w-md w-full bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-3xl p-10 text-center shadow-sm">
-              <div className="w-20 h-20 bg-indigo-100 dark:bg-indigo-950/40 text-indigo-500 rounded-2xl flex items-center justify-center mx-auto mb-6">
+          <div className="flex items-center justify-center py-12 px-4">
+            <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 sm:p-10 text-center shadow-sm">
+              <div className="w-20 h-20 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 rounded-2xl flex items-center justify-center mx-auto mb-6">
                 <Target size={36} />
               </div>
               <h3 className="text-xl font-bold mb-2 text-slate-900 dark:text-white">No Publication Goals Yet</h3>
-              <p className="text-slate-500 text-sm mb-8 leading-relaxed">
+              <p className="text-slate-500 dark:text-slate-400 text-sm mb-8 leading-relaxed">
                 Define measurable targets like content output, campaign completion, or approval speed to track your media team's performance.
               </p>
               <button type="button" 

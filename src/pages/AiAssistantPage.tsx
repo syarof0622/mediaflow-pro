@@ -529,7 +529,7 @@ export function AiAssistantPage() {
           <div className="inline-flex items-center justify-center p-4 bg-indigo-50 dark:bg-indigo-900/20 rounded-full mb-2">
             <Sparkles size={32} className="text-indigo-600 dark:text-indigo-400" />
           </div>
-          <h1 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">Super Power AI Campaign Builder</h1>
+          <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">Super Power AI Campaign Builder</h2>
           <p className="text-slate-500 text-lg max-w-xl mx-auto">
             Describe the campaign you want to create, and let the AI design the entire task structure, goals, and schedule for you.
           </p>
@@ -818,7 +818,7 @@ export function AiAssistantPage() {
   };
 
   return (
-    <div className="flex-1 min-h-0 bg-slate-50/50 dark:bg-[var(--color-background-dark)] flex flex-col">
+    <div className="mobile-page-canvas flex-1 min-h-0 h-full bg-slate-50 dark:bg-slate-900/40 flex flex-col overflow-hidden relative">
       <div className="page-command-bar flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
         <div className="page-command-title">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
@@ -827,7 +827,7 @@ export function AiAssistantPage() {
             </div>
             AI Content Assistant
           </h1>
-          <p className="text-slate-500 text-xs mt-1.5 ml-[46px]">
+          <p className="text-slate-500 dark:text-slate-400 text-xs mt-1.5 ml-[46px]">
             Your intelligent assistant for generating and organizing campaign content.
           </p>
         </div>

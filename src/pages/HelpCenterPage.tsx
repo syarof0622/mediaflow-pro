@@ -273,7 +273,7 @@ export function HelpCenterPage() {
       <div className="flex-1 overflow-y-auto w-full p-4 sm:p-6 space-y-6 pb-24">
 
       {/* Main Container */}
-      <div className="max-w-6xl mx-auto px-6 py-10">
+      <div className="max-w-6xl mx-auto w-full">
         
         {/* Navigation Tabs */}
         <div className="flex border-b border-slate-200 dark:border-slate-800 mb-8 overflow-x-auto gap-4">

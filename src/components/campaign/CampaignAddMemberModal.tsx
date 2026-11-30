@@ -442,7 +442,7 @@ export function CampaignAddMemberModal({
                           </div>
                         )}
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold text-slate-850 dark:text-slate-200 truncate">{m.profiles?.full_name}</p>
+                          <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{m.profiles?.full_name}</p>
                           <p className="text-[10px] text-slate-400 capitalize truncate">
                             {m.role} • via {m.source || 'manual'}
                           </p>

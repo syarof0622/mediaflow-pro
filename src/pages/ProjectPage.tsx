@@ -186,7 +186,7 @@ export function ProjectPage() {
   );
 
   return (
-    <div className="flex-1 overflow-y-auto flex flex-col bg-white dark:bg-slate-900 relative">
+    <div className="mobile-page-canvas flex-1 overflow-y-auto flex flex-col bg-slate-50 dark:bg-slate-900/40 relative">
       {/* Premium Header */}
       <div className="flex-shrink-0 px-4 sm:px-6 pt-4 sm:pt-6 pb-4 bg-white dark:bg-slate-900 relative z-10">
         <div className="flex items-start gap-3 sm:gap-4 w-full">
