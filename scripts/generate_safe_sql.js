@@ -35,7 +35,7 @@ sql = sql.replace(/CREATE POLICY\s+([a-zA-Z0-9_]+)\s+ON\s+([a-zA-Z0-9_.]+)/g, (m
 // 5. Safely recreate triggers
 // A trigger usually looks like: CREATE TRIGGER trigger_name AFTER INSERT ON table_name
 // Sometimes it's CREATE OR REPLACE TRIGGER, but postgres uses DROP TRIGGER
-sql = sql.replace(/CREATE TRIGGER\s+([a-zA-Z0-9_]+)\s+(?:AFTER|BEFORE|INSTEAD OF)[^;]*ON\s+([a-zA-Z0-9_.]+)/gi, (match, triggerName, tableName) => {
+sql = sql.replace(/CREATE TRIGGER\s+([a-zA-Z0-9_]+)\s+(?:AFTER|BEFORE|INSTEAD OF)[^;]*?\bON\s+([a-zA-Z0-9_.]+)/gi, (match, triggerName, tableName) => {
     return `DROP TRIGGER IF EXISTS ${triggerName} ON ${tableName};\n${match}`;
 });
 

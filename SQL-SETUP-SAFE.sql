@@ -8,6 +8,52 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 -- ==========================================
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 -- ==========================================
 -- Executing Migrations 001 to 058
 -- ==========================================
@@ -23,7 +69,23 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 -- ==========================================
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 -- Drop generic tables from old schema if they exist
+
+
 
 
 -- ==========================================
@@ -1753,7 +1815,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 -- STEP 2: Attach trigger to content_tasks
 -- =============================================
 DROP TRIGGER IF EXISTS on_task_assigned ON public.content_tasks;
-DROP TRIGGER IF EXISTS on_task_assigned ON public.notify_on_task_assignment;
+DROP TRIGGER IF EXISTS on_task_assigned ON public.content_tasks;
 CREATE TRIGGER on_task_assigned
   AFTER INSERT OR UPDATE OF assignee_id ON public.content_tasks
   FOR EACH ROW
@@ -1895,7 +1957,7 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 DROP TRIGGER IF EXISTS on_task_assigned ON public.content_tasks;
-DROP TRIGGER IF EXISTS on_task_assigned ON public.notify_on_task_assignment;
+DROP TRIGGER IF EXISTS on_task_assigned ON public.content_tasks;
 CREATE TRIGGER on_task_assigned
   AFTER INSERT OR UPDATE OF assignee_id ON public.content_tasks
   FOR EACH ROW
@@ -1918,7 +1980,7 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 DROP TRIGGER IF EXISTS before_task_insert ON public.content_tasks;
-DROP TRIGGER IF EXISTS before_task_insert ON public.set_task_workspace_id;
+DROP TRIGGER IF EXISTS before_task_insert ON public.content_tasks;
 CREATE TRIGGER before_task_insert
   BEFORE INSERT OR UPDATE OF campaign_id, workspace_id ON public.content_tasks
   FOR EACH ROW
@@ -2836,7 +2898,7 @@ END;
 $$ LANGUAGE plpgsql;
 
 DROP TRIGGER IF EXISTS update_user_preferences_updated_at ON public.user_preferences;
-DROP TRIGGER IF EXISTS update_user_preferences_updated_at ON update_user_preferences_updated_at;
+DROP TRIGGER IF EXISTS update_user_preferences_updated_at ON public.user_preferences;
 CREATE TRIGGER update_user_preferences_updated_at
     BEFORE UPDATE ON public.user_preferences
     FOR EACH ROW
@@ -3922,7 +3984,7 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 DROP TRIGGER IF EXISTS check_subtask_update_permissions_trig ON public.task_subtasks;
-DROP TRIGGER IF EXISTS check_subtask_update_permissions_trig ON public.check_subtask_update_permissions;
+DROP TRIGGER IF EXISTS check_subtask_update_permissions_trig ON public.task_subtasks;
 CREATE TRIGGER check_subtask_update_permissions_trig
   BEFORE UPDATE ON public.task_subtasks
   FOR EACH ROW EXECUTE FUNCTION public.check_subtask_update_permissions();
@@ -4313,7 +4375,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS update_ai_agent_runs_modtime ON update_ai_agent_runs_updated_at;
+DROP TRIGGER IF EXISTS update_ai_agent_runs_modtime ON ai_agent_runs;
 CREATE TRIGGER update_ai_agent_runs_modtime
 BEFORE UPDATE ON ai_agent_runs
 FOR EACH ROW
@@ -5291,7 +5353,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- Create trigger on media_assets
 DROP TRIGGER IF EXISTS trg_delete_storage_object ON public.media_assets;
-DROP TRIGGER IF EXISTS trg_delete_storage_object ON public.delete_storage_object_on_asset_delete;
+DROP TRIGGER IF EXISTS trg_delete_storage_object ON public.media_assets;
 CREATE TRIGGER trg_delete_storage_object
   AFTER DELETE ON public.media_assets
   FOR EACH ROW
@@ -5318,7 +5380,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- Trigger for content_tasks
 DROP TRIGGER IF EXISTS trg_cleanup_metadata_on_task_delete ON public.content_tasks;
-DROP TRIGGER IF EXISTS trg_cleanup_metadata_on_task_delete ON public.cleanup_orphaned_metadata;
+DROP TRIGGER IF EXISTS trg_cleanup_metadata_on_task_delete ON public.content_tasks;
 CREATE TRIGGER trg_cleanup_metadata_on_task_delete
   AFTER DELETE ON public.content_tasks
   FOR EACH ROW
@@ -5326,7 +5388,7 @@ CREATE TRIGGER trg_cleanup_metadata_on_task_delete
 
 -- Trigger for campaigns (projects)
 DROP TRIGGER IF EXISTS trg_cleanup_metadata_on_campaign_delete ON public.campaigns;
-DROP TRIGGER IF EXISTS trg_cleanup_metadata_on_campaign_delete ON public.cleanup_orphaned_metadata;
+DROP TRIGGER IF EXISTS trg_cleanup_metadata_on_campaign_delete ON public.campaigns;
 CREATE TRIGGER trg_cleanup_metadata_on_campaign_delete
   AFTER DELETE ON public.campaigns
   FOR EACH ROW
@@ -5334,7 +5396,7 @@ CREATE TRIGGER trg_cleanup_metadata_on_campaign_delete
 
 -- Trigger for creative_requests
 DROP TRIGGER IF EXISTS trg_cleanup_metadata_on_request_delete ON public.creative_requests;
-DROP TRIGGER IF EXISTS trg_cleanup_metadata_on_request_delete ON public.cleanup_orphaned_metadata;
+DROP TRIGGER IF EXISTS trg_cleanup_metadata_on_request_delete ON public.creative_requests;
 CREATE TRIGGER trg_cleanup_metadata_on_request_delete
   AFTER DELETE ON public.creative_requests
   FOR EACH ROW
@@ -5342,7 +5404,7 @@ CREATE TRIGGER trg_cleanup_metadata_on_request_delete
 
 -- Trigger for media_reports
 DROP TRIGGER IF EXISTS trg_cleanup_metadata_on_report_delete ON public.media_reports;
-DROP TRIGGER IF EXISTS trg_cleanup_metadata_on_report_delete ON public.cleanup_orphaned_metadata;
+DROP TRIGGER IF EXISTS trg_cleanup_metadata_on_report_delete ON public.media_reports;
 CREATE TRIGGER trg_cleanup_metadata_on_report_delete
   AFTER DELETE ON public.media_reports
   FOR EACH ROW
@@ -5350,7 +5412,7 @@ CREATE TRIGGER trg_cleanup_metadata_on_report_delete
 
 -- Trigger for content_templates
 DROP TRIGGER IF EXISTS trg_cleanup_metadata_on_template_delete ON public.content_templates;
-DROP TRIGGER IF EXISTS trg_cleanup_metadata_on_template_delete ON public.cleanup_orphaned_metadata;
+DROP TRIGGER IF EXISTS trg_cleanup_metadata_on_template_delete ON public.content_templates;
 CREATE TRIGGER trg_cleanup_metadata_on_template_delete
   AFTER DELETE ON public.content_templates
   FOR EACH ROW
@@ -5650,7 +5712,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 -- Drop trigger if exists to allow re-running
 DROP TRIGGER IF EXISTS enforce_license_security ON public.workspaces;
 
-DROP TRIGGER IF EXISTS enforce_license_security ON public.protect_license_columns;
+DROP TRIGGER IF EXISTS enforce_license_security ON public.workspaces;
 CREATE TRIGGER enforce_license_security
 BEFORE UPDATE ON public.workspaces
 FOR EACH ROW
@@ -5677,7 +5739,7 @@ END;
 $$;
 
 DROP TRIGGER IF EXISTS on_auth_user_updated ON auth.users;
-DROP TRIGGER IF EXISTS on_auth_user_updated ON public.handle_user_update;
+DROP TRIGGER IF EXISTS on_auth_user_updated ON auth.users;
 CREATE TRIGGER on_auth_user_updated
   AFTER UPDATE OF email, raw_user_meta_data ON auth.users
   FOR EACH ROW
@@ -5924,7 +5986,7 @@ END;
 $$;
 
 DROP TRIGGER IF EXISTS on_auth_user_updated ON auth.users;
-DROP TRIGGER IF EXISTS on_auth_user_updated ON public.handle_user_update;
+DROP TRIGGER IF EXISTS on_auth_user_updated ON auth.users;
 CREATE TRIGGER on_auth_user_updated
   AFTER UPDATE OF email, raw_user_meta_data ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_user_update();
@@ -6088,7 +6150,7 @@ END;
 $$;
 
 DROP TRIGGER IF EXISTS protect_chat_scope ON public.chat_channels;
-DROP TRIGGER IF EXISTS protect_chat_scope ON public.protect_chat_scope_columns;
+DROP TRIGGER IF EXISTS protect_chat_scope ON public.chat_channels;
 CREATE TRIGGER protect_chat_scope
   BEFORE UPDATE ON public.chat_channels
   FOR EACH ROW EXECUTE FUNCTION public.protect_chat_scope_columns();
@@ -6114,7 +6176,7 @@ END;
 $$;
 
 DROP TRIGGER IF EXISTS protect_chat_message_scope ON public.chat_messages;
-DROP TRIGGER IF EXISTS protect_chat_message_scope ON public.protect_chat_message_scope_columns;
+DROP TRIGGER IF EXISTS protect_chat_message_scope ON public.chat_messages;
 CREATE TRIGGER protect_chat_message_scope
   BEFORE UPDATE ON public.chat_messages
   FOR EACH ROW EXECUTE FUNCTION public.protect_chat_message_scope_columns();
@@ -6873,6 +6935,7 @@ END;
 $$;
 
 DROP TRIGGER IF EXISTS on_auth_user_updated ON auth.users;
+DROP TRIGGER IF EXISTS on_auth_user_updated ON auth.users;
 CREATE TRIGGER on_auth_user_updated
   AFTER UPDATE OF email, raw_user_meta_data ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_user_update();
@@ -6954,10 +7017,12 @@ REVOKE ALL ON FUNCTION public.can_access_chat_channel(uuid, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.can_access_chat_channel(uuid, uuid) TO authenticated;
 
 DROP POLICY IF EXISTS chat_channels_select ON public.chat_channels;
+DROP POLICY IF EXISTS chat_channels_select ON public.chat_channels;
 CREATE POLICY chat_channels_select ON public.chat_channels
   FOR SELECT TO authenticated
   USING (public.can_access_chat_channel(id, auth.uid()));
 
+DROP POLICY IF EXISTS chat_channels_insert ON public.chat_channels;
 DROP POLICY IF EXISTS chat_channels_insert ON public.chat_channels;
 CREATE POLICY chat_channels_insert ON public.chat_channels
   FOR INSERT TO authenticated
@@ -6972,6 +7037,7 @@ CREATE POLICY chat_channels_insert ON public.chat_channels
     )
   );
 
+DROP POLICY IF EXISTS chat_channels_update ON public.chat_channels;
 DROP POLICY IF EXISTS chat_channels_update ON public.chat_channels;
 CREATE POLICY chat_channels_update ON public.chat_channels
   FOR UPDATE TO authenticated
@@ -6994,6 +7060,7 @@ CREATE POLICY chat_channels_update ON public.chat_channels
     )
   );
 
+DROP POLICY IF EXISTS chat_channels_delete ON public.chat_channels;
 DROP POLICY IF EXISTS chat_channels_delete ON public.chat_channels;
 CREATE POLICY chat_channels_delete ON public.chat_channels
   FOR DELETE TO authenticated
@@ -7032,6 +7099,7 @@ END;
 $$;
 
 DROP TRIGGER IF EXISTS protect_chat_scope ON public.chat_channels;
+DROP TRIGGER IF EXISTS protect_chat_scope ON public.chat_channels;
 CREATE TRIGGER protect_chat_scope
   BEFORE UPDATE ON public.chat_channels
   FOR EACH ROW EXECUTE FUNCTION public.protect_chat_scope_columns();
@@ -7057,15 +7125,18 @@ END;
 $$;
 
 DROP TRIGGER IF EXISTS protect_chat_message_scope ON public.chat_messages;
+DROP TRIGGER IF EXISTS protect_chat_message_scope ON public.chat_messages;
 CREATE TRIGGER protect_chat_message_scope
   BEFORE UPDATE ON public.chat_messages
   FOR EACH ROW EXECUTE FUNCTION public.protect_chat_message_scope_columns();
 
 DROP POLICY IF EXISTS chat_channel_members_select ON public.chat_channel_members;
+DROP POLICY IF EXISTS chat_channel_members_select ON public.chat_channel_members;
 CREATE POLICY chat_channel_members_select ON public.chat_channel_members
   FOR SELECT TO authenticated
   USING (public.can_access_chat_channel(channel_id, auth.uid()));
 
+DROP POLICY IF EXISTS chat_channel_members_insert ON public.chat_channel_members;
 DROP POLICY IF EXISTS chat_channel_members_insert ON public.chat_channel_members;
 CREATE POLICY chat_channel_members_insert ON public.chat_channel_members
   FOR INSERT TO authenticated
@@ -7083,6 +7154,7 @@ CREATE POLICY chat_channel_members_insert ON public.chat_channel_members
   );
 
 DROP POLICY IF EXISTS chat_channel_members_update ON public.chat_channel_members;
+DROP POLICY IF EXISTS chat_channel_members_update ON public.chat_channel_members;
 CREATE POLICY chat_channel_members_update ON public.chat_channel_members
   FOR UPDATE TO authenticated
   USING (
@@ -7095,6 +7167,7 @@ CREATE POLICY chat_channel_members_update ON public.chat_channel_members
     )
   );
 
+DROP POLICY IF EXISTS chat_channel_members_delete ON public.chat_channel_members;
 DROP POLICY IF EXISTS chat_channel_members_delete ON public.chat_channel_members;
 CREATE POLICY chat_channel_members_delete ON public.chat_channel_members
   FOR DELETE TO authenticated
@@ -7110,10 +7183,12 @@ CREATE POLICY chat_channel_members_delete ON public.chat_channel_members
   );
 
 DROP POLICY IF EXISTS chat_messages_select ON public.chat_messages;
+DROP POLICY IF EXISTS chat_messages_select ON public.chat_messages;
 CREATE POLICY chat_messages_select ON public.chat_messages
   FOR SELECT TO authenticated
   USING (public.can_access_chat_channel(channel_id, auth.uid()));
 
+DROP POLICY IF EXISTS chat_messages_insert ON public.chat_messages;
 DROP POLICY IF EXISTS chat_messages_insert ON public.chat_messages;
 CREATE POLICY chat_messages_insert ON public.chat_messages
   FOR INSERT TO authenticated
@@ -7127,11 +7202,13 @@ CREATE POLICY chat_messages_insert ON public.chat_messages
   );
 
 DROP POLICY IF EXISTS chat_messages_update ON public.chat_messages;
+DROP POLICY IF EXISTS chat_messages_update ON public.chat_messages;
 CREATE POLICY chat_messages_update ON public.chat_messages
   FOR UPDATE TO authenticated
   USING (sender_id = auth.uid() AND public.can_access_chat_channel(channel_id, auth.uid()))
   WITH CHECK (sender_id = auth.uid() AND public.can_access_chat_channel(channel_id, auth.uid()));
 
+DROP POLICY IF EXISTS chat_messages_delete ON public.chat_messages;
 DROP POLICY IF EXISTS chat_messages_delete ON public.chat_messages;
 CREATE POLICY chat_messages_delete ON public.chat_messages
   FOR DELETE TO authenticated
@@ -7147,6 +7224,7 @@ CREATE POLICY chat_messages_delete ON public.chat_messages
   );
 
 DROP POLICY IF EXISTS chat_message_reactions_select ON public.chat_message_reactions;
+DROP POLICY IF EXISTS chat_message_reactions_select ON public.chat_message_reactions;
 CREATE POLICY chat_message_reactions_select ON public.chat_message_reactions
   FOR SELECT TO authenticated
   USING (
@@ -7157,6 +7235,7 @@ CREATE POLICY chat_message_reactions_select ON public.chat_message_reactions
     )
   );
 
+DROP POLICY IF EXISTS chat_message_reactions_insert ON public.chat_message_reactions;
 DROP POLICY IF EXISTS chat_message_reactions_insert ON public.chat_message_reactions;
 CREATE POLICY chat_message_reactions_insert ON public.chat_message_reactions
   FOR INSERT TO authenticated
@@ -7433,6 +7512,7 @@ ON CONFLICT (channel_id, user_id) DO NOTHING;
 -- ---------------------------------------------------------------------------
 
 DROP POLICY IF EXISTS "Users can insert system error logs" ON public.system_error_logs;
+DROP POLICY IF EXISTS "Users can insert their own system error logs" ON public.system_error_logs;
 CREATE POLICY "Users can insert their own system error logs" ON public.system_error_logs
   FOR INSERT TO authenticated
   WITH CHECK (
@@ -7441,6 +7521,7 @@ CREATE POLICY "Users can insert their own system error logs" ON public.system_er
   );
 
 DROP POLICY IF EXISTS "Authenticated users can insert tickets" ON public.support_tickets;
+DROP POLICY IF EXISTS "Users can insert their own tickets" ON public.support_tickets;
 CREATE POLICY "Users can insert their own tickets" ON public.support_tickets
   FOR INSERT TO authenticated
   WITH CHECK (
@@ -7622,6 +7703,7 @@ SET public = false
 WHERE id IN ('chat-attachments', 'report-exports');
 
 DROP POLICY IF EXISTS "media_assets_delete" ON storage.objects;
+DROP POLICY IF EXISTS "media_assets_delete" ON storage.objects;
 CREATE POLICY "media_assets_delete" ON storage.objects
   FOR DELETE TO authenticated
   USING (
@@ -7631,6 +7713,7 @@ CREATE POLICY "media_assets_delete" ON storage.objects
   );
 
 DROP POLICY IF EXISTS "private_media_select" ON storage.objects;
+DROP POLICY IF EXISTS "private_media_select" ON storage.objects;
 CREATE POLICY "private_media_select" ON storage.objects
   FOR SELECT TO authenticated
   USING (
@@ -7639,6 +7722,7 @@ CREATE POLICY "private_media_select" ON storage.objects
     AND public.is_workspace_member((string_to_array(name, '/'))[1]::uuid, auth.uid())
   );
 
+DROP POLICY IF EXISTS "private_media_insert" ON storage.objects;
 DROP POLICY IF EXISTS "private_media_insert" ON storage.objects;
 CREATE POLICY "private_media_insert" ON storage.objects
   FOR INSERT TO authenticated
@@ -7653,6 +7737,7 @@ CREATE POLICY "private_media_insert" ON storage.objects
 -- uploads should use chat-attachments (private) or a future dedicated private
 -- media bucket; flipping this legacy bucket in-place would break stored URLs.
 
+DROP POLICY IF EXISTS "chat_attachments_select" ON storage.objects;
 DROP POLICY IF EXISTS "chat_attachments_select" ON storage.objects;
 CREATE POLICY "chat_attachments_select" ON storage.objects
   FOR SELECT TO authenticated
@@ -7680,6 +7765,7 @@ CREATE POLICY "chat_attachments_select" ON storage.objects
   );
 
 DROP POLICY IF EXISTS "chat_attachments_insert" ON storage.objects;
+DROP POLICY IF EXISTS "chat_attachments_insert" ON storage.objects;
 CREATE POLICY "chat_attachments_insert" ON storage.objects
   FOR INSERT TO authenticated
   WITH CHECK (
@@ -7692,6 +7778,7 @@ CREATE POLICY "chat_attachments_insert" ON storage.objects
     AND public.can_access_chat_channel((string_to_array(name, '/'))[2]::uuid, auth.uid())
   );
 
+DROP POLICY IF EXISTS "chat_attachments_delete" ON storage.objects;
 DROP POLICY IF EXISTS "chat_attachments_delete" ON storage.objects;
 CREATE POLICY "chat_attachments_delete" ON storage.objects
   FOR DELETE TO authenticated
@@ -7804,6 +7891,7 @@ BEGIN
 END;
 $$;
 
+DROP TRIGGER IF EXISTS trg_ensure_campaign_slug ON public.campaigns;
 DROP TRIGGER IF EXISTS trg_ensure_campaign_slug ON public.campaigns;
 CREATE TRIGGER trg_ensure_campaign_slug
 BEFORE INSERT OR UPDATE OF name, slug ON public.campaigns
