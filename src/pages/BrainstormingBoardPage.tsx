@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { brainstormingService } from '../services/brainstormingService';
@@ -51,16 +51,76 @@ const CURSOR_COLORS = [
   '#ef4444', '#f97316', '#84cc16', '#06b6d4', '#3b82f6', '#8b5cf6', '#d946ef', '#f43f5e'
 ];
 
-function getBezierPath(sx: number, sy: number, tx: number, ty: number) {
-  const dx = tx - sx;
-  const dy = ty - sy;
-  if (Math.abs(dx) > Math.abs(dy)) {
-    const midX = (sx + tx) / 2;
-    return `M ${sx} ${sy} C ${midX} ${sy}, ${midX} ${ty}, ${tx} ${ty}`;
-  } else {
-    const midY = (sy + ty) / 2;
-    return `M ${sx} ${sy} C ${sx} ${midY}, ${tx} ${midY}, ${tx} ${ty}`;
+interface NodeBox { x: number; y: number; w: number; h: number; }
+type PortSide = 'top' | 'right' | 'bottom' | 'left';
+
+function getPortPoint(box: NodeBox, side: PortSide, pad = 0): { x: number; y: number; nx: number; ny: number } {
+  switch (side) {
+    case 'right': return { x: box.x + box.w + pad, y: box.y + box.h / 2, nx: 1, ny: 0 };
+    case 'left': return { x: box.x - pad, y: box.y + box.h / 2, nx: -1, ny: 0 };
+    case 'bottom': return { x: box.x + box.w / 2, y: box.y + box.h + pad, nx: 0, ny: 1 };
+    case 'top': return { x: box.x + box.w / 2, y: box.y - pad, nx: 0, ny: -1 };
   }
+}
+
+function getDirectionalBezierPath(
+  sx: number, sy: number, nx1: number, ny1: number,
+  tx: number, ty: number, nx2: number, ny2: number
+) {
+  const dist = Math.hypot(tx - sx, ty - sy);
+  const offset = Math.max(44, Math.min(dist * 0.42, 160));
+  const c1x = sx + nx1 * offset;
+  const c1y = sy + ny1 * offset;
+  const c2x = tx + nx2 * offset;
+  const c2y = ty + ny2 * offset;
+  return `M ${sx} ${sy} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${tx} ${ty}`;
+}
+
+function getEdgeGeometry(source: NodeBox, target: NodeBox) {
+  const scx = source.x + source.w / 2;
+  const scy = source.y + source.h / 2;
+  const tcx = target.x + target.w / 2;
+  const tcy = target.y + target.h / 2;
+  const dx = tcx - scx;
+  const dy = tcy - scy;
+
+  let sourceSide: PortSide;
+  let targetSide: PortSide;
+
+  if (Math.abs(dx) * 0.9 >= Math.abs(dy)) {
+    sourceSide = dx >= 0 ? 'right' : 'left';
+    targetSide = dx >= 0 ? 'left' : 'right';
+  } else {
+    sourceSide = dy >= 0 ? 'bottom' : 'top';
+    targetSide = dy >= 0 ? 'top' : 'bottom';
+  }
+
+  const start = getPortPoint(source, sourceSide, 0);
+  const end = getPortPoint(target, targetSide, 5);
+  return {
+    sx: start.x,
+    sy: start.y,
+    tx: end.x,
+    ty: end.y,
+    path: getDirectionalBezierPath(start.x, start.y, start.nx, start.ny, end.x, end.y, end.nx, end.ny)
+  };
+}
+
+function getPreviewEdgeGeometry(source: NodeBox, tx: number, ty: number) {
+  const scx = source.x + source.w / 2;
+  const scy = source.y + source.h / 2;
+  const dx = tx - scx;
+  const dy = ty - scy;
+
+  let sourceSide: PortSide;
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    sourceSide = dx >= 0 ? 'right' : 'left';
+  } else {
+    sourceSide = dy >= 0 ? 'bottom' : 'top';
+  }
+
+  const start = getPortPoint(source, sourceSide, 0);
+  return getDirectionalBezierPath(start.x, start.y, start.nx, start.ny, tx, ty, -start.nx, -start.ny);
 }
 
 interface Viewport { x: number; y: number; zoom: number; }
@@ -242,14 +302,85 @@ export function BrainstormingBoardPage() {
   };
   const viewportRef = useRef(viewport);
   useEffect(() => { viewportRef.current = viewport; }, [viewport]);
-  
+
+  const [nodeSizes, setNodeSizes] = useState<Record<string, { w: number; h: number }>>({});
+
+  useLayoutEffect(() => {
+    if (isLoading) return;
+    const elements = Array.from(document.querySelectorAll<HTMLElement>('.brainstorming-node[data-id]'));
+    if (elements.length === 0) return;
+
+    const measureAll = () => {
+      setNodeSizes(prev => {
+        let changed = false;
+        const next: Record<string, { w: number; h: number }> = { ...prev };
+        for (const el of elements) {
+          const nid = el.dataset.id;
+          if (!nid) continue;
+          const w = el.offsetWidth;
+          const h = el.offsetHeight;
+          if (!prev[nid] || prev[nid].w !== w || prev[nid].h !== h) {
+            next[nid] = { w, h };
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    };
+
+    measureAll();
+    const ro = new ResizeObserver(measureAll);
+    elements.forEach(el => ro.observe(el));
+    return () => ro.disconnect();
+  }, [nodes, isLoading]);
+
+  const getNodeBox = useCallback((node: BrainstormingNode): NodeBox => {
+    const measured = nodeSizes[node.id];
+    return {
+      x: node.position?.x || 0,
+      y: node.position?.y || 0,
+      w: measured?.w || node.data?.width || 200,
+      h: measured?.h || node.data?.height || 120
+    };
+  }, [nodeSizes]);
+
+  const zoomAtClientPoint = useCallback((nextZoomOrFn: number | ((currentZoom: number) => number), clientX?: number, clientY?: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      setViewport(prev => {
+        const raw = typeof nextZoomOrFn === 'function' ? nextZoomOrFn(prev.zoom) : nextZoomOrFn;
+        return { ...prev, zoom: Math.min(Math.max(0.15, raw), 4) };
+      });
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const anchorX = (clientX !== undefined ? clientX - rect.left : rect.width / 2);
+    const anchorY = (clientY !== undefined ? clientY - rect.top : rect.height / 2);
+
+    setViewport(prev => {
+      const raw = typeof nextZoomOrFn === 'function' ? nextZoomOrFn(prev.zoom) : nextZoomOrFn;
+      const clampedZoom = Math.min(Math.max(0.15, raw), 4);
+      const ratio = clampedZoom / prev.zoom;
+      return {
+        x: anchorX - (anchorX - prev.x) * ratio,
+        y: anchorY - (anchorY - prev.y) * ratio,
+        zoom: clampedZoom
+      };
+    });
+  }, []);
+
   useEffect(() => {
-    // Prevent Mac trackpad swipe-to-go-back gesture globally while on this page
+    // Prevent Mac trackpad swipe-to-go-back and browser pinch-zoom while on this board
+    const prevX = document.body.style.overscrollBehaviorX;
+    const prevY = document.body.style.overscrollBehaviorY;
+    const prevTouch = document.documentElement.style.touchAction;
     document.body.style.overscrollBehaviorX = 'none';
     document.body.style.overscrollBehaviorY = 'none';
+    document.documentElement.style.touchAction = 'none';
     return () => {
-      document.body.style.overscrollBehaviorX = 'auto';
-      document.body.style.overscrollBehaviorY = 'auto';
+      document.body.style.overscrollBehaviorX = prevX;
+      document.body.style.overscrollBehaviorY = prevY;
+      document.documentElement.style.touchAction = prevTouch;
     };
   }, []);
   const [isPanning, setIsPanning] = useState(false);
@@ -459,20 +590,63 @@ export function BrainstormingBoardPage() {
 
   // --- 4. Canvas Interactions ---
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    // Block native browser page zoom (trackpad pinch sends ctrlKey wheel, Safari sends gesture* events,
+    // and two-finger touchmove can pinch-zoom the page) across the entire board route.
+    const blockPageWheelZoom = (e: WheelEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inCanvas = canvasRef.current ? canvasRef.current.contains(target) : false;
+      if (e.ctrlKey || e.metaKey || inCanvas) {
+        e.preventDefault();
+      }
+    };
 
-    // We MUST use a native event listener to prevent the default Mac trackpad behavior (zoom/bounce)
-    // because React's synthetic onWheel is passive in modern browsers.
-    // However, we DO NOT update state here because native events fire too fast and bypass React's batching,
-    // which causes severe lag and breaks trackpad panning. We leave the actual logic to React's onWheel.
-    const blockNativeWheel = (e: WheelEvent) => {
+    const blockGesture = (e: Event) => {
       e.preventDefault();
     };
 
-    canvas.addEventListener('wheel', blockNativeWheel, { passive: false });
-    return () => canvas.removeEventListener('wheel', blockNativeWheel);
-  }, []);
+    const blockMultiTouch = (e: TouchEvent) => {
+      if (e.touches.length >= 2) {
+        e.preventDefault();
+      }
+    };
+
+    const handleZoomShortcut = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
+      const isEditingText =
+        activeTag === 'INPUT' ||
+        activeTag === 'TEXTAREA' ||
+        (document.activeElement as HTMLElement | null)?.isContentEditable;
+      if (isEditingText) return;
+
+      if (e.key === '=' || e.key === '+') {
+        e.preventDefault();
+        zoomAtClientPoint(z => z * 1.2);
+      } else if (e.key === '-') {
+        e.preventDefault();
+        zoomAtClientPoint(z => z / 1.2);
+      } else if (e.key === '0') {
+        e.preventDefault();
+        zoomAtClientPoint(1);
+      }
+    };
+
+    window.addEventListener('wheel', blockPageWheelZoom, { passive: false, capture: true });
+    document.addEventListener('gesturestart', blockGesture, { passive: false });
+    document.addEventListener('gesturechange', blockGesture, { passive: false });
+    document.addEventListener('gestureend', blockGesture, { passive: false });
+    document.addEventListener('touchmove', blockMultiTouch, { passive: false });
+    window.addEventListener('keydown', handleZoomShortcut);
+
+    return () => {
+      window.removeEventListener('wheel', blockPageWheelZoom, { capture: true } as EventListenerOptions);
+      document.removeEventListener('gesturestart', blockGesture);
+      document.removeEventListener('gesturechange', blockGesture);
+      document.removeEventListener('gestureend', blockGesture);
+      document.removeEventListener('touchmove', blockMultiTouch);
+      window.removeEventListener('keydown', handleZoomShortcut);
+    };
+  }, [isLoading, zoomAtClientPoint]);
 
   const touchZoomCache = useRef<{ d: number, z: number }>({ d: 0, z: 1 });
 
@@ -481,7 +655,7 @@ export function BrainstormingBoardPage() {
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       touchZoomCache.current.d = Math.hypot(dx, dy);
-      touchZoomCache.current.z = viewport.zoom;
+      touchZoomCache.current.z = viewportRef.current.zoom;
       setIsPanning(false);
       isDraggingNode.current = null;
     }
@@ -492,46 +666,23 @@ export function BrainstormingBoardPage() {
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       const distance = Math.hypot(dx, dy);
-      
+
       if (touchZoomCache.current.d === 0) return;
       const scale = distance / touchZoomCache.current.d;
-      const newZoom = Math.min(Math.max(0.1, touchZoomCache.current.z * scale), 5);
-      
+      const newZoom = Math.min(Math.max(0.15, touchZoomCache.current.z * scale), 4);
       const centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
       const centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-      
-      if (!canvasRef.current) return;
-      const rect = canvasRef.current.getBoundingClientRect();
-      const mouseX = centerX - rect.left;
-      const mouseY = centerY - rect.top;
 
-      const newX = mouseX - (mouseX - viewport.x) * (newZoom / viewport.zoom);
-      const newY = mouseY - (mouseY - viewport.y) * (newZoom / viewport.zoom);
-
-      setViewport({ x: newX, y: newY, zoom: newZoom });
+      zoomAtClientPoint(newZoom, centerX, centerY);
     }
   };
 
   const handleWheel = (e: React.WheelEvent) => {
-    // We don't need to preventDefault here because the native listener already did it
     if (e.ctrlKey || e.metaKey) {
-      // Zoom
-      const zoomSensitivity = 0.005;
-      const delta = -e.deltaY * zoomSensitivity;
-      const newZoom = Math.min(Math.max(0.1, viewport.zoom * (1 + delta)), 5);
-
-      // Zoom towards mouse pointer
-      if (!canvasRef.current) return;
-      const rect = canvasRef.current.getBoundingClientRect();
-      const mouseX = e.clientX - rect.left;
-      const mouseY = e.clientY - rect.top;
-
-      const newX = mouseX - (mouseX - viewport.x) * (newZoom / viewport.zoom);
-      const newY = mouseY - (mouseY - viewport.y) * (newZoom / viewport.zoom);
-
-      setViewport({ x: newX, y: newY, zoom: newZoom });
+      const sensitivity = e.deltaMode === 1 ? 0.08 : 0.008;
+      const factor = Math.exp(-e.deltaY * sensitivity);
+      zoomAtClientPoint(z => z * factor, e.clientX, e.clientY);
     } else {
-      // Pan
       setViewport(prev => ({
         ...prev,
         x: prev.x - e.deltaX,
@@ -698,11 +849,23 @@ export function BrainstormingBoardPage() {
     showToast.success('Sticky note added to center of screen');
   };
 
+  const startConnectionFrom = (e: React.PointerEvent, id: string) => {
+    connectingFrom.current = id;
+    if (canvasRef.current) {
+      const rect = canvasRef.current.getBoundingClientRect();
+      const vp = viewportRef.current;
+      currentMousePos.current = {
+        x: (e.clientX - rect.left - vp.x) / vp.zoom,
+        y: (e.clientY - rect.top - vp.y) / vp.zoom
+      };
+    }
+    setActiveConnectionPos({ x: e.clientX, y: e.clientY });
+  };
+
   const handleNodePointerDown = (e: React.PointerEvent, id: string) => {
     e.stopPropagation();
     if (tool === 'connect') {
-      connectingFrom.current = id;
-      setActiveConnectionPos({ x: e.clientX, y: e.clientY });
+      startConnectionFrom(e, id);
     } else {
       setSelectedNodeId(id);
       isDraggingNode.current = id;
@@ -712,8 +875,7 @@ export function BrainstormingBoardPage() {
 
   const handleConnectionDotDown = (e: React.PointerEvent, id: string) => {
     e.stopPropagation();
-    connectingFrom.current = id;
-    setActiveConnectionPos({ x: e.clientX, y: e.clientY });
+    startConnectionFrom(e, id);
   };
 
   const handleResizeDown = (e: React.PointerEvent, id: string, dir: string) => {
@@ -1296,7 +1458,7 @@ export function BrainstormingBoardPage() {
   }
 
   return (
-    <div ref={boardContainerRef} className="flex flex-col h-screen w-full relative overflow-hidden bg-[#fafafa] dark:bg-slate-950">
+    <div ref={boardContainerRef} className="flex flex-col h-screen w-full relative overflow-hidden touch-none overscroll-none bg-[#fafafa] dark:bg-slate-950">
       {/* Image Lightbox */}
       {lightboxUrl && (
         <div
@@ -1442,13 +1604,13 @@ export function BrainstormingBoardPage() {
       {/* Canvas Controls */}
       <div className="absolute right-4 sm:right-24 top-20 sm:top-auto sm:bottom-6 z-30 flex gap-2">
         <div className="bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl p-1.5 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.08)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.2)] border border-white/50 dark:border-slate-700/50 flex gap-1 ring-1 ring-slate-900/5 dark:ring-white/5">
-          <button type="button" onClick={() => setViewport(p => ({ ...p, zoom: p.zoom * 1.2 }))} className="p-2.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 transition-all hover:scale-105 active:scale-95">
+          <button type="button" onClick={() => zoomAtClientPoint(z => z * 1.2)} className="p-2.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 transition-all hover:scale-105 active:scale-95" title="Zoom In">
             <ZoomIn size={18} strokeWidth={2.5} />
           </button>
-          <div className="flex items-center px-3 text-xs font-bold text-slate-600 dark:text-slate-300 min-w-[3.5rem] justify-center cursor-default">
+          <button type="button" onClick={() => zoomAtClientPoint(1)} className="flex items-center px-3 text-xs font-bold text-slate-600 dark:text-slate-300 min-w-[3.5rem] justify-center hover:bg-black/5 dark:hover:bg-white/10 rounded-xl transition-colors" title="Reset Zoom (100%)">
             {Math.round(viewport.zoom * 100)}%
-          </div>
-          <button type="button" onClick={() => setViewport(p => ({ ...p, zoom: p.zoom / 1.2 }))} className="p-2.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 transition-all hover:scale-105 active:scale-95">
+          </button>
+          <button type="button" onClick={() => zoomAtClientPoint(z => z / 1.2)} className="p-2.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 transition-all hover:scale-105 active:scale-95" title="Zoom Out">
             <ZoomOut size={18} strokeWidth={2.5} />
           </button>
           <div className="w-px h-6 bg-slate-200 dark:bg-slate-700/50 mx-1 my-auto shrink-0"></div>
@@ -1496,10 +1658,16 @@ export function BrainstormingBoardPage() {
           style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}
         >
           {/* Edges layer */}
-          <svg className="absolute inset-0 pointer-events-none overflow-visible z-0" style={{ width: 10000, height: 10000 }}>
+          <svg className="absolute inset-0 pointer-events-none overflow-visible z-[5]" style={{ width: 10000, height: 10000 }}>
             <defs>
-              <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
-                <polygon points="0 0, 10 3.5, 0 7" fill="#94a3b8" />
+              <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+                <polygon points="0 0, 8 3, 0 6" fill="#94a3b8" />
+              </marker>
+              <marker id="arrowhead-active" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+                <polygon points="0 0, 8 3, 0 6" fill="#4f46e5" />
+              </marker>
+              <marker id="arrowhead-delete" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+                <polygon points="0 0, 8 3, 0 6" fill="#ef4444" />
               </marker>
             </defs>
             {Array.isArray(edges) && edges.map(edge => {
@@ -1507,22 +1675,34 @@ export function BrainstormingBoardPage() {
               const targetNode = Array.isArray(nodes) ? nodes.find(n => n.id === edge.target) : null;
               if (!sourceNode || !targetNode || !sourceNode.position || !targetNode.position) return null;
 
-              const sx = sourceNode.position.x + (sourceNode.data?.width || 200) / 2;
-              const sy = sourceNode.position.y + (sourceNode.data?.height || 120) / 2;
-              const tx = targetNode.position.x + (targetNode.data?.width || 200) / 2;
-              const ty = targetNode.position.y + (targetNode.data?.height || 120) / 2;
+              const geom = getEdgeGeometry(getNodeBox(sourceNode), getNodeBox(targetNode));
+              const isHighlighted = selectedNodeId === edge.source || selectedNodeId === edge.target;
               return (
                 <g key={edge.id} className="group/edge" data-source={edge.source} data-target={edge.target}>
                   <path
-                    d={getBezierPath(sx, sy, tx, ty)}
-                    stroke="transparent" strokeWidth={24} fill="none"
+                    d={geom.path}
+                    stroke="transparent" strokeWidth={20} fill="none"
                     className="cursor-pointer pointer-events-auto"
-                    onPointerDown={(e) => { e.stopPropagation(); deleteEdge(edge.id); }}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => { e.stopPropagation(); deleteEdge(edge.id); }}
+                  >
+                    <title>Click to disconnect</title>
+                  </path>
+                  <circle
+                    cx={geom.sx}
+                    cy={geom.sy}
+                    r={3}
+                    fill={isHighlighted ? '#4f46e5' : '#94a3b8'}
+                    className="transition-colors duration-150 group-hover/edge:fill-rose-500 pointer-events-none"
                   />
                   <path
-                    d={getBezierPath(sx, sy, tx, ty)}
-                    stroke="#94a3b8" strokeWidth={3} strokeLinecap="round" fill="none" markerEnd="url(#arrowhead)"
-                    className="opacity-70 transition-all duration-200 group-hover/edge:opacity-100 group-hover/edge:stroke-rose-500 group-hover/edge:stroke-[4px] pointer-events-none"
+                    d={geom.path}
+                    stroke={isHighlighted ? '#4f46e5' : '#94a3b8'}
+                    strokeWidth={isHighlighted ? 2.5 : 2}
+                    strokeLinecap="round"
+                    fill="none"
+                    markerEnd={isHighlighted ? 'url(#arrowhead-active)' : 'url(#arrowhead)'}
+                    className="opacity-85 transition-colors duration-150 group-hover/edge:opacity-100 group-hover/edge:stroke-rose-500 group-hover/edge:[marker-end:url(#arrowhead-delete)] pointer-events-none"
                   />
                 </g>
               );
@@ -1533,18 +1713,13 @@ export function BrainstormingBoardPage() {
               (() => {
                 const sourceNode = Array.isArray(nodes) ? nodes.find(n => n.id === connectingFrom.current) : null;
                 if (!sourceNode || !sourceNode.position) return null;
-                const sx = sourceNode.position.x + (sourceNode.data?.width || 200) / 2;
-                const sy = sourceNode.position.y + (sourceNode.data?.height || 120) / 2;
-
-                // currentMousePos is already in canvas space
-                const tx = currentMousePos.current.x;
-                const ty = currentMousePos.current.y;
+                const d = getPreviewEdgeGeometry(getNodeBox(sourceNode), currentMousePos.current.x, currentMousePos.current.y);
 
                 return (
                   <path
-                    d={getBezierPath(sx, sy, tx, ty)}
-                    stroke="#6366f1" strokeWidth={3} strokeLinecap="round" fill="none" strokeDasharray="5,5"
-                    className="opacity-70 pointer-events-none"
+                    d={d}
+                    stroke="#4f46e5" strokeWidth={2.5} strokeLinecap="round" fill="none" strokeDasharray="6,4"
+                    className="opacity-85 pointer-events-none"
                   />
                 );
               })()
