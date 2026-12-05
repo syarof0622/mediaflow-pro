@@ -59,12 +59,153 @@ export interface BrainstormingBlueprint {
 const mockAgentRuns: AIAgentRun[] = [];
 const mockAgentActions: AIAgentAction[] = [];
 
+export interface AIModelOption {
+  id: string;
+  label: string;
+  provider: 'gemini' | 'deepseek';
+  tier: string;
+  description: string;
+}
+
+export const AI_MODEL_CATALOG: AIModelOption[] = [
+  {
+    id: 'gemini-4-hydrogen',
+    label: 'Gemini 4 Hydrogen',
+    provider: 'gemini',
+    tier: 'Free Tier',
+    description: 'Latest Gemini 4 model for coding, agent workflows & thinking (1M context)',
+  },
+  {
+    id: 'gemini-3.5-flash-lite',
+    label: 'Gemini 3.5 Flash-Lite',
+    provider: 'gemini',
+    tier: 'Free Tier',
+    description: 'Recommended for low latency and high cost efficiency',
+  },
+  {
+    id: 'gemini-3.8-flash',
+    label: 'Gemini 3.8 Flash',
+    provider: 'gemini',
+    tier: 'Free Tier',
+    description: 'Fast 3.x model for reasoning and general creative workflows',
+  },
+  {
+    id: 'gemini-3.6-flash',
+    label: 'Gemini 3.6 Flash',
+    provider: 'gemini',
+    tier: 'Free Tier',
+    description: 'Fast 3.x general-purpose model',
+  },
+  {
+    id: 'gemini-3.1-flash-lite',
+    label: 'Gemini 3.1 Flash-Lite',
+    provider: 'gemini',
+    tier: 'Free Tier',
+    description: 'Lightweight model for classification, extraction & high volume',
+  },
+  {
+    id: 'gemini-2.5-flash-lite',
+    label: 'Gemini 2.5 Flash-Lite',
+    provider: 'gemini',
+    tier: 'Free Tier',
+    description: 'Lightweight model for existing projects and fast tasks',
+  },
+  {
+    id: 'gemma-4',
+    label: 'Gemma 4',
+    provider: 'gemini',
+    tier: 'Free Tier',
+    description: 'Google open-weight model accessible with free Gemini API key',
+  },
+  {
+    id: 'deepseek-flash',
+    label: 'DeepSeek V4.1 Flash',
+    provider: 'deepseek',
+    tier: 'DeepSeek',
+    description: 'Latest DeepSeek-V4.1-Flash flagship with 1M context for fast drafting & planning',
+  },
+  {
+    id: 'deepseek-v4-pro',
+    label: 'DeepSeek V4 Pro',
+    provider: 'deepseek',
+    tier: 'DeepSeek',
+    description: 'High-performance DeepSeek-V4-Pro reasoning model with 1M context',
+  },
+];
+
+export const DEFAULT_AI_MODEL = 'gemini-4-hydrogen';
+
+const LEGACY_DEEPSEEK_MODEL_MAP: Record<string, string> = {
+  'deepseek-chat': 'deepseek-flash',
+  'deepseek-v4-flash': 'deepseek-flash',
+  'deepseek-reasoner': 'deepseek-v4-pro',
+};
+
+export const normalizeAiModelId = (modelId?: string | null): string => {
+  if (!modelId) return DEFAULT_AI_MODEL;
+  const trimmed = modelId.trim();
+  const mapped = LEGACY_DEEPSEEK_MODEL_MAP[trimmed.toLowerCase()];
+  return mapped || trimmed;
+};
+
+export const isDeepSeekModel = (modelId?: string | null): boolean =>
+  typeof modelId === 'string' && modelId.toLowerCase().startsWith('deepseek-');
+
+const AI_MODEL_STORAGE_PREFIX = 'mfp:ai_model:';
+export const AI_MODEL_CHANGED_EVENT = 'mfp:ai-model-changed';
+
+export const getSelectedAiModel = (workspaceId?: string | null): string => {
+  const activeWsId = workspaceId || useAuthStore.getState().workspace?.id || 'default';
+  try {
+    const saved = localStorage.getItem(`${AI_MODEL_STORAGE_PREFIX}${activeWsId}`);
+    if (saved) {
+      const normalized = normalizeAiModelId(saved);
+      if (AI_MODEL_CATALOG.some((m) => m.id === normalized)) {
+        if (normalized !== saved) {
+          localStorage.setItem(`${AI_MODEL_STORAGE_PREFIX}${activeWsId}`, normalized);
+        }
+        return normalized;
+      }
+    }
+  } catch {
+    // ignore storage access errors
+  }
+  return DEFAULT_AI_MODEL;
+};
+
+export const setSelectedAiModel = (modelId: string, workspaceId?: string | null): void => {
+  const normalized = normalizeAiModelId(modelId);
+  if (!AI_MODEL_CATALOG.some((m) => m.id === normalized)) return;
+  const activeWsId = workspaceId || useAuthStore.getState().workspace?.id || 'default';
+  try {
+    localStorage.setItem(`${AI_MODEL_STORAGE_PREFIX}${activeWsId}`, normalized);
+  } catch {
+    // ignore storage access errors
+  }
+  try {
+    window.dispatchEvent(new CustomEvent(AI_MODEL_CHANGED_EVENT, { detail: { workspaceId: activeWsId, modelId: normalized } }));
+  } catch {
+    // ignore non-browser environments
+  }
+};
+
+export let lastUsedAiModel: string | null = null;
+
 const GEMINI_MODELS = [
+  'gemini-4-hydrogen',
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash-lite',
+  'gemma-4',
   'gemini-2.5-flash',
   'gemini-2.5-pro',
-  'gemini-2.0-flash',
-  'gemini-3.1-pro',
-  'gemini-3.1-flash-lite'
+];
+
+const DEEPSEEK_MODELS = [
+  'deepseek-flash',
+  'deepseek-v4-pro',
 ];
 
 export const BRAINSTORM_FEATURE_CATALOG = [
@@ -141,9 +282,14 @@ function parseJsonWithRecovery<T>(raw: string): T {
   return fixAndParseJSON(cleaned);
 }
 
-async function callAiProxy(model: string, operation: 'generateContent' | 'predict', payload: Record<string, any>) {
+async function callAiProxy(
+  model: string,
+  operation: 'generateContent' | 'predict',
+  payload: Record<string, any>,
+  explicitWorkspaceId?: string | null
+) {
   if (!isSupabaseConfigured || !supabase) throw new Error('AI proxy requires a configured Supabase session');
-  const workspaceId = useAuthStore.getState().workspace?.id;
+  const workspaceId = explicitWorkspaceId || useAuthStore.getState().workspace?.id;
   const { data: { session } } = await supabase.auth.getSession();
   if (!workspaceId || !session?.access_token) throw new Error('Please sign in and select a workspace before using AI');
 
@@ -178,45 +324,99 @@ async function callAiProxy(model: string, operation: 'generateContent' | 'predic
   return data;
 }
 
-export const callGeminiAPI = async (activeApiKey: string, payload: any, preferredModels?: string[]) => {
-  if (!activeApiKey || activeApiKey.length < 10) throw new Error('AI key is not configured');
+export const callGeminiAPI = async (
+  activeApiKey: string,
+  payload: any,
+  preferredModels?: string[],
+  explicitWorkspaceId?: string | null
+) => {
+  const selectedModel = getSelectedAiModel(explicitWorkspaceId);
+  const usingDeepSeek = isDeepSeekModel(selectedModel);
+
+  if (!usingDeepSeek && (!activeApiKey || activeApiKey.length < 10)) {
+    throw new Error('AI key is not configured');
+  }
+
   let lastError: Error | null = null;
-  const modelsToTry = preferredModels && preferredModels.length > 0 ? preferredModels : GEMINI_MODELS;
-  const isDirectClientKey = activeApiKey !== '__server_managed__' && activeApiKey.startsWith('AIza');
+  let modelsToTry: string[];
+  if (usingDeepSeek) {
+    modelsToTry = Array.from(new Set([selectedModel, ...DEEPSEEK_MODELS]));
+  } else {
+    const baseList = preferredModels && preferredModels.length > 0 ? preferredModels : GEMINI_MODELS;
+    modelsToTry = Array.from(new Set([selectedModel, ...baseList, ...GEMINI_MODELS]));
+  }
+
+  const isDirectClientKey = !usingDeepSeek && activeApiKey !== '__server_managed__' && activeApiKey.startsWith('AIza');
 
   for (const model of modelsToTry) {
     try {
       let data: any;
+      let effectivePayload = payload;
+      if (model.toLowerCase().startsWith('gemma-') && payload?.systemInstruction) {
+        const sysText = (payload.systemInstruction.parts || [])
+          .map((p: any) => p?.text || '')
+          .filter(Boolean)
+          .join('\n');
+        const clonedContents = Array.isArray(payload.contents)
+          ? payload.contents.map((c: any, idx: number) =>
+              idx === 0 && sysText
+                ? { ...c, parts: [{ text: `${sysText}\n\n` }, ...(c.parts || [])] }
+                : c
+            )
+          : payload.contents;
+        const { systemInstruction: _si, ...restPayload } = payload;
+        const nextGenCfg = restPayload.generationConfig ? { ...restPayload.generationConfig } : undefined;
+        if (nextGenCfg && 'responseMimeType' in nextGenCfg) delete nextGenCfg.responseMimeType;
+        effectivePayload = { ...restPayload, contents: clonedContents, ...(nextGenCfg ? { generationConfig: nextGenCfg } : {}) };
+      }
 
       if (isDirectClientKey) {
-        // Direct call to Google Gemini REST API
+        // Direct call to Google Gemini REST API (strip custom proxy-only flags)
+        const { enableWebSearch: wantDirectSearch, availableSkills: _skills, ...directBody } = effectivePayload || {};
+        if (
+          wantDirectSearch &&
+          !model.toLowerCase().startsWith('gemma-') &&
+          directBody?.generationConfig?.responseMimeType !== 'application/json' &&
+          !directBody.tools
+        ) {
+          directBody.tools = [{ google_search: {} }];
+        }
         const directUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(activeApiKey)}`;
         const res = await Promise.race([
           fetch(directUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
+            body: JSON.stringify(directBody),
           }),
           new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Direct AI timeout after 60s')), 60000))
         ]);
         data = await res.json();
         if (!res.ok) throw new Error(data?.error?.message || `Direct Gemini API error: HTTP ${res.status}`);
+        const groundingChunks = data?.candidates?.[0]?.groundingMetadata?.groundingChunks;
+        if (Array.isArray(groundingChunks) && groundingChunks.length > 0) {
+          data.web_sources = groundingChunks
+            .map((c: any) => c?.web)
+            .filter((w: any) => w?.uri)
+            .slice(0, 8)
+            .map((w: any) => ({ title: w.title || w.uri, url: w.uri, source: 'Google Search' }));
+        }
       } else {
-        // Use server-side proxy
+        // Use server-side proxy (supports both Gemini/Gemma and DeepSeek + server web browsing tools)
         try {
           data = await Promise.race([
-            callAiProxy(model, 'generateContent', payload),
+            callAiProxy(model, 'generateContent', effectivePayload, explicitWorkspaceId),
             new Promise<never>((_, reject) => setTimeout(() => reject(new Error('High demand (timeout after 90s)')), 90000))
           ]);
         } catch (proxyError: any) {
-          // If proxy fails and user provided an API key that is not server_managed, attempt direct fallback
-          if (activeApiKey !== '__server_managed__' && activeApiKey.length > 20) {
+          // If proxy fails and user provided a direct Gemini API key, attempt direct fallback
+          if (!isDeepSeekModel(model) && activeApiKey !== '__server_managed__' && activeApiKey.length > 20) {
             console.warn('AI proxy failed, falling back to direct Gemini API call...', proxyError);
+            const { enableWebSearch: _ws, availableSkills: _sk, ...directFallbackBody } = effectivePayload || {};
             const directUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(activeApiKey)}`;
             const res = await fetch(directUrl, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(payload),
+              body: JSON.stringify(directFallbackBody),
             });
             data = await res.json();
             if (!res.ok) throw proxyError;
@@ -232,6 +432,7 @@ export const callGeminiAPI = async (activeApiKey: string, payload: any, preferre
         if (blockReason) throw new Error(`AI response blocked: ${blockReason}`);
         throw new Error(`AI model ${model} returned no content`);
       }
+      lastUsedAiModel = model;
       return data;
     } catch (error: any) {
       lastError = error instanceof Error ? error : new Error(String(error));
@@ -317,13 +518,73 @@ export const aiAgentService = {
   },
 
   /**
+   * Transcribes recorded speech audio via Gemini Proxy (used as fallback when Web Speech API is unavailable).
+   */
+  transcribeAudio: async (
+    audioBase64: string,
+    mimeType: string,
+    explicitWorkspaceId?: string | null
+  ): Promise<string> => {
+    const cleanBase64 = audioBase64.replace(/^data:[^;]+;base64,/, '').trim();
+    if (!cleanBase64) {
+      throw new Error('Audio recording is empty.');
+    }
+    const audioModels = ['gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+    const payload = {
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              text: 'Transcribe the spoken speech in this audio verbatim in its original language (Indonesian, English, or mixed) with natural punctuation. Return ONLY the transcribed text without quotes, labels, timestamps, or commentary. If the audio is silent or unintelligible, return an empty string.',
+            },
+            {
+              inlineData: {
+                mimeType: mimeType || 'audio/webm',
+                data: cleanBase64,
+              },
+            },
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.1,
+        maxOutputTokens: 2048,
+      },
+    };
+
+    let lastError: Error | null = null;
+    for (const model of audioModels) {
+      try {
+        const data = await Promise.race([
+          callAiProxy(model, 'generateContent', payload, explicitWorkspaceId),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('Audio transcription timeout after 45s')), 45000)
+          ),
+        ]);
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (typeof text === 'string') {
+          return text.trim();
+        }
+      } catch (err: any) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+        const msg = lastError.message.toLowerCase();
+        if (msg.includes('not stored') || msg.includes('not configured') || msg.includes('unauthorized')) {
+          throw lastError;
+        }
+      }
+    }
+    throw lastError || new Error('Failed to transcribe audio via Gemini.');
+  },
+
+  /**
    * Improves or rewrites the provided text using the Gemini API.
    */
   improveText: async (text: string, prompt: string, apiKey: string = ''): Promise<string> => {
     const activeApiKey = apiKey;
     
-    if (!activeApiKey || activeApiKey === 'MY_GEMINI_API_KEY' || activeApiKey.length < 10) {
-      throw new Error("Gemini API key not found or invalid. Please add your API key in AI settings.");
+    if (!isDeepSeekModel(getSelectedAiModel()) && (!activeApiKey || activeApiKey === 'MY_GEMINI_API_KEY' || activeApiKey.length < 10)) {
+      throw new Error("AI API key not found or invalid. Please connect Gemini or DeepSeek in Settings > Integrations.");
     }
     
     const systemPrompt = `You are a helpful AI assistant in a project management app. 
@@ -357,8 +618,8 @@ IMPORTANT: You MUST respond in the EXACT SAME LANGUAGE as the user's input/promp
   generateSubtasksForTask: async (title: string, description: string, comments: string, apiKey: string = ''): Promise<string[]> => {
     const activeApiKey = apiKey;
     
-    if (!activeApiKey || activeApiKey === 'MY_GEMINI_API_KEY' || activeApiKey.length < 10) {
-      throw new Error("Gemini API key not found or invalid. Please add your API key in AI settings.");
+    if (!isDeepSeekModel(getSelectedAiModel()) && (!activeApiKey || activeApiKey === 'MY_GEMINI_API_KEY' || activeApiKey.length < 10)) {
+      throw new Error("AI API key not found or invalid. Please connect Gemini or DeepSeek in Settings > Integrations.");
     }
     
     const systemPrompt = `You are an expert project manager. Break down the following task into 3-6 actionable subtasks.
@@ -398,8 +659,8 @@ IMPORTANT: You MUST respond in the EXACT SAME LANGUAGE as the user's input/promp
   generateCampaignPlan: async (prompt: string, context: any, apiKey: string, knowledgeFiles: any[] = []): Promise<any> => {
     const activeApiKey = apiKey;
     
-    if (!activeApiKey || activeApiKey === 'MY_GEMINI_API_KEY' || activeApiKey.length < 10) {
-      throw new Error("Gemini API key not found or invalid. Please add your API key in AI settings.");
+    if (!isDeepSeekModel(getSelectedAiModel()) && (!activeApiKey || activeApiKey === 'MY_GEMINI_API_KEY' || activeApiKey.length < 10)) {
+      throw new Error("AI API key not found or invalid. Please connect Gemini or DeepSeek in Settings > Integrations.");
     }
 
     const systemPrompt = `You are a super-powered Media Workflow Assistant. 
@@ -476,6 +737,15 @@ Workspace Context: ${JSON.stringify(context)}
 Create a realistic, extremely detailed, and professional high-level plan based on the user's prompt. Ensure JSON is strictly valid.`;
 
     try {
+      const knowledgeParts = knowledgeFiles.flatMap((f: any) => {
+        const parts: any[] = [];
+        if (f?.text && typeof f.text === 'string' && f.text.trim()) {
+          parts.push({ text: `--- FILE: ${f.name || 'attachment'} ---\n${f.text.slice(0, 25000)}` });
+        } else if (f?.data && f?.mimeType) {
+          parts.push({ inlineData: { mimeType: f.mimeType, data: f.data } });
+        }
+        return parts;
+      });
       const data = await callGeminiAPI(activeApiKey, {
         contents: [
           {
@@ -483,8 +753,8 @@ Create a realistic, extremely detailed, and professional high-level plan based o
             parts: [
               { text: systemPrompt },
               { text: prompt },
-              ...(knowledgeFiles.length > 0 ? [{ text: `ATTACHED KNOWLEDGE BASE DOCUMENTS:\nRead the following attached documents and use them as your primary source of truth for guidelines, brand voice, and context:\n` }] : []),
-              ...knowledgeFiles.map(f => ({ inlineData: { mimeType: f.mimeType, data: f.data } }))
+              ...(knowledgeParts.length > 0 ? [{ text: `ATTACHED KNOWLEDGE BASE DOCUMENTS:\nRead the following attached documents and use them as your primary source of truth for guidelines, brand voice, and context:\n` }] : []),
+              ...knowledgeParts
             ]
           }
         ],
@@ -493,7 +763,7 @@ Create a realistic, extremely detailed, and professional high-level plan based o
           maxOutputTokens: 8192,
           responseMimeType: "application/json"
         }
-      }, ['gemini-2.5-flash', 'gemini-2.5-pro']);
+      }, ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash-lite']);
       let generatedText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     
     if (!generatedText) {
@@ -592,8 +862,8 @@ Create a realistic, extremely detailed, and professional high-level plan based o
   ): Promise<BrainstormingBlueprint> => {
     const activeApiKey = apiKey;
 
-    if (!activeApiKey || activeApiKey === 'MY_GEMINI_API_KEY' || activeApiKey.length < 10) {
-      throw new Error("Gemini API key not found or invalid. Please add your API key in AI settings.");
+    if (!isDeepSeekModel(getSelectedAiModel()) && (!activeApiKey || activeApiKey === 'MY_GEMINI_API_KEY' || activeApiKey.length < 10)) {
+      throw new Error("AI API key not found or invalid. Please connect Gemini or DeepSeek in Settings > Integrations.");
     }
 
     const featureCatalog = context.current_features && context.current_features.length > 0
@@ -659,7 +929,7 @@ Return a blueprint that can be directly turned into a visual board.`;
         maxOutputTokens: 4096,
         responseMimeType: 'application/json',
       }
-    }, ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3.1-pro']);
+    }, ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite']);
 
     const generatedText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!generatedText) {
@@ -716,8 +986,8 @@ Return a blueprint that can be directly turned into a visual board.`;
   generateTaskBatch: async (campaignContext: any, batchInstruction: string, promptLanguage: string, apiKey: string, previousTasksContext: string = '', knowledgeFiles: any[] = [], detailLevel: 'short' | 'detailed' = 'detailed'): Promise<any> => {
     const activeApiKey = apiKey;
     
-    if (!activeApiKey || activeApiKey === 'MY_GEMINI_API_KEY' || activeApiKey.length < 10) {
-      throw new Error("Gemini API key not found or invalid.");
+    if (!isDeepSeekModel(getSelectedAiModel()) && (!activeApiKey || activeApiKey === 'MY_GEMINI_API_KEY' || activeApiKey.length < 10)) {
+      throw new Error("AI API key not found or invalid.");
     }
 
     const detailInstruction = detailLevel === 'detailed' 
@@ -765,6 +1035,15 @@ Campaign Context:
 ${JSON.stringify(campaignContext)}`;
 
     try {
+      const knowledgeParts = knowledgeFiles.flatMap((f: any) => {
+        const parts: any[] = [];
+        if (f?.text && typeof f.text === 'string' && f.text.trim()) {
+          parts.push({ text: `--- FILE: ${f.name || 'attachment'} ---\n${f.text.slice(0, 18000)}` });
+        } else if (f?.data && f?.mimeType) {
+          parts.push({ inlineData: { mimeType: f.mimeType, data: f.data } });
+        }
+        return parts;
+      });
       const data = await callGeminiAPI(activeApiKey, {
         contents: [
           {
@@ -773,8 +1052,8 @@ ${JSON.stringify(campaignContext)}`;
               { text: systemPrompt },
               { text: `Batch Instruction:\n${batchInstruction}` },
               ...(previousTasksContext ? [{ text: `IMPORTANT: The following tasks have ALREADY been generated in previous batches. DO NOT repeat them. Seamlessly continue the campaign from where it left off. Previous task titles:\n${previousTasksContext}` }] : []),
-              ...(knowledgeFiles.length > 0 ? [{ text: `ATTACHED KNOWLEDGE BASE DOCUMENTS:\nEnsure all generated tasks strictly follow the guidelines, tone, and information provided in the attached documents:\n` }] : []),
-              ...knowledgeFiles.map(f => ({ inlineData: { mimeType: f.mimeType, data: f.data } }))
+              ...(knowledgeParts.length > 0 ? [{ text: `ATTACHED KNOWLEDGE BASE DOCUMENTS:\nEnsure all generated tasks strictly follow the guidelines, tone, and information provided in the attached documents:\n` }] : []),
+              ...knowledgeParts
             ]
           }
         ],
@@ -783,7 +1062,7 @@ ${JSON.stringify(campaignContext)}`;
           maxOutputTokens: 8192,
           responseMimeType: "application/json"
         }
-      }, ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-3.1-pro']);
+      }, ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite']);
       let generatedText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     
       if (!generatedText) throw new Error("AI did not return any content for task batch.");
@@ -970,19 +1249,43 @@ ${JSON.stringify(campaignContext)}`;
   },
 
   /**
-   * List Agent Runs for a workspace
+   * List lightweight Agent Run summaries for a workspace (excludes heavy generated_plan blobs to save egress).
    */
   listAgentRuns: async (workspaceId: string): Promise<AIAgentRun[]> => {
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
         .from('ai_agent_runs')
-        .select('*')
+        .select('id,workspace_id,user_id,agent_type,prompt,status,error_message,created_at,updated_at')
         .eq('workspace_id', workspaceId)
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .limit(50);
       if (error) throw error;
-      return data || [];
+      return (data || []).map((row: any) => ({
+        ...row,
+        context: row.context || {},
+        generated_plan: row.generated_plan || {},
+        created_entities: row.created_entities || {},
+      })) as AIAgentRun[];
     }
     return mockAgentRuns.filter(r => r.workspace_id === workspaceId);
+  },
+
+  /**
+   * Fetch a single full Agent Run (including generated_plan) when resuming preview.
+   */
+  getAgentRun: async (runId: string): Promise<AIAgentRun> => {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('ai_agent_runs')
+        .select('*')
+        .eq('id', runId)
+        .single();
+      if (error) throw error;
+      return data as AIAgentRun;
+    }
+    const found = mockAgentRuns.find(r => r.id === runId);
+    if (!found) throw new Error('Agent run not found');
+    return found;
   },
 
   /**
@@ -1006,7 +1309,7 @@ ${JSON.stringify(campaignContext)}`;
     plan: any, 
     selections: Record<string, boolean>
   ): Promise<any> => {
-    const results: any = { tasks: [], subtasks: 0, goals: 0 };
+    const results: any = { tasks: [], subtasks: 0, goals: 0, failedTasks: [] as string[] };
     
     let finalUserId = userId;
     if (isSupabaseConfigured && supabase) {
@@ -1109,23 +1412,23 @@ ${JSON.stringify(campaignContext)}`;
       };
 
       if (plan.tasks && plan.tasks.length > 0) {
-        const taskPromises = [];
-        for (let i = 0; i < plan.tasks.length; i++) {
-          const taskPlan = plan.tasks[i];
-          const taskKey = `task_${i}`;
-          
-          if (selections[taskKey]) {
-            const p = insertTaskRecursive(taskPlan, null, ideaSection?.id).catch(async (err: any) => {
-              console.error("Failed to create task", taskPlan.title, err);
-              await aiAgentService.logAgentAction({
-                workspace_id: workspaceId, run_id: runId, action_type: 'create_task',
-                status: 'failed', error_message: (err as any).message
-              });
-            });
-            taskPromises.push(p);
-          }
+        const selectedTasks = plan.tasks.filter((_: any, i: number) => Boolean(selections[`task_${i}`]));
+        const CONCURRENCY = 4;
+        for (let start = 0; start < selectedTasks.length; start += CONCURRENCY) {
+          const chunk = selectedTasks.slice(start, start + CONCURRENCY);
+          await Promise.all(
+            chunk.map((taskPlan: any) =>
+              insertTaskRecursive(taskPlan, null, ideaSection?.id).catch(async (err: any) => {
+                console.error("Failed to create task", taskPlan.title, err);
+                results.failedTasks.push(taskPlan.title || 'Untitled Task');
+                await aiAgentService.logAgentAction({
+                  workspace_id: workspaceId, run_id: runId, action_type: 'create_task',
+                  status: 'failed', error_message: (err as any).message
+                });
+              })
+            )
+          );
         }
-        await Promise.all(taskPromises);
       }
 
       // End execution

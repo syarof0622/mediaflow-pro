@@ -13,7 +13,7 @@ export function UpgradeNoticeBanner({ notice, onDismiss, onAcknowledge }: Upgrad
   const isCritical = notice.priority === 'critical' || notice.priority === 'high';
   
   return (
-    <div className={`w-full ${isCritical ? 'bg-rose-500 dark:bg-rose-600' : 'bg-indigo-600'} text-white px-4 py-3 flex items-center justify-between`}>
+    <div className={`w-full ${isCritical ? 'bg-rose-500 dark:bg-rose-600' : 'bg-[#7C6AF2]'} text-white px-4 py-3 flex items-center justify-between`}>
       <div className="flex items-center gap-3">
         <AlertCircle size={20} className="shrink-0" />
         <div className="text-sm font-medium">
@@ -35,7 +35,7 @@ export function UpgradeNoticeBanner({ notice, onDismiss, onAcknowledge }: Upgrad
         ) : notice.notice_type.includes('database') ? (
           <Link 
             to="/admin/upgrade-center"
-            className="text-xs font-bold px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors flex items-center gap-1.5"
+            className="text-xs font-bold px-3 py-1.5 bg-[#7C6AF2] text-white rounded-lg hover:bg-[#27272A] transition-colors flex items-center gap-1.5"
           >
             {notice.cta_label || 'View Instructions'} <ArrowRight size={14} />
           </Link>

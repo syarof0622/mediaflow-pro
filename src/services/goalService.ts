@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { cachedQuery, invalidateQueryCachePrefix } from '../lib/queryCache';
 import { PublicationGoal } from '../types';
 import { taskService } from './taskService';
 
@@ -34,14 +35,16 @@ const saveLocalGoals = (workspaceId: string, goals: PublicationGoal[]) => {
 export const goalService = {
   listGoals: async (workspaceId: string): Promise<PublicationGoal[]> => {
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
-        .from('publication_goals')
-        .select('*')
-        .eq('workspace_id', workspaceId)
-        .order('created_at', { ascending: false });
-      
-      if (error) throw new Error(error.message);
-      return data || [];
+      return cachedQuery(`goals:${workspaceId}`, async () => {
+        const { data, error } = await supabase
+          .from('publication_goals')
+          .select('*')
+          .eq('workspace_id', workspaceId)
+          .order('created_at', { ascending: false });
+
+        if (error) throw new Error(error.message);
+        return data || [];
+      }, 45_000);
     }
     return getLocalGoals(workspaceId);
   },
@@ -55,6 +58,7 @@ export const goalService = {
         .single();
       
       if (error) throw new Error(error.message);
+      invalidateQueryCachePrefix('goals:');
       return data;
     }
     return null;
@@ -69,6 +73,7 @@ export const goalService = {
         .single();
       
       if (error) throw new Error(error.message);
+      invalidateQueryCachePrefix('goals:');
       return data;
     }
     const workspaceId = payload.workspace_id || 'w1';
@@ -103,6 +108,7 @@ export const goalService = {
         .single();
       
       if (error) throw new Error(error.message);
+      invalidateQueryCachePrefix('goals:');
       return data;
     }
     const local = getLocalGoals(workspaceId);
@@ -123,6 +129,7 @@ export const goalService = {
         .eq('id', id);
       
       if (error) throw new Error(error.message);
+      invalidateQueryCachePrefix('goals:');
       return;
     }
     const local = getLocalGoals(workspaceId);
@@ -142,16 +149,32 @@ export const goalService = {
   },
 
   /**
-   * Auto-calculate current_value from published tasks in linked campaign.
-   * Only applies when goal_type is 'Content Output' and campaign_id is set.
+   * Auto-calculate current_value from published tasks ('Content Output')
+   * or aggregated Reach / Views from social_post_metrics ('Engagement Target').
    * Falls back to the existing current_value if calculation fails.
    */
   autoCalculateGoalProgress: async (goal: PublicationGoal): Promise<number> => {
-    if (!goal.campaign_id) return goal.current_value || 0;
     try {
+      if (goal.goal_type === 'Engagement Target') {
+        if (isSupabaseConfigured && supabase) {
+          let query = supabase
+            .from('social_post_metrics')
+            .select('reach,views')
+            .eq('workspace_id', goal.workspace_id);
+          if (goal.campaign_id) {
+            query = query.eq('campaign_id', goal.campaign_id);
+          }
+          const { data, error } = await query.limit(1000);
+          if (!error && Array.isArray(data)) {
+            return data.reduce((sum, row: any) => sum + Number(row.reach || row.views || 0), 0);
+          }
+        }
+        return goal.current_value || 0;
+      }
+
+      if (!goal.campaign_id) return goal.current_value || 0;
       const tasks = await taskService.listTasksByCampaign(goal.campaign_id);
       const safeTasks = Array.isArray(tasks) ? tasks : [];
-      // Count tasks with status or approval_status as Published
       const publishedCount = safeTasks.filter(
         t => t.status === 'Published' || (t as any).approval_status === 'Published'
       ).length;

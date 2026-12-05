@@ -18,9 +18,78 @@ export const getRuntimeConfig = (): RuntimeConfig | null => {
   return runtimeConfig;
 };
 
+const DEFAULT_PUBLIC_APP_ORIGIN = 'https://media.jtrends.web.id';
+
+/**
+ * Returns the canonical public HTTPS origin for user-facing share, invite,
+ * and email action links. Falls back to the production web origin when running
+ * inside the macOS desktop app (`mediaflow://app/`) where `window.location.origin`
+ * is `"null"`.
+ */
+export const getPublicAppOrigin = (): string => {
+  if (
+    typeof window !== 'undefined' &&
+    window.location.origin &&
+    window.location.origin !== 'null' &&
+    (window.location.protocol === 'https:' || window.location.protocol === 'http:')
+  ) {
+    return window.location.origin;
+  }
+  const uploadUrl = runtimeConfig?.CPANEL_UPLOAD_URL;
+  if (uploadUrl) {
+    try {
+      const parsed = new URL(uploadUrl);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.origin;
+      }
+    } catch {
+      // Fall through to default
+    }
+  }
+  return DEFAULT_PUBLIC_APP_ORIGIN;
+};
+
+export const getPublicAppHost = (): string => {
+  try {
+    return new URL(getPublicAppOrigin()).host;
+  } catch {
+    return 'media.jtrends.web.id';
+  }
+};
+
+const pruneStaleDatabaseStorage = (activeSupabaseUrl: string) => {
+  try {
+    const activeRef = new URL(activeSupabaseUrl).hostname.split('.')[0];
+    const localSetup = localStorage.getItem('mfp_setup_config');
+    if (localSetup) {
+      try {
+        const parsed = JSON.parse(localSetup);
+        if (parsed?.SUPABASE_URL && parsed.SUPABASE_URL !== activeSupabaseUrl) {
+          localStorage.removeItem('mfp_setup_config');
+        }
+      } catch {
+        localStorage.removeItem('mfp_setup_config');
+      }
+    }
+
+    if (activeRef) {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('sb-') && key.endsWith('-auth-token') && !key.startsWith(`sb-${activeRef}-`)) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach((key) => localStorage.removeItem(key));
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+};
+
 export const loadRuntimeConfig = async (): Promise<boolean> => {
   try {
-    const res = await fetch('/config/runtime-config.json');
+    const res = await fetch('/config/runtime-config.json', { cache: 'no-store' });
     if (!res.ok) throw new Error('Runtime config not found or invalid');
     const data = await res.json();
     
@@ -28,6 +97,8 @@ export const loadRuntimeConfig = async (): Promise<boolean> => {
     if (!data.SUPABASE_URL || !data.SUPABASE_ANON_KEY) {
        throw new Error('Missing Supabase credentials in runtime config');
     }
+
+    pruneStaleDatabaseStorage(data.SUPABASE_URL);
 
     runtimeConfig = {
       SUPABASE_URL: data.SUPABASE_URL,

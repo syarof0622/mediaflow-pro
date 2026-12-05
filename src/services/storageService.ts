@@ -1,13 +1,77 @@
-import { parseJsonResponse, readJsonResponse, HttpResponseError, canFailOver } from '../lib/httpResponse';
+import { parseJsonResponse, readJsonResponse, HttpResponseError } from '../lib/httpResponse';
 import { uploadStorageFallback, parseSupabaseFile } from './storageFallback';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { getRuntimeConfig } from '../lib/runtimeConfig';
 
+const getSafeBaseUrl = (): string =>
+  window.location.origin && window.location.origin !== 'null'
+    ? window.location.origin
+    : window.location.href;
+
+const isMacDesktopApp = (): boolean => window.location.protocol === 'mediaflow:';
+
+type NativeUploadResult = {
+  id: string;
+  ok: boolean;
+  status?: number;
+  contentType?: string;
+  responseText?: string;
+  error?: string;
+};
+
+const pendingNativeUploads = new Map<
+  string,
+  { resolve: (res: NativeUploadResult) => void; reject: (err: Error) => void }
+>();
+
+if (typeof window !== 'undefined') {
+  (window as any).__mfpNativeUploadCallback = (result: NativeUploadResult) => {
+    const entry = pendingNativeUploads.get(result.id);
+    if (!entry) return;
+    pendingNativeUploads.delete(result.id);
+    if (!result.ok) {
+      entry.reject(new HttpResponseError(result.error || 'Gagal terhubung ke server cPanel', 0, true));
+    } else {
+      entry.resolve(result);
+    }
+  };
+}
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const str = typeof reader.result === 'string' ? reader.result : '';
+      const idx = str.indexOf(',');
+      resolve(idx >= 0 ? str.slice(idx + 1) : str);
+    };
+    reader.onerror = () => reject(new Error('Gagal membaca file lokal untuk diupload'));
+    reader.readAsDataURL(file);
+  });
+}
+
 export const storageService = {
   async uploadFile(file: File, workspaceId: string, resourcePath: string, onProgress?: (percent: number) => void): Promise<{ url: string; thumbnail_url: string; storagePath?: string; bucket?: string }> {
     if (this.isCpanelStorageConfigured()) {
-      try { return await this.uploadToCpanel(file, workspaceId, resourcePath, onProgress); }
-      catch (error) { if (!canFailOver(error)) throw error; }
+      try {
+        return await this.uploadToCpanel(file, workspaceId, resourcePath, onProgress);
+      } catch (error) {
+        console.error('[storageService] cPanel upload failed (Supabase fallback disabled):', error);
+        const detail = error instanceof Error && error.message ? error.message : 'Unknown cPanel upload error';
+        const uploadHost = (() => {
+          try {
+            const raw = getRuntimeConfig()?.CPANEL_UPLOAD_URL;
+            return raw ? new URL(raw, getSafeBaseUrl()).hostname : 'cPanel';
+          } catch {
+            return 'cPanel';
+          }
+        })();
+        const message = `Upload ke cPanel (${uploadHost}) gagal: ${detail}. File tidak diupload ke Supabase.`;
+        if (error instanceof HttpResponseError) {
+          throw new HttpResponseError(message, error.status, error.transportFailure);
+        }
+        throw new Error(message);
+      }
     }
     const result = await uploadStorageFallback(file, workspaceId, resourcePath);
     onProgress?.(100);
@@ -24,8 +88,9 @@ export const storageService = {
     return this.deleteFromCpanel(url, workspaceId);
   },
   getCpanelRequestUrl(endpoint: string): string {
-    const url = new URL(endpoint, window.location.origin);
-    if (import.meta.env.DEV && url.origin !== window.location.origin) {
+    const base = getSafeBaseUrl();
+    const url = new URL(endpoint, base);
+    if ((import.meta.env.DEV || isMacDesktopApp()) && url.origin !== window.location.origin) {
       return `/__cpanel_proxy${url.pathname}${url.search}`;
     }
     return url.toString();
@@ -33,7 +98,7 @@ export const storageService = {
 
   getCpanelStoragePath(url: string): string | null {
     try {
-      const pathname = new URL(url, window.location.origin).pathname;
+      const pathname = new URL(url, getSafeBaseUrl()).pathname;
       const marker = '/storage/';
       const index = pathname.indexOf(marker);
       return index >= 0 ? pathname.slice(index + marker.length) : null;
@@ -61,10 +126,45 @@ export const storageService = {
     }
 
     const authHeaders = await this.getAuthorizationHeader();
+    const folderPath = `workspaces/${workspaceId}/${resourcePath.replace(/^\/+/, '')}`;
+
+    // In macOS WKWebView desktop app, bypass WebKit CORS & FormData scheme-handler limits via native macUpload bridge
+    const macUploadHandler = (window as any).webkit?.messageHandlers?.macUpload;
+    if (isMacDesktopApp() && macUploadHandler) {
+      onProgress?.(15);
+      const base64Data = await fileToBase64(file);
+      onProgress?.(40);
+      const uploadId = `up_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const nativeResult = await new Promise<NativeUploadResult>((resolve, reject) => {
+        pendingNativeUploads.set(uploadId, { resolve, reject });
+        macUploadHandler.postMessage({
+          id: uploadId,
+          url: config.CPANEL_UPLOAD_URL,
+          authorization: authHeaders.Authorization || '',
+          workspaceId,
+          folderPath,
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          base64Data,
+        });
+      });
+      const data = parseJsonResponse(
+        nativeResult.responseText || '',
+        nativeResult.contentType || null,
+        nativeResult.status || 0,
+        'Upload cPanel'
+      );
+      if (!data.success || typeof data.url !== 'string') {
+        throw new Error(data.error || 'Upload tidak menghasilkan URL file');
+      }
+      onProgress?.(100);
+      return { url: data.url, thumbnail_url: data.thumbnail_url || data.url };
+    }
+
     const formData = new FormData();
     formData.append('file', file);
     formData.append('workspace_id', workspaceId);
-    formData.append('folder_path', `workspaces/${workspaceId}/${resourcePath.replace(/^\/+/, '')}`);
+    formData.append('folder_path', folderPath);
 
     const uploadUrl = this.getCpanelRequestUrl(config.CPANEL_UPLOAD_URL);
 
@@ -100,11 +200,11 @@ export const storageService = {
       };
 
       xhr.onerror = () => {
-        reject(new HttpResponseError('Network error during file upload', 0, true));
+        reject(new HttpResponseError('Gagal terhubung ke server cPanel (network/CORS/WAF error)', 0, true));
       };
 
       xhr.ontimeout = () => {
-        reject(new HttpResponseError('Upload timed out. The file might be too large for your internet connection.', 0, true));
+        reject(new HttpResponseError('Upload ke cPanel timeout. Koneksi lambat atau file terlalu besar.', 0, true));
       };
 
       xhr.send(formData);
@@ -125,8 +225,9 @@ export const storageService = {
     const config = getRuntimeConfig();
     if (!url || !config?.CPANEL_UPLOAD_URL) return false;
     try {
-      const fileUrl = new URL(url, window.location.origin);
-      const uploadUrl = new URL(config.CPANEL_UPLOAD_URL, window.location.origin);
+      const base = getSafeBaseUrl();
+      const fileUrl = new URL(url, base);
+      const uploadUrl = new URL(config.CPANEL_UPLOAD_URL, base);
       return fileUrl.hostname === uploadUrl.hostname && fileUrl.pathname.includes('/storage/');
     } catch {
       return false;
@@ -162,7 +263,7 @@ export const storageService = {
         const urlObj = new URL(pathOrUrl);
         // Verify that the URL belongs to the cPanel domain
         if (config.CPANEL_UPLOAD_URL) {
-          const cpanelDomain = new URL(config.CPANEL_UPLOAD_URL, window.location.origin).hostname;
+          const cpanelDomain = new URL(config.CPANEL_UPLOAD_URL, getSafeBaseUrl()).hostname;
           if (urlObj.hostname !== cpanelDomain) {
             return false; // Skip external URLs
           }

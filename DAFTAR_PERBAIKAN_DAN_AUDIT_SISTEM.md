@@ -1,6 +1,6 @@
 # LAPORAN AUDIT LENGKAP & DAFTAR PERBAIKAN SISTEM: MEDIA FLOW PRO
 **Tanggal Audit:** 8 September 2026  
-**Target Environment:** Live Database (Supabase) + cPanel Backend API (`https://management.mdrsh.web.id`)  
+**Target Environment:** Live Database (Supabase) + cPanel Backend API (`https://media.jtrends.web.id`)  
 **Kredensial Pengujian:** `syarof0622@gmail.com` (Owner / Super Admin)  
 **Status Tindakan:** **HANYA AUDIT (TIDAK ADA PERUBAHAN KODE SUMBER / DB YANG DIJALANKAN SESUAI PERMINTAAN)**
 
@@ -15,7 +15,7 @@ Audit mendalam telah dilakukan terhadap seluruh lapisan aplikasi **Media Flow Pr
 
 ### Ringkasan Kondisi Saat Ini:
 - **Koneksi Database & Auth Utama:** **BERFUNGSI NORMAL**. Supabase Auth berhasil melakukan otentikasi akun `syarof0622@gmail.com`, membaca workspace aktif (`57641549-5889-45e7-a343-3834a0c5e33b`), serta memuat kampanye, tugas, dan aktivitas.
-- **Masalah Paling Kritis (Showstopper):** Endpoint cPanel backend (`management.mdrsh.web.id`) saat ini **terblokir oleh proteksi WAF / Cloudflare Bot Challenge** ("Just a moment..."). Akibatnya, seluruh fitur unggah file (media asset, lampiran chat, avatar) dan proxy AI Gemini menghasilkan respon HTML 403 alih-alih JSON, menyebabkan frontend crash atau gagal simpan.
+- **Masalah Paling Kritis (Showstopper):** Endpoint cPanel backend (`media.jtrends.web.id`) saat ini **terblokir oleh proteksi WAF / Cloudflare Bot Challenge** ("Just a moment..."). Akibatnya, seluruh fitur unggah file (media asset, lampiran chat, avatar) dan proxy AI Gemini menghasilkan respon HTML 403 alih-alih JSON, menyebabkan frontend crash atau gagal simpan.
 - **Masalah Inkonsistensi Internal:** Ditemukan dualitas state store (`useAuthStore` vs `useAppStore`), dualitas penamaan entitas (`campaign` vs `project`), serta migrasi database SQL 052 yang belum diterapkan pada database live.
 
 ---
@@ -29,7 +29,7 @@ Audit mendalam telah dilakukan terhadap seluruh lapisan aplikasi **Media Flow Pr
   * Respon server bukan JSON, melainkan halaman HTML proteksi bot:  
     `<!DOCTYPE html>...<title>Just a moment...</title> Checking if the site connection is secure...`
 * **Penyebab Teknis:**
-  Server domain `https://management.mdrsh.web.id` menggunakan proteksi bot Cloudflare / LiteSpeed Anti-DDoS yang mencegat request POST otomatis dari JavaScript client (Fetch / XMLHttpRequest). Karena client frontend tidak dapat menyelesaikan JS challenge browser, request dibatalkan dengan kode status HTTP 403/503.
+  Server domain `https://media.jtrends.web.id` menggunakan proteksi bot Cloudflare / LiteSpeed Anti-DDoS yang mencegat request POST otomatis dari JavaScript client (Fetch / XMLHttpRequest). Karena client frontend tidak dapat menyelesaikan JS challenge browser, request dibatalkan dengan kode status HTTP 403/503.
 
 ---
 
@@ -215,7 +215,7 @@ Audit mendalam telah dilakukan terhadap seluruh lapisan aplikasi **Media Flow Pr
 
 ### ⚡ 5.3. Konfigurasi WAF / Cloudflare pada Domain cPanel
 * **Optimasi:**
-  * Pada dashboard Cloudflare / cPanel LiteSpeed Web Server domain `management.mdrsh.web.id`:
+  * Pada dashboard Cloudflare / cPanel LiteSpeed Web Server domain `media.jtrends.web.id`:
     * Buat aturan **WAF Rule Exception**: Jangan aktifkan bot challenge / JS verification untuk path URI yang diawali dengan `/api/` (`/api/upload.php`, `/api/ai-proxy.php`, `/api/serve.php`).
     * Izinkan metode HTTP `POST`, `OPTIONS`, `GET` dengan header `Authorization` dan `apikey`.
     * Aktifkan CORS header `Access-Control-Allow-Origin: *` atau whitelist domain aplikasi Anda.

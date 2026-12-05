@@ -1,9 +1,10 @@
+import { CustomSelect } from '../components/ui/CustomSelect';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../store/authStore';
 import { useAppStore } from '../store/appStore';
-import { Trash2, Plus, Edit2, Loader2, Sparkles, AlertCircle, Copy, Search, ExternalLink, X, FileText, Briefcase, ListTodo, Workflow, Tag, Eye, CheckCircle2, LayoutTemplate, Instagram, Youtube, MessageCircle, Globe, Mail, Megaphone, Camera, Smartphone, Hash, RefreshCw } from 'lucide-react';
+import { Trash2, Plus, Edit2, Loader2, Sparkles, AlertCircle, Copy, Search, ExternalLink, X, FileText, Briefcase, ListTodo, Workflow, Tag, Eye, CheckCircle2, LayoutTemplate, Instagram, Youtube, MessageCircle, Globe, Mail, Megaphone, Camera, Smartphone, Hash, RefreshCw, ChevronDown } from 'lucide-react';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { templateService } from '../services/templateService';
 import { campaignService } from '../services/campaignService';
@@ -11,7 +12,8 @@ import { sectionService } from '../services/sectionService';
 import { profileService } from '../services/profileService';
 import { ContentTemplate, Project, UserProfile, Section } from '../types';
 import { showToast } from '../lib/toast';
-import { PageGridSkeleton } from '../components/layout/LoadingSkeleton';
+import { TemplatesSkeleton } from '../components/layout/PageSkeletons';
+import { PageHeader, PAGE_HEADER_BADGE_CLASS } from '../components/layout/PageShell';
 
 const CONTENT_TYPES = [
   'Carousel', 'Feed Post', 'Story', 'Reel', 'Short Video', 'Long Video',
@@ -366,7 +368,7 @@ export function TemplatesPage() {
   };
 
   if (isLoading) {
-    return <PageGridSkeleton cards={6} showFilters label="Loading Templates..." />;
+    return <TemplatesSkeleton />;
   }
 
   if (error) {
@@ -375,7 +377,7 @@ export function TemplatesPage() {
         <AlertCircle className="w-12 h-12 text-rose-500 mb-4" />
         <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Error Loading Templates</h3>
         <p className="text-slate-500 max-w-sm mb-6">{error}</p>
-        <button type="button" onClick={loadData} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold transition-colors">
+        <button type="button" onClick={loadData} className="px-5 py-2.5 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl font-semibold transition-colors">
           Try Again
         </button>
       </div>
@@ -383,171 +385,161 @@ export function TemplatesPage() {
   }
 
   return (
-    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
+    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-[#F8F9FB] sm:bg-white dark:bg-slate-950 overflow-hidden relative">
 
-      {/* Header */}
-      <div className="page-command-bar flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
-        <div className="page-command-title">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
-              <LayoutTemplate size={18} className="text-white" />
-            </div>
-            Content Templates
-          </h1>
-          <p className="text-slate-500 text-xs mt-1.5 ml-[46px]">
-            Create reusable templates for captions, media tasks, campaign checklists, and publication workflows.
-          </p>
-        </div>
-        <div className="page-command-actions flex items-center gap-2 flex-shrink-0 w-full sm:w-auto justify-between sm:justify-start">
-          <button type="button" 
-            onClick={loadData}
-            className="flex items-center justify-center p-2.5 bg-white dark:bg-slate-800 text-slate-500 hover:text-indigo-600 border border-slate-200 dark:border-slate-700 rounded-xl transition-colors tooltip-trigger relative group"
-            aria-label="Refresh"
-          >
-            <RefreshCw size={18} />
-            <span className="absolute -top-10 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[10px] font-bold px-2 py-1 rounded opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none">Refresh</span>
-          </button>
-          
-          {isAdminOrEditor && (
+      {/* Crisp .pen Header */}
+      <div className="page-command-bar flex-shrink-0 px-4 sm:px-7 pt-4 sm:pt-6 pb-3 z-10 relative">
+        <PageHeader
+          title="Content Templates"
+          badge={<span className={PAGE_HEADER_BADGE_CLASS}>{stats.total}</span>}
+          subtitle="Reusable blueprints for briefs, captions, and multi-channel checklists."
+          actionsClassName="page-command-actions flex items-center gap-2 flex-shrink-0 w-full sm:w-auto"
+          actions={
             <>
               <button type="button" 
-                onClick={handleImportDefaults}
-                disabled={isImporting}
-                className="flex items-center justify-center p-2.5 bg-white dark:bg-slate-800 text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 border border-slate-200 dark:border-slate-700 rounded-xl transition-colors tooltip-trigger relative group disabled:opacity-50"
-                aria-label="Import Defaults"
+                onClick={loadData}
+                className="min-h-11 sm:min-h-9 min-w-11 sm:min-w-9 flex items-center justify-center bg-white dark:bg-slate-800 text-[#666D7C] hover:text-[#14151A] border border-[#EAECEF] dark:border-slate-700 rounded-[10px] transition-colors cursor-pointer"
+                aria-label="Refresh"
               >
-                {isImporting ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={18} />}
-                <span className="absolute -top-10 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[10px] font-bold px-2 py-1 rounded opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none z-50">Import Defaults</span>
+                <RefreshCw size={16} />
               </button>
               
-              <button type="button" 
-                onClick={handleOpenCreate}
-                className="flex-1 sm:flex-none justify-center px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold flex items-center gap-2 transition-colors"
-              >
-                <Plus size={16} /> New Template
-              </button>
+              {isAdminOrEditor && (
+                <>
+                  <button type="button" 
+                    onClick={handleImportDefaults}
+                    disabled={isImporting}
+                    className="min-h-11 sm:min-h-9 min-w-11 sm:min-w-9 px-3 flex items-center justify-center gap-1.5 bg-white dark:bg-slate-800 text-[#7C6AF2] hover:bg-[#F4F5F7] border border-[#EAECEF] dark:border-slate-700 rounded-[10px] text-[13px] font-medium transition-colors disabled:opacity-50 cursor-pointer"
+                    aria-label="Import Defaults"
+                  >
+                    {isImporting ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+                    <span className="hidden md:inline">Defaults</span>
+                  </button>
+                  
+                  <button type="button" 
+                    onClick={handleOpenCreate}
+                    className="flex-1 sm:flex-none min-h-11 sm:min-h-9 justify-center px-4 py-2 bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] text-white rounded-[10px] text-[13px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Plus size={15} /> New Template
+                  </button>
+                </>
+              )}
             </>
-          )}
-        </div>
-      </div>
-
-      {/* Summary Cards */}
-      <div className="mobile-stat-strip px-6 py-4 grid grid-cols-2 md:grid-cols-5 gap-4">
-        <div className="p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-center items-center bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600">
-          <span className="text-2xl font-bold">{stats.total}</span>
-          <span className="text-xs font-semibold uppercase mt-1">Total Templates</span>
-        </div>
-        <div className="p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-center items-center bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600">
-          <span className="text-2xl font-bold">{stats.shared}</span>
-          <span className="text-xs font-semibold uppercase mt-1">Shared Templates</span>
-        </div>
-        <div className="p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-center items-center bg-blue-50 dark:bg-blue-900/20 text-blue-600">
-          <span className="text-2xl font-bold">{stats.my}</span>
-          <span className="text-xs font-semibold uppercase mt-1">My Templates</span>
-        </div>
-        <div className="p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-center items-center bg-amber-50 dark:bg-amber-900/20 text-amber-600">
-          <span className="text-xl font-bold truncate max-w-[100px]">{stats.topChannel}</span>
-          <span className="text-xs font-semibold uppercase mt-1">Top Channel</span>
-        </div>
-        <div className="p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-center items-center bg-purple-50 dark:bg-purple-900/20 text-purple-600">
-          <span className="text-2xl font-bold">{stats.typeCount}</span>
-          <span className="text-xs font-semibold uppercase mt-1">Template Types</span>
-        </div>
-      </div>
-
-      {/* Filters */}
-      <div className="mobile-filter-strip px-6 py-3 border-y border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900/50 flex flex-wrap gap-3">
-        <input 
-          type="text" placeholder="Search templates..." value={search} onChange={e => setSearch(e.target.value)}
-          className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+          }
         />
-        <select value={channelFilter} onChange={e => setChannelFilter(e.target.value)} className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-500">
-          <option value="all">All Channels</option>
-          {CHANNELS.map(s => <option key={s} value={s}>{s}</option>)}
-        </select>
-        <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-500">
-          <option value="all">All Content Types</option>
-          {CONTENT_TYPES.map(s => <option key={s} value={s}>{s}</option>)}
-        </select>
-        <select value={visibilityFilter} onChange={e => setVisibilityFilter(e.target.value)} className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-500">
-          <option value="all">All Visibility</option>
-          <option value="shared">Shared</option>
-          <option value="my">My Templates</option>
-        </select>
       </div>
 
-      {/* Grid Content */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+      {/* Pill Filter Bar + Selects matching NaqKi */}
+      <div className="flex-1 overflow-y-auto px-4 sm:px-7 pt-2 sm:pt-3 space-y-5 pb-28 sm:pb-10 bg-[#F8F9FB] sm:bg-white dark:bg-slate-950">
+        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0 pb-0.5">
+            {(['all', ...CHANNELS.slice(0, 6)]).map(ch => (
+              <button
+                key={ch}
+                type="button"
+                onClick={() => setChannelFilter(ch)}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                  channelFilter === ch
+                    ? 'bg-[#18181B] text-white'
+                    : 'bg-[#F4F5F7] dark:bg-slate-800 text-[#666D7C] hover:text-[#14151A]'
+                }`}
+              >
+                {ch === 'all' ? 'All Templates' : ch}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+            <input 
+              type="text" placeholder="Search templates..." value={search} onChange={e => setSearch(e.target.value)}
+              className="min-h-9 px-3 py-1.5 bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-xl text-[12.5px] outline-none focus:border-[#7C6AF2] w-full sm:w-44"
+            />
+            <div className="relative">
+              <CustomSelect value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="no-chevron appearance-none min-h-9 pl-3 pr-8 py-1.5 bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-xl text-[12.5px] font-medium text-[#14151A] dark:text-slate-200 outline-none focus:border-[#7C6AF2]">
+                <option value="all">All Types</option>
+                {CONTENT_TYPES.map(s => <option key={s} value={s}>{s}</option>)}
+              </CustomSelect>
+              <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#666D7C]" />
+            </div>
+            <div className="relative">
+              <CustomSelect value={visibilityFilter} onChange={e => setVisibilityFilter(e.target.value)} className="no-chevron appearance-none min-h-9 pl-3 pr-8 py-1.5 bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-xl text-[12.5px] font-medium text-[#14151A] dark:text-slate-200 outline-none focus:border-[#7C6AF2]">
+                <option value="all">All Visibility</option>
+                <option value="shared">Shared</option>
+                <option value="my">My Templates</option>
+              </CustomSelect>
+              <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#666D7C]" />
+            </div>
+          </div>
+        </div>
+
         {filteredTemplates.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center p-6 text-center">
-            <LayoutTemplate size={48} className="text-slate-300 dark:text-slate-700 mb-4" />
-            <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">No content templates yet</h3>
-            <p className="text-slate-500 mb-6 max-w-md">Create your first template or import our default templates to speed up media production.</p>
+          <div className="bg-white dark:bg-slate-900 border border-dashed border-[#D4D6DC] rounded-2xl flex flex-col items-center justify-center p-12 text-center">
+            <LayoutTemplate size={40} className="text-[#949BA8] mb-3" />
+            <h3 className="text-base font-bold text-[#14151A] dark:text-white mb-1">No content templates match</h3>
+            <p className="text-[#666D7C] text-xs mb-5 max-w-md">Create your first template or import our default templates to speed up media production.</p>
             {isAdminOrEditor && (
-              <div className="flex flex-col sm:flex-row gap-3">
-                <button type="button" onClick={handleImportDefaults} disabled={isImporting} className="px-5 py-2.5 bg-white dark:bg-slate-800 text-indigo-600 border border-indigo-200 dark:border-indigo-900/50 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 rounded-xl font-semibold shadow-sm flex items-center gap-2 transition-colors disabled:opacity-50">
-                  {isImporting ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={18} />} Import Default Templates
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <button type="button" onClick={handleImportDefaults} disabled={isImporting} className="px-4 py-2 bg-white text-[#7C6AF2] border border-[#EAECEF] hover:bg-[#F4F1FE] rounded-xl text-xs font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-50">
+                  {isImporting ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} Import Default Templates
                 </button>
-                <button type="button" onClick={handleOpenCreate} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 transition-colors text-white rounded-xl font-semibold shadow-sm flex items-center gap-2">
-                  <Plus size={18} /> Create First Template
+                <button type="button" onClick={handleOpenCreate} className="px-4 py-2 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-xs font-semibold flex items-center gap-2 cursor-pointer">
+                  <Plus size={15} /> Create First Template
                 </button>
               </div>
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {filteredTemplates.map(temp => {
               const creator = safeUsers.find(u => u.id === temp.created_by);
               const canEdit = isAdminOrEditor || temp.created_by === activeUser?.id;
 
               return (
-                <div key={temp.id} className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-5 shadow-sm hover:shadow-md transition-shadow relative flex flex-col group">
-                  <div className="flex justify-between items-start mb-3">
-                    <span className="flex items-center gap-1.5 text-[10px] uppercase font-bold text-slate-500 bg-slate-100 dark:bg-slate-900 px-2 py-0.5 rounded-full">
-                      {getChannelIcon(temp.channel || '')} {temp.channel || 'General'}
-                    </span>
-                    {temp.is_shared ? (
-                      <span className="text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-bold">Shared</span>
-                    ) : (
-                      <span className="text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full font-bold">Private</span>
-                    )}
-                  </div>
-                  
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1 truncate" title={temp.name}>{temp.name}</h3>
-                  <p className="text-xs text-slate-500 line-clamp-2 mb-4 h-8">{temp.description || 'No description'}</p>
-                  
-                  <div className="text-xs text-slate-500 mb-4 flex-1">
-                    <p>Type: <strong className="text-slate-700 dark:text-slate-300">{temp.content_type || 'Unknown'}</strong></p>
-                    <p className="truncate mt-1">Creator: {creator ? creator.full_name : 'Unknown creator'}</p>
-                    <p className="mt-1 text-[10px]">Created: {temp.created_at ? new Date(temp.created_at).toLocaleDateString() : '-'}</p>
-                  </div>
-
-                  <div className="pt-4 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between">
-                    <button type="button" onClick={() => { setPreviewTemplate(temp); setIsPreviewOpen(true); }} className="text-indigo-600 hover:text-indigo-700 text-xs font-bold flex items-center gap-1">
-                      <Eye size={14} /> Preview
-                    </button>
-                    
-                    <div className="flex items-center gap-1">
-                      <button type="button" onClick={() => handleOpenUse(temp)} className="p-1.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded" title="Use Template">
-                        <Plus size={14} />
-                      </button>
-                      {isAdminOrEditor && (
-                        <button type="button" onClick={() => handleDuplicate(temp.id)} className="p-1.5 bg-slate-50 text-slate-600 hover:bg-slate-200 rounded" title="Duplicate">
-                          <Copy size={14} />
+                <div key={temp.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-[#EAECEF] dark:border-slate-800 p-5 flex flex-col justify-between group hover:border-[#D4D6DC] transition-colors">
+                  <div>
+                    <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#666D7C] bg-[#F4F5F7] dark:bg-slate-800 px-2.5 py-1 rounded-full min-w-0 max-w-full truncate">
+                        {getChannelIcon(temp.channel || '')} <span className="truncate">{temp.channel || 'General'}</span>
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span className={`text-[10.5px] px-2 py-0.5 rounded-full font-semibold ${
+                          temp.is_shared ? 'bg-[#DCFCE7] text-[#16A34A]' : 'bg-[#F4F5F7] text-[#666D7C]'
+                        }`}>
+                          {temp.is_shared ? 'Shared' : 'Private'}
+                        </span>
+                        <button type="button" onClick={() => { setPreviewTemplate(temp); setIsPreviewOpen(true); }} className="p-1.5 text-[#949BA8] hover:text-[#7C6AF2] rounded-lg cursor-pointer" title="Preview">
+                          <Eye size={14} />
                         </button>
-                      )}
-                      {canEdit && (
-                        <>
-                          <button type="button" onClick={() => handleOpenEdit(temp)} className="p-1.5 bg-slate-50 text-slate-600 hover:bg-slate-200 rounded" title="Edit">
-                            <Edit2 size={14} />
+                        {isAdminOrEditor && (
+                          <button type="button" onClick={() => handleDuplicate(temp.id)} className="p-1.5 text-[#949BA8] hover:text-[#14151A] rounded-lg cursor-pointer" title="Duplicate">
+                            <Copy size={13} />
                           </button>
-                          <button type="button" onClick={() => handleDeleteClick(temp.id)} className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg" title="Delete">
-                            <Trash2 size={14} />
-                          </button>
-                        </>
-                      )}
+                        )}
+                        {canEdit && (
+                          <>
+                            <button type="button" onClick={() => handleOpenEdit(temp)} className="p-1.5 text-[#949BA8] hover:text-[#14151A] rounded-lg cursor-pointer" title="Edit">
+                              <Edit2 size={13} />
+                            </button>
+                            <button type="button" onClick={() => handleDeleteClick(temp.id)} className="p-1.5 text-[#949BA8] hover:text-[#DC2626] rounded-lg cursor-pointer" title="Delete">
+                              <Trash2 size={13} />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    
+                    <h3 className="text-[15.5px] font-bold text-[#14151A] dark:text-white mb-1 truncate" title={temp.name}>{temp.name}</h3>
+                    <p className="text-[12.5px] text-[#666D7C] line-clamp-2 min-h-[36px] mb-4">{temp.description || 'Reusable campaign content structure and production brief.'}</p>
+                    
+                    <div className="flex items-center justify-between text-[11px] text-[#949BA8] mb-4">
+                      <span>{temp.content_type || 'Deliverable'}</span>
+                      <span className="truncate max-w-[140px]">By {creator ? creator.full_name : 'Workspace'}</span>
                     </div>
                   </div>
+
+                  <button type="button" onClick={() => handleOpenUse(temp)} className="w-full py-2.5 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+                    <Plus size={14} /> Use Template
+                  </button>
                 </div>
               );
             })}
@@ -557,38 +549,40 @@ export function TemplatesPage() {
 
       {/* Preview Drawer */}
       {isPreviewOpen && previewTemplate && (
-        <div className="absolute inset-y-0 right-0 w-[85vw] sm:max-w-md bg-white dark:bg-slate-800 shadow-2xl border-l border-slate-200 dark:border-slate-700 z-40 flex flex-col animate-in slide-in-from-right duration-200">
-          <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+        <div className="fixed inset-0 z-[70] flex justify-end">
+          <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={() => { setPreviewTemplate(null); setIsPreviewOpen(false); }} />
+          <div className="relative w-[90vw] sm:max-w-md bg-white dark:bg-slate-900 border-l border-[#EAECEF] dark:border-slate-800 shadow-[0_8px_30px_rgba(20,21,26,0.16)] flex flex-col h-full animate-in slide-in-from-right duration-200">
+          <div className="px-5 sm:px-6 py-4 border-b border-[#EAECEF] dark:border-slate-800 flex items-center justify-between">
+            <h2 className="text-[16px] font-bold text-[#14151A] dark:text-white flex items-center gap-2">
               Template Preview
             </h2>
-            <button type="button" onClick={() => { setPreviewTemplate(null); setIsPreviewOpen(false); }} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full text-slate-500">
-              <X size={20} />
+            <button type="button" onClick={() => { setPreviewTemplate(null); setIsPreviewOpen(false); }} className="p-2 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 rounded-[10px] text-[#666D7C]">
+              <X size={18} />
             </button>
           </div>
           
-          <div className="flex-1 overflow-y-auto p-6 space-y-6 text-sm">
+          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6 text-sm">
             <div>
               <div className="flex items-center gap-2 mb-2">
                 <span className="flex items-center gap-1.5 text-[10px] bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded font-bold uppercase">
                   {getChannelIcon(previewTemplate.channel || '')} {previewTemplate.channel}
                 </span>
-                <span className="text-[10px] bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 px-2 py-0.5 rounded font-bold uppercase">{previewTemplate.content_type}</span>
+                <span className="text-[10px] bg-[#F4F1FE] dark:bg-indigo-900/30 text-[#7C6AF2] dark:text-[#7C6AF2] px-2 py-0.5 rounded font-bold uppercase">{previewTemplate.content_type}</span>
               </div>
-              <h1 className="text-2xl font-bold mb-1 text-slate-900 dark:text-white">{previewTemplate.name}</h1>
-              <p className="text-slate-500">{previewTemplate.description || 'No description provided.'}</p>
+                <h2 className="text-[18px] font-bold mb-1 text-[#14151A] dark:text-white">{previewTemplate.name}</h2>
+                <p className="text-[13px] text-[#666D7C]">{previewTemplate.description || 'No description provided.'}</p>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
-              <div className="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg border border-slate-100 dark:border-slate-800">
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              <div className="bg-slate-50 dark:bg-slate-900/50 p-2.5 sm:p-3 rounded-lg border border-slate-100 dark:border-slate-800 min-w-0">
                 <p className="text-[10px] text-slate-400 font-bold uppercase mb-1">Status</p>
-                <p className="font-semibold">{previewTemplate.template_data?.default_status || '-'}</p>
+                <p className="font-semibold truncate">{previewTemplate.template_data?.default_status || '-'}</p>
               </div>
-              <div className="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg border border-slate-100 dark:border-slate-800">
+              <div className="bg-slate-50 dark:bg-slate-900/50 p-2.5 sm:p-3 rounded-lg border border-slate-100 dark:border-slate-800 min-w-0">
                 <p className="text-[10px] text-slate-400 font-bold uppercase mb-1">Priority</p>
-                <p className="font-semibold">{previewTemplate.template_data?.default_priority || '-'}</p>
+                <p className="font-semibold truncate">{previewTemplate.template_data?.default_priority || '-'}</p>
               </div>
-              <div className="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg border border-slate-100 dark:border-slate-800">
+              <div className="bg-slate-50 dark:bg-slate-900/50 p-2.5 sm:p-3 rounded-lg border border-slate-100 dark:border-slate-800 min-w-0">
                 <p className="text-[10px] text-slate-400 font-bold uppercase mb-1">Approval</p>
                 <p className="font-semibold truncate" title={previewTemplate.template_data?.default_approval_status || '-'}>{previewTemplate.template_data?.default_approval_status || '-'}</p>
               </div>
@@ -611,7 +605,7 @@ export function TemplatesPage() {
             {previewTemplate.template_data?.default_hashtags && (
               <div>
                 <p className="text-xs text-slate-400 font-bold uppercase tracking-wider mb-2">Hashtags</p>
-                <p className="text-indigo-600 dark:text-indigo-400">{previewTemplate.template_data.default_hashtags}</p>
+                <p className="text-[#7C6AF2] dark:text-[#7C6AF2]">{previewTemplate.template_data.default_hashtags}</p>
               </div>
             )}
 
@@ -621,7 +615,7 @@ export function TemplatesPage() {
                 <ul className="space-y-2">
                   {previewTemplate.template_data.default_checklist.map((item, idx) => (
                     <li key={idx} className="flex items-start gap-2 bg-slate-50 dark:bg-slate-900 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800">
-                      <CheckCircle2 size={16} className="text-indigo-500 mt-0.5 shrink-0" />
+                      <CheckCircle2 size={16} className="text-[#7C6AF2] mt-0.5 shrink-0" />
                       <span>{item}</span>
                     </li>
                   ))}
@@ -650,16 +644,17 @@ export function TemplatesPage() {
             {previewTemplate.template_data?.default_notes && (
               <div>
                 <p className="text-xs text-slate-400 font-bold uppercase tracking-wider mb-2">Notes</p>
-                <div className="bg-amber-50 dark:bg-amber-900/10 text-amber-800 dark:text-amber-500 p-4 rounded-xl border border-amber-100 dark:border-amber-900/30 whitespace-pre-wrap">{previewTemplate.template_data.default_notes}</div>
+                <div className="bg-[#FFEDD5] dark:bg-amber-900/10 text-amber-800 dark:text-amber-500 p-4 rounded-xl border border-[#FED7AA] dark:border-amber-900/30 whitespace-pre-wrap">{previewTemplate.template_data.default_notes}</div>
               </div>
             )}
 
           </div>
           
           <div className="p-6 border-t border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800">
-            <button type="button" onClick={() => handleOpenUse(previewTemplate)} className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow-md">
+            <button type="button" onClick={() => handleOpenUse(previewTemplate)} className="w-full py-3 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow-md">
               <Sparkles size={16} /> Use Template
             </button>
+          </div>
           </div>
         </div>
       )}
@@ -669,53 +664,53 @@ export function TemplatesPage() {
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white dark:bg-slate-800 rounded-3xl max-w-[95vw] sm:max-w-2xl w-full p-4 sm:p-6 shadow-xl border border-slate-100 dark:border-slate-700 max-h-[90vh] flex flex-col relative">
             <button type="button" onClick={() => setIsFormOpen(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"><X size={20} /></button>
-            <h3 className="text-xl font-bold mb-4">{editingTemplate ? 'Edit Template' : 'New Template'}</h3>
+            <h3 className="text-[16px] font-bold text-[#14151A] dark:text-white mb-4">{editingTemplate ? 'Edit Template' : 'New Template'}</h3>
             <form onSubmit={handleSave} className="space-y-6 text-sm font-medium overflow-y-auto pr-2">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="col-span-2">
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Name</label>
                   <input type="text" value={name} onChange={e => setName(e.target.value)} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg" required />
                 </div>
-                <div className="col-span-2">
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Description</label>
                   <textarea value={description} onChange={e => setDescription(e.target.value)} rows={2} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg" />
                 </div>
                 
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Content Type</label>
-                  <select value={contentType} onChange={e => setContentType(e.target.value)} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
+                  <CustomSelect value={contentType} onChange={e => setContentType(e.target.value)} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
                     {CONTENT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-                  </select>
+                  </CustomSelect>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Channel</label>
-                  <select value={channel} onChange={e => setChannel(e.target.value)} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
+                  <CustomSelect value={channel} onChange={e => setChannel(e.target.value)} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
                     {CHANNELS.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Default Status</label>
-                  <select value={defaultStatus} onChange={e => setDefaultStatus(e.target.value)} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
+                  <CustomSelect value={defaultStatus} onChange={e => setDefaultStatus(e.target.value)} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
                     {TASK_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-                  </select>
+                  </CustomSelect>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Default Priority</label>
-                  <select value={defaultPriority} onChange={e => setDefaultPriority(e.target.value)} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
+                  <CustomSelect value={defaultPriority} onChange={e => setDefaultPriority(e.target.value)} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
                     {PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
-                  </select>
+                  </CustomSelect>
                 </div>
                 
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Default Approval Status</label>
-                  <select value={defaultApprovalStatus} onChange={e => setDefaultApprovalStatus(e.target.value)} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
+                  <CustomSelect value={defaultApprovalStatus} onChange={e => setDefaultApprovalStatus(e.target.value)} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
                     {APPROVAL_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-                  </select>
+                  </CustomSelect>
                 </div>
                 <div className="flex items-center pt-5">
                   <label className="flex items-center gap-2 cursor-pointer">
-                    <input type="checkbox" checked={isShared} onChange={e => setIsShared(e.target.checked)} className="w-4 h-4 text-indigo-600 rounded" />
+                    <input type="checkbox" checked={isShared} onChange={e => setIsShared(e.target.checked)} className="w-4 h-4 text-[#7C6AF2] rounded" />
                     <span>Shared with workspace members</span>
                   </label>
                 </div>
@@ -724,7 +719,7 @@ export function TemplatesPage() {
               <hr className="border-slate-100 dark:border-slate-800" />
               
               <div className="space-y-4">
-                <h4 className="font-bold text-indigo-600">Template Data</h4>
+                <h4 className="font-bold text-[#7C6AF2]">Template Data</h4>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Brief Acuan / Guide</label>
                   <textarea value={defaultBrief} onChange={e => setDefaultBrief(e.target.value)} rows={3} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg" placeholder="Background, tone of voice, objective..." />
@@ -762,7 +757,7 @@ export function TemplatesPage() {
               </div>
 
               <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800">
-                <button type="submit" disabled={isSaving} className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold flex items-center justify-center gap-2">
+                <button type="submit" disabled={isSaving} className="w-full py-3 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl font-bold flex items-center justify-center gap-2">
                   {isSaving ? <Loader2 size={16} className="animate-spin" /> : 'Save Template'}
                 </button>
               </div>
@@ -776,7 +771,7 @@ export function TemplatesPage() {
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-800 rounded-3xl max-w-[95vw] sm:max-w-md w-full p-4 sm:p-6 shadow-xl border border-slate-100 dark:border-slate-700 relative max-h-[90vh] overflow-y-auto">
             <button type="button" onClick={() => { setUseTemplateRef(null); setIsUseModalOpen(false); }} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"><X size={20} /></button>
-            <h3 className="text-xl font-bold mb-2 flex items-center gap-2"><Sparkles className="text-indigo-500" /> Use Template</h3>
+            <h3 className="text-[16px] font-bold text-[#14151A] dark:text-white mb-2 flex items-center gap-2"><Sparkles size={16} className="text-[#7C6AF2]" /> Use Template</h3>
             <p className="text-xs text-slate-500 mb-4">Create a new task based on <b>{useTemplateRef.name}</b></p>
             <form onSubmit={handleUse} className="space-y-4 text-sm font-medium mt-4">
               <div>
@@ -785,30 +780,30 @@ export function TemplatesPage() {
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Target Campaign</label>
-                <select value={selectedCampaignId} onChange={e => setSelectedCampaignId(e.target.value)} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg" required>
+                <CustomSelect value={selectedCampaignId} onChange={e => setSelectedCampaignId(e.target.value)} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg" required>
                   <option value="">Select Campaign...</option>
                   {safeCampaigns.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
+                </CustomSelect>
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Kanban Column</label>
-                <select value={selectedSectionId} onChange={e => setSelectedSectionId(e.target.value)} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg" required disabled={!selectedCampaignId}>
+                <CustomSelect value={selectedSectionId} onChange={e => setSelectedSectionId(e.target.value)} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg" required disabled={!selectedCampaignId}>
                   <option value="">Select Column...</option>
                   {campaignSections.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
+                </CustomSelect>
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Assignee</label>
-                <select value={selectedAssigneeId} onChange={e => setSelectedAssigneeId(e.target.value)} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
+                <CustomSelect value={selectedAssigneeId} onChange={e => setSelectedAssigneeId(e.target.value)} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
                   <option value="">Unassigned</option>
                   {safeUsers.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
-                </select>
+                </CustomSelect>
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Due Date (Optional)</label>
                 <input type="date" value={taskDueDate} onChange={e => setTaskDueDate(e.target.value)} className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg" />
               </div>
-              <button type="submit" disabled={isDeploying || !selectedCampaignId || !selectedSectionId} className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold flex justify-center gap-2 mt-4">
+              <button type="submit" disabled={isDeploying || !selectedCampaignId || !selectedSectionId} className="w-full py-3 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl font-bold flex justify-center gap-2 mt-4">
                 {isDeploying ? <Loader2 size={16} className="animate-spin" /> : 'Create Task'}
               </button>
             </form>

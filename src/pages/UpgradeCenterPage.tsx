@@ -1,3 +1,4 @@
+import { CustomSelect } from '../components/ui/CustomSelect';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect } from 'react';
@@ -14,7 +15,8 @@ import { format, parseISO } from 'date-fns';
 import { isSuperAdmin } from '../lib/permissions';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useLicense } from '../contexts/LicenseContext';
-import { PageGridSkeleton } from '../components/layout/LoadingSkeleton';
+import { UpgradeCenterContentSkeleton } from '../components/layout/PageSkeletons';
+import { PageHeader } from '../components/layout/PageShell';
 
 export function UpgradeCenterPage() {
   const { workspace: authWorkspace, profile, workspaceRole } = useAuthStore();
@@ -153,7 +155,7 @@ export function UpgradeCenterPage() {
       return (
         <div className="mobile-page-canvas flex h-full items-center justify-center bg-slate-50 dark:bg-slate-900/40 p-6">
           <div className="bg-white dark:bg-slate-900 p-8 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 max-w-md w-full">
-            <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/30 p-4 rounded-xl flex items-start gap-3 text-amber-800 dark:text-amber-400 mb-6">
+            <div className="bg-[#FFEDD5] dark:bg-amber-900/20 border border-[#FED7AA] dark:border-amber-800/30 p-4 rounded-xl flex items-start gap-3 text-amber-800 dark:text-amber-400 mb-6">
               <AlertTriangle className="shrink-0 mt-0.5" size={20} />
               <div>
                 <h3 className="font-bold text-amber-900 dark:text-amber-300">Upgrade Required</h3>
@@ -173,68 +175,77 @@ export function UpgradeCenterPage() {
     }
 
     return (
-      <div className="mobile-page-canvas flex h-full items-center justify-center bg-slate-50 dark:bg-slate-900/40 p-6">
-        <div className="bg-white dark:bg-slate-900 p-8 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 text-center max-w-md w-full">
-          <ShieldAlert className="w-16 h-16 text-rose-500 mx-auto mb-4" />
-          <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-2">Access Denied</h2>
-          <p className="text-slate-500 dark:text-slate-400 mb-6">Only workspace owners and admins can access the Upgrade Center.</p>
-          <button type="button" onClick={() => navigate('/')} className="w-full px-6 py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-colors">Return to Dashboard</button>
+      <div className="mobile-page-canvas flex h-full items-center justify-center bg-[#F8F9FB] dark:bg-slate-950 p-6">
+        <div className="bg-white dark:bg-slate-900 p-8 rounded-2xl border border-[#EAECEF] dark:border-slate-800 text-center max-w-md w-full">
+          <ShieldAlert className="w-14 h-14 text-[#DC2626] mx-auto mb-4" />
+          <h2 className="text-xl font-bold text-[#14151A] dark:text-white mb-2">Access Denied</h2>
+          <p className="text-[#666D7C] dark:text-slate-400 text-sm mb-6">Only workspace owners and admins can access the Upgrade Center.</p>
+          <button type="button" onClick={() => navigate('/')} className="w-full px-6 py-2.5 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-semibold transition-colors cursor-pointer">Return to Dashboard</button>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
+    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-[#F8F9FB] sm:bg-white dark:bg-slate-950 overflow-hidden relative">
       {/* Header */}
-      <div className="page-command-title-only flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
-              <Server size={18} className="text-white" />
-            </div>
-            Upgrade Center
-          </h1>
-          <p className="text-slate-500 dark:text-slate-400 text-xs mt-1.5 ml-[46px]">
-            Manage application upgrades, database migrations, and system credentials.
-          </p>
-        </div>
+      <div className="flex-shrink-0 px-4 sm:px-7 pt-4 sm:pt-6 pb-3 z-10 relative">
+        <PageHeader
+          title="Upgrade Center"
+          subtitle="Release notices, schema migrations, credentials, and workspace license status."
+        />
       </div>
 
-      <div className="flex-1 overflow-y-auto w-full p-4 sm:p-6 pb-24">
-        <div className="max-w-7xl mx-auto space-y-8">
+      <div className="flex-1 overflow-y-auto w-full px-4 sm:px-7 pt-2 sm:pt-3 pb-28 sm:pb-10 bg-[#F8F9FB] sm:bg-white dark:bg-slate-950">
+        <div className="w-full space-y-6">
 
-        {/* Tabs */}
-        <div className="flex gap-4 border-b border-slate-200 dark:border-slate-800">
+        {/* Segmented Tabs (.pen o3iFq) */}
+        <div className="inline-flex gap-1 p-1 rounded-xl bg-[#F4F5F7] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 overflow-x-auto max-w-full">
           <button type="button" 
             onClick={() => setActiveTab('notices')}
-            className={`px-4 py-3 font-semibold text-sm border-b-2 transition-colors ${activeTab === 'notices' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
+            className={`min-h-9 px-3.5 py-1.5 rounded-lg font-semibold text-[12.5px] whitespace-nowrap transition-colors cursor-pointer ${activeTab === 'notices' ? 'bg-white dark:bg-slate-900 text-[#14151A] dark:text-white border border-[#EAECEF] dark:border-slate-700' : 'text-[#666D7C] hover:text-[#14151A] border border-transparent'}`}
           >
-            Notices & Upgrades
+            Notices &amp; Upgrades
           </button>
           <button type="button" 
             onClick={() => setActiveTab('credentials')}
-            className={`px-4 py-3 font-semibold text-sm border-b-2 transition-colors ${activeTab === 'credentials' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
+            className={`min-h-9 px-3.5 py-1.5 rounded-lg font-semibold text-[12.5px] whitespace-nowrap transition-colors cursor-pointer ${activeTab === 'credentials' ? 'bg-white dark:bg-slate-900 text-[#14151A] dark:text-white border border-[#EAECEF] dark:border-slate-700' : 'text-[#666D7C] hover:text-[#14151A] border border-transparent'}`}
           >
             App Credentials
           </button>
           <button type="button" 
             onClick={() => setActiveTab('license')}
-            className={`px-4 py-3 font-semibold text-sm border-b-2 transition-colors ${activeTab === 'license' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
+            className={`min-h-9 px-3.5 py-1.5 rounded-lg font-semibold text-[12.5px] whitespace-nowrap transition-colors cursor-pointer ${activeTab === 'license' ? 'bg-white dark:bg-slate-900 text-[#14151A] dark:text-white border border-[#EAECEF] dark:border-slate-700' : 'text-[#666D7C] hover:text-[#14151A] border border-transparent'}`}
           >
-            License & Billing
+            License &amp; Billing
           </button>
         </div>
 
+        {/* .pen Dark Enterprise Suite Banner matching o3iFq */}
+        <div className="rounded-2xl bg-[#18181B] text-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="min-w-0">
+            <span className="text-[10.5px] font-bold uppercase tracking-widest text-[#A799F8]">Active Workspace Plan</span>
+            <h2 className="text-lg font-bold tracking-tight mt-0.5 capitalize">
+              Media Flow Pro — {licenseDetails?.plan || 'Enterprise'} Suite
+            </h2>
+            <p className="text-xs text-white/70 mt-0.5">
+              Unlimited campaigns, AI workflow tools, team capacity management, and WebP media delivery.
+            </p>
+          </div>
+          <span className={`self-start sm:self-center shrink-0 px-3 py-1 rounded-full text-xs font-bold ${isValid ? 'bg-[#16A34A] text-white' : 'bg-[#DC2626] text-white'}`}>
+            {isValid ? 'Valid • Enterprise Plan' : 'Verification Required'}
+          </span>
+        </div>
+
         {isLoading ? (
-          <PageGridSkeleton cards={3} />
+          <UpgradeCenterContentSkeleton />
         ) : (
           <>
             {/* NOTICES TAB */}
             {activeTab === 'notices' && (
               <div className="space-y-6">
-                <div className="flex justify-between items-center">
-                  <h2 className="text-xl font-bold text-slate-900 dark:text-white">Active Notices</h2>
+                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
+                  <h2 className="text-lg font-bold text-[#14151A] dark:text-white">Active Notices</h2>
                   {superAdmin && (
                     <button type="button" 
                       onClick={() => {
@@ -249,66 +260,66 @@ export function UpgradeCenterPage() {
                         });
                         setIsModalOpen(true);
                       }}
-                      className="flex-1 sm:flex-none justify-center px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold flex items-center gap-2 transition-colors"
+                      className="w-full sm:w-auto min-h-11 sm:min-h-9 justify-center px-4 py-2 bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] text-white rounded-[10px] text-[13px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
-                      <Plus size={16} /> Create Notice
+                      <Plus size={15} /> Create Notice
                     </button>
                   )}
                 </div>
 
                 {/* Overview Cards */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+                  <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl p-5">
                     <div className="flex items-center gap-3 mb-2">
-                      <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 flex items-center justify-center">
+                      <div className="w-8 h-8 rounded-lg bg-[#F4F1FE] text-[#7C6AF2] flex items-center justify-center">
                         <Bell size={16} />
                       </div>
-                      <p className="text-sm font-semibold text-slate-600 dark:text-slate-400">Active Notices</p>
+                      <p className="text-xs font-semibold text-[#666D7C]">Active Notices</p>
                     </div>
-                    <p className="text-2xl font-extrabold text-slate-900 dark:text-white">
+                    <p className="text-2xl font-bold text-[#14151A] dark:text-white tabular-nums">
                       {notices.filter(n => n.status === 'active').length}
                     </p>
                   </div>
                   
-                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+                  <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl p-5">
                     <div className="flex items-center gap-3 mb-2">
-                      <div className="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-900/20 text-rose-600 flex items-center justify-center">
+                      <div className="w-8 h-8 rounded-lg bg-[#FEE2E2] text-[#DC2626] flex items-center justify-center">
                         <AlertTriangle size={16} />
                       </div>
-                      <p className="text-sm font-semibold text-slate-600 dark:text-slate-400">Critical</p>
+                      <p className="text-xs font-semibold text-[#666D7C]">Critical</p>
                     </div>
-                    <p className="text-2xl font-extrabold text-slate-900 dark:text-white">
+                    <p className="text-2xl font-bold text-[#14151A] dark:text-white tabular-nums">
                       {notices.filter(n => n.priority === 'critical' && n.status === 'active').length}
                     </p>
                   </div>
                   
-                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+                  <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl p-5">
                     <div className="flex items-center gap-3 mb-2">
-                      <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 flex items-center justify-center">
+                      <div className="w-8 h-8 rounded-lg bg-[#F4F1FE] text-[#7C6AF2] flex items-center justify-center">
                         <Database size={16} />
                       </div>
-                      <p className="text-sm font-semibold text-slate-600 dark:text-slate-400">Database Upgrades</p>
+                      <p className="text-xs font-semibold text-[#666D7C]">Database Upgrades</p>
                     </div>
-                    <p className="text-2xl font-extrabold text-slate-900 dark:text-white">
+                    <p className="text-2xl font-bold text-[#14151A] dark:text-white tabular-nums">
                       {notices.filter(n => n.notice_type === 'database_upgrade' && n.status === 'active').length}
                     </p>
                   </div>
                   
-                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+                  <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl p-5">
                     <div className="flex items-center gap-3 mb-2">
-                      <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 flex items-center justify-center">
+                      <div className="w-8 h-8 rounded-lg bg-[#DCFCE7] text-[#16A34A] flex items-center justify-center">
                         <Smartphone size={16} />
                       </div>
-                      <p className="text-sm font-semibold text-slate-600 dark:text-slate-400">App Updates</p>
+                      <p className="text-xs font-semibold text-[#666D7C]">App Updates</p>
                     </div>
-                    <p className="text-2xl font-extrabold text-slate-900 dark:text-white">
+                    <p className="text-2xl font-bold text-[#14151A] dark:text-white tabular-nums">
                       {notices.filter(n => n.notice_type === 'app_update' && n.status === 'active').length}
                     </p>
                   </div>
                 </div>
 
                 {/* Notices List */}
-                <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-[#EAECEF] dark:border-slate-800 overflow-hidden">
                   {notices.length === 0 ? (
                     <div className="p-12 text-center text-slate-500">
                       <Bell className="w-12 h-12 mx-auto mb-4 opacity-20" />
@@ -338,16 +349,16 @@ export function UpgradeCenterPage() {
                               </td>
                               <td className="p-4">
                                 <span className={`px-2 py-1 rounded text-xs font-bold uppercase ${
-                                  notice.status === 'active' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30' : 
-                                  notice.status === 'draft' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-500'
+                                  notice.status === 'active' ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300' : 
+                                  notice.status === 'draft' ? 'bg-[#FFEDD5] dark:bg-amber-950/50 text-[#EA580C] dark:text-amber-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300'
                                 }`}>
                                   {notice.status}
                                 </span>
                               </td>
                               <td className="p-4">
                                 <span className={`px-2 py-1 rounded text-xs font-bold uppercase ${
-                                  notice.priority === 'critical' ? 'text-rose-600 bg-rose-50' :
-                                  notice.priority === 'high' ? 'text-orange-600 bg-orange-50' : 'text-slate-600 bg-slate-50'
+                                  notice.priority === 'critical' ? 'text-rose-600 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50' :
+                                  notice.priority === 'high' ? 'text-orange-600 dark:text-amber-300 bg-orange-50 dark:bg-amber-950/50' : 'text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800'
                                 }`}>
                                   {notice.priority}
                                 </span>
@@ -362,7 +373,7 @@ export function UpgradeCenterPage() {
                                         setEditingNotice(notice);
                                         setIsModalOpen(true);
                                       }}
-                                      className="p-1.5 text-slate-400 hover:text-indigo-600 transition-colors"
+                                      className="p-1.5 text-slate-400 hover:text-[#7C6AF2] transition-colors"
                                       title="Edit Notice"
                                     >
                                       <Edit2 size={16} />
@@ -390,7 +401,7 @@ export function UpgradeCenterPage() {
             {activeTab === 'license' && (
               <div className="max-w-3xl space-y-6">
                 {location.state?.requiredPlan && (
-                  <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/30 p-4 rounded-xl flex items-start gap-3 text-amber-800 dark:text-amber-400">
+                  <div className="bg-[#FFEDD5] dark:bg-amber-900/20 border border-[#FED7AA] dark:border-amber-800/30 p-4 rounded-xl flex items-start gap-3 text-amber-800 dark:text-amber-400">
                     <AlertTriangle className="shrink-0 mt-0.5" size={20} />
                     <div>
                       <h3 className="font-bold text-amber-900 dark:text-amber-300">Upgrade Required</h3>
@@ -399,21 +410,21 @@ export function UpgradeCenterPage() {
                   </div>
                 )}
 
-                <div className="bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                <div className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-[16px] border border-[#EAECEF] dark:border-slate-800">
                   <div className="flex items-start gap-4 mb-6">
-                    <div className="w-12 h-12 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 rounded-xl flex items-center justify-center shrink-0">
+                    <div className="w-12 h-12 bg-[#F4F1FE] dark:bg-indigo-900/30 text-[#7C6AF2] rounded-[12px] flex items-center justify-center shrink-0">
                       <Key size={24} />
                     </div>
                     <div>
-                      <h2 className="text-xl font-bold text-slate-900 dark:text-white">Active License</h2>
-                      <p className="text-slate-500 text-sm mt-1">Manage your current subscription and access limits.</p>
+                      <h2 className="text-[18px] font-bold text-[#14151A] dark:text-white">Active License</h2>
+                      <p className="text-[#666D7C] text-[13px] mt-1">Manage your current subscription and access limits.</p>
                     </div>
                   </div>
                   
                   <div className="space-y-4 mb-8">
                     <div className="flex justify-between items-center py-3 border-b border-slate-100 dark:border-slate-700">
                       <span className="text-slate-500 font-medium">Current Plan</span>
-                      <span className="font-bold text-lg text-indigo-600 dark:text-indigo-400 capitalize">{licenseDetails?.plan || 'Free'}</span>
+                      <span className="font-bold text-lg text-[#7C6AF2] dark:text-[#7C6AF2] capitalize">{licenseDetails?.plan || 'Free'}</span>
                     </div>
                     <div className="flex justify-between items-center py-3 border-b border-slate-100 dark:border-slate-700">
                       <span className="text-slate-500 font-medium">Status</span>
@@ -430,7 +441,7 @@ export function UpgradeCenterPage() {
                   <div className="flex justify-end gap-3">
                     <button type="button"
                       onClick={() => navigate('/activate-license')}
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-colors"
+                      className="bg-[#18181B] hover:bg-[#27272A] text-white px-6 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-colors"
                     >
                       <Key size={18} /> Enter New License Key
                     </button>
@@ -442,14 +453,14 @@ export function UpgradeCenterPage() {
             {/* CREDENTIALS TAB */}
             {activeTab === 'credentials' && (
               <div className="max-w-3xl space-y-6">
-                <div className="bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                <div className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-[16px] border border-[#EAECEF] dark:border-slate-800">
                   <div className="flex items-start gap-4 mb-6">
-                    <div className="w-12 h-12 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 rounded-xl flex items-center justify-center shrink-0">
+                    <div className="w-12 h-12 bg-[#F4F1FE] dark:bg-indigo-900/30 text-[#7C6AF2] rounded-[12px] flex items-center justify-center shrink-0">
                       <Shield size={24} />
                     </div>
                     <div>
-                      <h2 className="text-xl font-bold text-slate-900 dark:text-white">App Credentials</h2>
-                      <p className="text-slate-500 text-sm mt-1">Configure your app identity and license server connection. Keys are securely stored and masked.</p>
+                      <h2 className="text-[18px] font-bold text-[#14151A] dark:text-white">App Credentials</h2>
+                      <p className="text-[#666D7C] text-[13px] mt-1">Configure your app identity and license server connection. Keys are securely stored and masked.</p>
                     </div>
                   </div>
 
@@ -461,7 +472,7 @@ export function UpgradeCenterPage() {
                           type="text" 
                           value={credentials?.app_id || 'mediaflow-pro'}
                           onChange={e => setCredentials({ ...credentials, app_id: e.target.value } as AppConnectionSettings)}
-                          className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                         />
                       </div>
                       <div>
@@ -471,7 +482,7 @@ export function UpgradeCenterPage() {
                           value={credentials?.verified_domain || ''}
                           onChange={e => setCredentials({ ...credentials, verified_domain: e.target.value } as AppConnectionSettings)}
                           placeholder="e.g. workspace.mediaflow.app"
-                          className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                         />
                       </div>
                     </div>
@@ -485,7 +496,7 @@ export function UpgradeCenterPage() {
                           value={credentials?.app_key || ''}
                           onChange={e => setCredentials({ ...credentials, app_key: e.target.value } as AppConnectionSettings)}
                           placeholder="Enter your private app key"
-                          className="w-full pl-11 pr-4 py-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full pl-11 pr-4 py-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                         />
                       </div>
                       <p className="text-xs text-slate-500 mt-1.5">This key will never be displayed in plain text after saving.</p>
@@ -500,16 +511,16 @@ export function UpgradeCenterPage() {
                           value={credentials?.server_url || ''}
                           onChange={e => setCredentials({ ...credentials, server_url: e.target.value } as AppConnectionSettings)}
                           placeholder="https://license.mediaflow.app"
-                          className="w-full pl-11 pr-4 py-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full pl-11 pr-4 py-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                         />
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
                       <button
                         type="submit"
                         disabled={isSaving}
-                        className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-6 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-colors"
+                        className="bg-[#18181B] hover:bg-[#27272A] disabled:opacity-50 text-white px-5 py-2.5 rounded-xl font-bold flex items-center justify-center gap-2 transition-colors"
                       >
                         {isSaving ? <Loader2 className="animate-spin w-4 h-4" /> : 'Save Credentials'}
                       </button>
@@ -518,14 +529,14 @@ export function UpgradeCenterPage() {
                         type="button"
                         onClick={handleTestConnection}
                         disabled={isTestingConnection || !credentials?.server_url}
-                        className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 px-6 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-colors"
+                        className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 px-5 py-2.5 rounded-xl font-bold flex items-center justify-center gap-2 transition-colors"
                       >
                         {isTestingConnection ? <Loader2 className="animate-spin w-4 h-4" /> : 'Test Connection'}
                       </button>
                     </div>
 
                     {testResult === 'fail' && (
-                      <div className="mt-4 p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/30 rounded-xl flex gap-3 text-amber-700 dark:text-amber-400">
+                      <div className="mt-4 p-4 bg-[#FFEDD5] dark:bg-amber-900/20 border border-[#FED7AA] dark:border-amber-800/30 rounded-xl flex gap-3 text-amber-700 dark:text-amber-400">
                         <AlertTriangle className="shrink-0 mt-0.5" size={18} />
                         <div className="text-sm">
                           <p className="font-bold">Connection Failed</p>
@@ -546,7 +557,7 @@ export function UpgradeCenterPage() {
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm overflow-y-auto">
           <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-xl w-full max-w-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-8">
             <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center sticky top-0 bg-white dark:bg-slate-900 z-10">
-              <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+              <h2 className="text-[16px] font-bold text-[#14151A] dark:text-white">
                 {editingNotice.id ? 'Edit Notice' : 'Create Notice'}
               </h2>
               <button type="button" onClick={() => setIsModalOpen(false)} className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 rounded-full bg-slate-100 dark:bg-slate-800">
@@ -562,7 +573,7 @@ export function UpgradeCenterPage() {
                     type="text" required
                     value={editingNotice.title || ''}
                     onChange={e => setEditingNotice({...editingNotice, title: e.target.value})}
-                    className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                   />
                 </div>
                 
@@ -572,17 +583,17 @@ export function UpgradeCenterPage() {
                     rows={3}
                     value={editingNotice.description || ''}
                     onChange={e => setEditingNotice({...editingNotice, description: e.target.value})}
-                    className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">Notice Type</label>
-                    <select 
+                    <CustomSelect 
                       value={editingNotice.notice_type}
                       onChange={e => setEditingNotice({...editingNotice, notice_type: e.target.value as any})}
-                      className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                     >
                       <option value="app_update">App Update</option>
                       <option value="database_upgrade">Database Upgrade</option>
@@ -591,48 +602,48 @@ export function UpgradeCenterPage() {
                       <option value="maintenance">Maintenance</option>
                       <option value="feature_update">Feature Update</option>
                       <option value="announcement">Announcement</option>
-                    </select>
+                    </CustomSelect>
                   </div>
                   <div>
                     <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">Priority</label>
-                    <select 
+                    <CustomSelect 
                       value={editingNotice.priority}
                       onChange={e => setEditingNotice({...editingNotice, priority: e.target.value as any})}
-                      className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                     >
                       <option value="low">Low</option>
                       <option value="medium">Medium</option>
                       <option value="high">High</option>
                       <option value="critical">Critical</option>
-                    </select>
+                    </CustomSelect>
                   </div>
                   <div>
                     <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">Status</label>
-                    <select 
+                    <CustomSelect 
                       value={editingNotice.status}
                       onChange={e => setEditingNotice({...editingNotice, status: e.target.value as any})}
-                      className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                     >
                       <option value="draft">Draft</option>
                       <option value="active">Active</option>
                       <option value="archived">Archived</option>
-                    </select>
+                    </CustomSelect>
                   </div>
                 </div>
 
                 {(editingNotice.notice_type === 'database_upgrade' || editingNotice.notice_type === 'supabase_upgrade') && (
-                  <div className="p-4 bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800 rounded-xl space-y-4">
-                    <div className="flex items-start gap-3 text-indigo-700 dark:text-indigo-400 text-sm">
+                  <div className="p-4 bg-[#F4F1FE] dark:bg-indigo-900/20 border border-[#E5DEFC] dark:border-indigo-800 rounded-xl space-y-4">
+                    <div className="flex items-start gap-3 text-[#7C6AF2] dark:text-[#7C6AF2] text-sm">
                       <AlertTriangle className="shrink-0 mt-0.5" size={16} />
                       <p><strong>Safe SQL Instructions:</strong> For safety, MediaFlow Pro does not automatically run database upgrade queries in this version. Please provide the query below for the user to copy and run manually.</p>
                     </div>
                     <div>
-                      <label className="block text-sm font-bold text-indigo-900 dark:text-indigo-200 mb-1.5">SQL Instructions</label>
+                      <label className="block text-sm font-bold text-[#14151A] dark:text-indigo-200 mb-1.5">SQL Instructions</label>
                       <textarea 
                         rows={4}
                         value={editingNotice.sql_instructions || ''}
                         onChange={e => setEditingNotice({...editingNotice, sql_instructions: e.target.value})}
-                        className="w-full px-4 py-3 font-mono text-sm bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-4 py-3 font-mono text-sm bg-white dark:bg-slate-900 border border-[#E5DEFC] dark:border-indigo-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                         placeholder="ALTER TABLE ..."
                       />
                     </div>
@@ -651,25 +662,25 @@ export function UpgradeCenterPage() {
                   </div>
                   <div>
                     <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">Target Scope</label>
-                    <select 
+                    <CustomSelect 
                       value={editingNotice.target_scope}
                       onChange={e => setEditingNotice({...editingNotice, target_scope: e.target.value as any})}
-                      className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                     >
                       <option value="workspace">Entire Workspace</option>
                       <option value="admins_only">Admins & Owners Only</option>
                       <option value="all_workspace_users">All Workspace Users</option>
-                    </select>
+                    </CustomSelect>
                   </div>
                 </div>
 
-                <div className="flex gap-6 pt-4 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex flex-wrap gap-4 sm:gap-6 pt-4 border-t border-slate-100 dark:border-slate-800">
                   <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
                     <input 
                       type="checkbox" 
                       checked={editingNotice.countdown_enabled || false}
                       onChange={e => setEditingNotice({...editingNotice, countdown_enabled: e.target.checked})}
-                      className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
+                      className="w-4 h-4 rounded text-[#7C6AF2] focus:ring-[#7C6AF2]"
                     />
                     Enable Countdown Pop-up
                   </label>
@@ -678,7 +689,7 @@ export function UpgradeCenterPage() {
                       type="checkbox" 
                       checked={editingNotice.mandatory || false}
                       onChange={e => setEditingNotice({...editingNotice, mandatory: e.target.checked})}
-                      className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
+                      className="w-4 h-4 rounded text-[#7C6AF2] focus:ring-[#7C6AF2]"
                     />
                     Mandatory (Cannot dismiss)
                   </label>
@@ -698,7 +709,7 @@ export function UpgradeCenterPage() {
                 type="submit" 
                 form="notice-form"
                 disabled={isSaving}
-                className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl flex items-center gap-2"
+                className="px-5 py-2.5 bg-[#18181B] hover:bg-[#27272A] text-white font-bold rounded-xl flex items-center gap-2"
               >
                 {isSaving ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle2 size={18} />} Save Notice
               </button>

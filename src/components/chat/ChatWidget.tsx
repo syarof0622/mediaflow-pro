@@ -2,8 +2,9 @@ import React from 'react';
 import { MessageSquare, Maximize2, ChevronDown } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useAppStore } from '../../store/appStore';
+import { lazyWithRetry } from '../../lib/lazyWithRetry';
 
-const ChatPage = React.lazy(() => import('../../pages/ChatPage').then(module => ({ default: module.ChatPage })));
+const ChatPage = lazyWithRetry(() => import('../../pages/ChatPage').then(module => ({ default: module.ChatPage })));
 
 interface ChatWidgetProps {
   isOpen: boolean;
@@ -21,10 +22,10 @@ export function ChatWidget({ isOpen, onClose, onOpenFullPage }: ChatWidgetProps)
   }
 
   return (
-    <div className="fixed bottom-[calc(11.5rem+env(safe-area-inset-bottom))] sm:bottom-6 right-4 sm:right-6 z-[100] flex flex-col items-end pointer-events-none">
-      <div className="bg-white dark:bg-slate-900 w-[380px] max-w-[calc(100vw-32px)] h-[600px] max-h-[calc(100dvh-9rem-env(safe-area-inset-bottom))] rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200 dark:border-slate-700 mb-4 animate-in slide-in-from-bottom-5 fade-in duration-200 pointer-events-auto">
+    <div className="fixed inset-x-3 bottom-[calc(4.9rem+env(safe-area-inset-bottom))] top-[calc(3.85rem+env(safe-area-inset-top))] sm:inset-auto sm:bottom-6 sm:right-6 z-[100] flex flex-col sm:items-end pointer-events-none">
+      <div className="bg-white dark:bg-slate-900 w-full sm:w-[380px] h-full sm:h-[600px] sm:max-h-[calc(100dvh-5rem)] rounded-2xl shadow-xl flex flex-col overflow-hidden border border-[#EAECEF] dark:border-slate-700 mb-0 sm:mb-4 animate-in slide-in-from-bottom-5 fade-in duration-200 pointer-events-auto">
         {/* Header */}
-        <div className="bg-indigo-600 dark:bg-indigo-700 text-white p-3 flex justify-between items-center shrink-0">
+        <div className="bg-[#18181B] dark:bg-slate-950 text-white px-4 py-3 flex justify-between items-center shrink-0">
           <div className="flex items-center gap-2">
             <MessageSquare size={18} />
             <h3 className="font-bold text-sm">Team Chat</h3>

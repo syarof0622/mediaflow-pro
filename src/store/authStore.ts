@@ -208,7 +208,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const { data } = supabase.auth.onAuthStateChange((event, session) => {
         if (event === 'INITIAL_SESSION') return;
         const revision = ++authRevision;
-        if (get().session?.user?.id !== session?.user?.id) {
+        const prevState = get();
+        const sameUser = Boolean(prevState.profile?.id && prevState.profile.id === session?.user?.id);
+        if (prevState.session?.user?.id !== session?.user?.id) {
           clearQueryCache();
           profileService.clearCache();
           useAppStore.setState({ selectedTaskId: null, pinnedProjectIds: [], pinnedTaskIds: [] });
@@ -219,7 +221,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           localStorage.removeItem('activeWorkspaceId');
           return;
         }
-        if (event === 'TOKEN_REFRESHED' && get().profile?.id === session.user.id) return;
+        // Supabase JS v2 re-emits SIGNED_IN & TOKEN_REFRESHED on tab/window focus and cross-window storage sync.
+        // Avoid setting loading=true (which unmounts the entire app shell) when the same user is already loaded.
+        if (sameUser && prevState.workspace?.id) {
+          if (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') return;
+          setTimeout(() => {
+            void ensureProfileAndWorkspace(session).then(context => {
+              if (revision === authRevision) set({ ...context });
+            }).catch(error => {
+              console.error('Failed to silently refresh session context:', error);
+            });
+          }, 0);
+          return;
+        }
         set({ loading: true });
         setTimeout(() => {
           void ensureProfileAndWorkspace(session).then(context => {
@@ -302,3 +316,35 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ allWorkspaces, ...(active ? { workspace: active, workspaceRole: active.member_role || 'member' } : {}) });
   },
 }));
+
+function syncMacWidgetAuth(session: any | null, workspace: WorkspaceInfo | null) {
+  try {
+    const handler = (window as any)?.webkit?.messageHandlers?.macAuth;
+    if (!handler) return;
+    if (!session?.access_token) {
+      handler.postMessage({ signedIn: false });
+      return;
+    }
+    handler.postMessage({
+      signedIn: true,
+      accessToken: session.access_token || '',
+      refreshToken: session.refresh_token || '',
+      userId: session.user?.id || '',
+      email: session.user?.email || '',
+      workspaceId: workspace?.id || '',
+      workspaceName: workspace?.name || '',
+    });
+  } catch {
+    // Ignore outside macOS WKWebView
+  }
+}
+
+useAuthStore.subscribe((state, prevState) => {
+  if (
+    state.session?.access_token !== prevState.session?.access_token ||
+    state.workspace?.id !== prevState.workspace?.id ||
+    (state.initialized && !prevState.initialized)
+  ) {
+    syncMacWidgetAuth(state.session, state.workspace);
+  }
+});

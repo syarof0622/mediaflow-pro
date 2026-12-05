@@ -1,0 +1,41 @@
+{
+  "version": 1.1,
+  "atDirectives": [
+    {
+      "name": "@theme",
+      "description": "Defines Tailwind CSS v4 design tokens and theme variables."
+    },
+    {
+      "name": "@custom-variant",
+      "description": "Defines a custom Tailwind CSS v4 variant."
+    },
+    {
+      "name": "@apply",
+      "description": "Inlines existing Tailwind CSS utility classes."
+    },
+    {
+      "name": "@utility",
+      "description": "Defines a custom Tailwind CSS v4 utility."
+    },
+    {
+      "name": "@variant",
+      "description": "Applies a Tailwind CSS v4 variant inline."
+    },
+    {
+      "name": "@source",
+      "description": "Registers additional template paths for Tailwind CSS v4 class scanning."
+    },
+    {
+      "name": "@plugin",
+      "description": "Loads a Tailwind CSS v4 plugin."
+    },
+    {
+      "name": "@config",
+      "description": "Loads a legacy Tailwind CSS configuration file."
+    },
+    {
+      "name": "@reference",
+      "description": "References theme and utility definitions without emitting CSS."
+    }
+  ]
+}

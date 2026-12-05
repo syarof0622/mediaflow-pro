@@ -49,15 +49,15 @@ export function ActivateLicensePage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-slate-800 max-w-lg w-full rounded-3xl shadow-xl overflow-hidden border border-slate-200 dark:border-slate-700">
-        <div className="p-8 border-b border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
-          <div className="w-16 h-16 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 rounded-2xl flex items-center justify-center mb-6">
-            <Key size={32} />
+    <div className="min-h-screen bg-[#F8F9FB] dark:bg-slate-950 flex items-center justify-center p-4">
+      <div className="bg-white dark:bg-slate-900 max-w-lg w-full rounded-2xl overflow-hidden border border-[#EAECEF] dark:border-slate-800">
+        <div className="p-7 border-b border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-900/50">
+          <div className="w-12 h-12 bg-[#ECEEF2] dark:bg-indigo-900/30 text-[#7C6AF2] rounded-xl flex items-center justify-center mb-4">
+            <Key size={24} />
           </div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white mb-2">Activate License</h1>
-          <p className="text-slate-500 dark:text-slate-400">
-            Please enter your license key to activate this installation of MediaFlow Pro.
+          <h1 className="text-[20px] font-bold tracking-[-0.02em] text-[#14151A] dark:text-white mb-1">Activate License</h1>
+          <p className="text-[13px] text-[#666D7C] dark:text-slate-400">
+            Enter your license key to activate this MediaFlow Pro installation.
           </p>
         </div>
 
@@ -75,7 +75,7 @@ export function ActivateLicensePage() {
               value={licenseKey}
               onChange={(e) => setLicenseKey(e.target.value)}
               placeholder="MFP-XXXX-XXXX-XXXX"
-              className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white font-mono"
+              className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2] text-slate-900 dark:text-white font-mono"
             />
           </div>
 
@@ -97,7 +97,7 @@ export function ActivateLicensePage() {
           <button 
             type="submit"
             disabled={isLoading || !licenseKey.trim()}
-            className="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white py-3.5 rounded-xl font-bold transition-colors disabled:opacity-50"
+            className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] text-white py-3 rounded-[10px] font-semibold text-sm transition-colors disabled:opacity-50 cursor-pointer"
           >
             {isLoading ? <Loader2 size={18} className="animate-spin" /> : (
               <>Activate Installation <ArrowRight size={18} /></>

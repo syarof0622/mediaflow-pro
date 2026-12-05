@@ -63,6 +63,22 @@ export const activityService = {
     return readLocalActivities().filter(log => log.workspace_id === workspaceId);
   },
   
+  logLocalOnlyActivity: (payload: any): void => {
+    const localPayload: ActivityRecord = {
+      id: payload.id || crypto.randomUUID(),
+      workspace_id: payload.workspace_id,
+      actor_id: payload.actor_id || null,
+      entity_type: payload.entity_type || null,
+      entity_id: payload.entity_id || null,
+      action: payload.action,
+      metadata: payload.metadata || {},
+      created_at: payload.created_at || new Date().toISOString(),
+    };
+
+    const next = [localPayload, ...readLocalActivities()].filter((item, index, array) => array.findIndex(entry => entry.id === item.id) === index);
+    writeLocalActivities(next);
+  },
+
   logActivity: async (payload: any): Promise<void> => {
     if (isSupabaseConfigured && supabase) {
       try {

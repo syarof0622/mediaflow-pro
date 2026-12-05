@@ -2,6 +2,16 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { Project, Task, UserProfile } from '../types';
 import { mockUsers } from '../data/mockData';
 import { useAuthStore } from '../store/authStore';
+import { chatService } from './chatService';
+import type { SocialMonitoringOverview } from '../types/socialMonitoring';
+import {
+  buildComprehensiveMediaReport,
+  buildDirectoryMap,
+  ComprehensiveMediaReportPackage,
+  MediaReportQueryOptions,
+  ReportDirectoryPerson,
+  ReportExportFormat,
+} from '../lib/mediaReportBuilder';
 
 export interface ReportExportFile {
   name: string;
@@ -180,29 +190,43 @@ async function loadPeopleDirectory(workspaceId: string): Promise<Map<string, Dir
   }
 
   try {
-    const { data, error } = await supabase
-      .from('workspace_members')
-      .select(`
-        user_id,
-        role,
-        profiles (
-          id,
-          full_name,
-          email
-        )
-      `)
-      .eq('workspace_id', workspaceId);
+    const dirProfiles = await chatService.listWorkspaceDirectory(workspaceId).catch(() => []);
+    for (const dp of dirProfiles) {
+      if (dp?.id) {
+        directory.set(dp.id, {
+          id: dp.id,
+          name: dp.full_name || (dp.email ? dp.email.split('@')[0] : 'Teammate'),
+          email: dp.email || null,
+          role: (dp as any).role || null,
+        });
+      }
+    }
 
-    if (error) throw error;
+    if (directory.size === 0) {
+      const { data, error } = await supabase
+        .from('workspace_members')
+        .select(`
+          user_id,
+          role,
+          profiles (
+            id,
+            full_name,
+            email
+          )
+        `)
+        .eq('workspace_id', workspaceId);
 
-    for (const member of data || []) {
-      const profile = (member as any).profiles || {};
-      directory.set(member.user_id, {
-        id: member.user_id,
-        name: profile.full_name || 'Unknown',
-        email: profile.email || null,
-        role: member.role || null,
-      });
+      if (error) throw error;
+
+      for (const member of data || []) {
+        const profile = (member as any).profiles || {};
+        directory.set(member.user_id, {
+          id: member.user_id,
+          name: profile.full_name || (profile.email ? profile.email.split('@')[0] : 'Unknown'),
+          email: profile.email || null,
+          role: member.role || null,
+        });
+      }
     }
 
     const { data: authUser } = await supabase.auth.getUser();
@@ -484,8 +508,9 @@ export const reportExportService = {
       try {
         const result = await storage.uploadToCpanel(file, workspaceId, `exports/${workspaceId}`);
         url = result.url;
-      } catch (error) {
-        console.warn('cPanel export upload failed, trying Supabase storage fallback:', error);
+      } catch (error: any) {
+        const detail = error?.message || 'Unknown cPanel upload error';
+        throw new Error(`Upload export ke cPanel gagal: ${detail}. File tidak diupload ke Supabase.`);
       }
     }
 
@@ -561,6 +586,8 @@ export const reportExportService = {
    * Lists recently generated exports for the workspace.
    */
   async listRecentExports(workspaceId: string): Promise<ReportExportFile[]> {
+    const isSupportedExportFile = (name: string) =>
+      /\.(pdf|xlsx|json|csv)$/i.test(name);
     const { storageService: storage } = await import('./storageService');
 
     if (storage.isCpanelStorageConfigured()) {
@@ -569,7 +596,7 @@ export const reportExportService = {
         if (remoteFiles.length > 0) {
           const cached = readCachedExports(workspaceId);
           return remoteFiles
-            .filter(file => file.name.endsWith('.json') || file.name.endsWith('.csv'))
+            .filter(file => isSupportedExportFile(file.name))
             .map(file => ({
               ...file,
               url: file.url || cached.find(item => item.name === file.name)?.url,
@@ -580,7 +607,7 @@ export const reportExportService = {
       }
 
       return readCachedExports(workspaceId)
-        .filter(file => file.name.endsWith('.json') || file.name.endsWith('.csv'))
+        .filter(file => isSupportedExportFile(file.name))
         .map(file => ({
           name: file.name,
           created_at: file.created_at,
@@ -591,7 +618,7 @@ export const reportExportService = {
 
     if (!isSupabaseConfigured || !supabase) {
       return readCachedExports(workspaceId)
-        .filter(file => file.name.endsWith('.json') || file.name.endsWith('.csv'))
+        .filter(file => isSupportedExportFile(file.name))
         .map(file => ({
           name: file.name,
           created_at: file.created_at,
@@ -612,7 +639,7 @@ export const reportExportService = {
     if (error) {
       console.error('Error listing exports:', error);
       return readCachedExports(workspaceId)
-        .filter(file => file.name.endsWith('.json') || file.name.endsWith('.csv'))
+        .filter(file => isSupportedExportFile(file.name))
         .map(file => ({
           name: file.name,
           created_at: file.created_at,
@@ -624,12 +651,118 @@ export const reportExportService = {
     if (!data) return [];
 
     return data
-      .filter(file => file.name.endsWith('.json') || file.name.endsWith('.csv'))
+      .filter(file => isSupportedExportFile(file.name))
       .map(file => ({
         name: file.name,
         created_at: file.created_at,
         size: file.metadata?.size || 0,
       }));
+  },
+
+  /**
+   * Resolves all workspace directory members for report filtering.
+   */
+  async loadDirectory(workspaceId: string): Promise<ReportDirectoryPerson[]> {
+    const map = await loadPeopleDirectory(workspaceId);
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'id', { sensitivity: 'base' }));
+  },
+
+  /**
+   * Generates a formatted PDF, multi-sheet Excel (.xlsx), or JSON report,
+   * triggers instant browser download, and persists metadata/file in storage history.
+   */
+  async exportFormattedReport(params: {
+    workspaceId: string;
+    workspaceName: string;
+    tasks: Task[];
+    campaigns: Project[];
+    socialOverview?: SocialMonitoringOverview | null;
+    format: ReportExportFormat;
+    options: MediaReportQueryOptions;
+  }): Promise<{ fileName: string; url: string; reportPackage: ComprehensiveMediaReportPackage }> {
+    const { workspaceId, workspaceName, tasks, campaigns, socialOverview, format, options } = params;
+    if (!workspaceId) throw new Error('Workspace ID is required for export');
+
+    const rawDir = await loadPeopleDirectory(workspaceId);
+    const dirMap = buildDirectoryMap([], Array.from(rawDir.values()));
+    const currentPerson = getCurrentPerson();
+
+    const reportPackage = buildComprehensiveMediaReport({
+      workspaceId,
+      workspaceName: workspaceName || getWorkspaceName(workspaceId),
+      generatedBy: {
+        name: currentPerson?.name || 'Workspace User',
+        email: currentPerson?.email || null,
+      },
+      tasks,
+      campaigns,
+      peopleDirectory: dirMap,
+      socialOverview,
+      options,
+    });
+
+    let blob: Blob;
+    let mimeType: string;
+    if (format === 'pdf') {
+      const { generateMediaReportPdfBlob } = await import('./reportPdfGenerator');
+      blob = await generateMediaReportPdfBlob(reportPackage);
+      mimeType = 'application/pdf';
+    } else if (format === 'xlsx') {
+      const { generateMediaReportExcelBlob } = await import('./reportExcelGenerator');
+      blob = await generateMediaReportExcelBlob(reportPackage);
+      mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    } else {
+      blob = new Blob([JSON.stringify(reportPackage, null, 2)], { type: 'application/json' });
+      mimeType = 'application/json';
+    }
+
+    const periodSlug =
+      options.periodMode === 'monthly' && options.month
+        ? options.month
+        : options.periodMode;
+    const userSlug =
+      options.userIds.length === 1
+        ? `_${reportPackage.selectedUsersLabel.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 24)}`
+        : options.userIds.length > 1
+          ? `_${options.userIds.length}_users`
+          : '';
+    const fileName = `media_report_${periodSlug}${userSlug}_${Date.now()}.${format}`;
+    const file = new File([blob], fileName, { type: mimeType });
+
+    // Trigger immediate client download so PDF/Excel always saves reliably
+    const localUrl = URL.createObjectURL(blob);
+    setTimeout(() => URL.revokeObjectURL(localUrl), 120_000);
+
+    // Best-effort persist to cPanel or Supabase Storage for export history
+    let persistedUrl: string = localUrl;
+    try {
+      const { storageService: storage } = await import('./storageService');
+      if (storage.isCpanelStorageConfigured()) {
+        const res = await storage.uploadToCpanel(file, workspaceId, `exports/${workspaceId}`);
+        if (res?.url) persistedUrl = res.url;
+      } else if (isSupabaseConfigured && supabase) {
+        const filePath = `${workspaceId}/exports/${fileName}`;
+        const { error: uploadErr } = await supabase.storage
+          .from('report-exports')
+          .upload(filePath, file, { upsert: true, contentType: mimeType });
+        if (!uploadErr) {
+          const { data } = await supabase.storage.from('report-exports').createSignedUrl(filePath, 60 * 60);
+          if (data?.signedUrl) persistedUrl = data.signedUrl;
+        }
+      }
+    } catch (storageErr) {
+      console.warn('Export upload to storage skipped (local download succeeded):', storageErr);
+    }
+
+    writeCachedExport(workspaceId, {
+      workspaceId,
+      name: fileName,
+      created_at: reportPackage.generatedAt,
+      size: blob.size,
+      url: persistedUrl,
+    });
+
+    return { fileName, url: localUrl, reportPackage };
   },
 
   /**

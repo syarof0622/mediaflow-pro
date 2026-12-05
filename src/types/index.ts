@@ -71,6 +71,8 @@ export interface Project {
   is_public?: boolean;
 }
 
+export type SectionCategory = 'backlog' | 'in_progress' | 'in_review' | 'finished';
+
 export interface Section {
   id: string;
   project_id: string;
@@ -78,6 +80,8 @@ export interface Section {
   workspace_id?: string;
   name: string;
   position: number;
+  color?: string | null;
+  category?: SectionCategory | null;
 }
 
 export interface Task {

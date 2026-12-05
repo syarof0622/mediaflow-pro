@@ -81,9 +81,9 @@ export function GlobalSearchModal() {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-end sm:items-start justify-center sm:pt-24 sm:px-4 bg-slate-950/55 backdrop-blur-sm" onClick={closeSearch}>
-      <div className="bg-white dark:bg-slate-900 w-full max-w-2xl min-h-[55dvh] sm:min-h-0 max-h-[calc(100dvh-0.5rem)] sm:max-h-none rounded-t-[28px] sm:rounded-2xl shadow-2xl overflow-hidden border border-slate-200 dark:border-slate-800 animate-in fade-in slide-in-from-bottom-4 sm:slide-in-from-top-4" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Workspace search">
-        <div className="flex items-center px-4 py-3.5 border-b border-slate-100 dark:border-slate-800">
+    <div className="fixed inset-0 z-[100] flex items-end sm:items-start justify-center sm:pt-24 sm:px-4 bg-slate-950/50 backdrop-blur-sm" onClick={closeSearch}>
+      <div className="bg-white dark:bg-slate-900 w-full max-w-2xl min-h-[55dvh] sm:min-h-0 max-h-[calc(100dvh-0.5rem)] sm:max-h-none rounded-t-[24px] sm:rounded-2xl shadow-2xl overflow-hidden border border-[#EAECEF] dark:border-slate-800 animate-in fade-in slide-in-from-bottom-4 sm:slide-in-from-top-4" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Workspace search">
+        <div className="flex items-center px-4 py-3.5 border-b border-[#EAECEF] dark:border-slate-800">
           <Search size={20} className="text-slate-400 mr-3" />
           <input
             ref={inputRef}
@@ -125,7 +125,7 @@ export function GlobalSearchModal() {
                       }}
                       className="w-full min-h-14 text-left flex items-center gap-3 px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                     >
-                      <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                      <div className="w-8 h-8 rounded-lg bg-[#F4F1FE] dark:bg-indigo-900/30 text-[#7C6AF2] dark:text-[#7C6AF2] flex items-center justify-center shrink-0">
                         <FolderKanban size={16} />
                       </div>
                       <div className="flex-1 min-w-0">

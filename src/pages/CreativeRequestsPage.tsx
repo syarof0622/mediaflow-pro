@@ -1,3 +1,4 @@
+import { CustomSelect } from '../components/ui/CustomSelect';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect } from 'react';
@@ -6,7 +7,7 @@ import { useAppStore } from '../store/appStore';
 import { 
   Plus, ClipboardList, Clock, 
   Trash2, Edit2, Loader2, X, Sparkles,
-  ArrowRight, CheckSquare, Filter, Eye, CheckCircle2, XCircle, RefreshCw
+  ArrowRight, CheckSquare, Filter, Eye, CheckCircle2, XCircle, RefreshCw, ChevronDown
 } from 'lucide-react';
 import { creativeRequestService } from '../services/creativeRequestService';
 import { campaignService } from '../services/campaignService';
@@ -15,7 +16,8 @@ import { profileService } from '../services/profileService';
 import { CreativeRequest, Project, UserProfile, Section } from '../types';
 import { showToast } from '../lib/toast';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
-import { PageGridSkeleton } from '../components/layout/LoadingSkeleton';
+import { CreativeRequestsSkeleton } from '../components/layout/PageSkeletons';
+import { PageHeader, PAGE_HEADER_BADGE_CLASS } from '../components/layout/PageShell';
 
 const REQUEST_TYPES = [
   'Graphic Design', 'Caption Writing', 'Video Editing', 'Photo Documentation',
@@ -290,160 +292,155 @@ export function CreativeRequestsPage() {
   };
 
   if (isLoading) {
-    return (
-      <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
-        <div className="page-command-bar flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
-          <div className="page-command-title">
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-              <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
-                <ClipboardList size={18} className="text-white" />
-              </div>
-              Creative Requests
-            </h1>
-            <p className="text-slate-500 dark:text-slate-400 text-xs mt-1.5 ml-[46px]">
-              Collect, review, and convert media production requests into actionable content tasks.
-            </p>
-          </div>
-        </div>
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-          <PageGridSkeleton cards={6} />
-        </div>
-      </div>
-    );
+    return <CreativeRequestsSkeleton />;
   }
   if (error) return <div className="flex-1 flex items-center justify-center p-8 text-rose-500 text-center bg-slate-50 dark:bg-slate-900/40">{error}</div>;
 
   return (
-    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
-      {/* Header */}
-      <div className="page-command-bar flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
-        <div className="page-command-title">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
-              <ClipboardList size={18} className="text-white" />
-            </div>
-            Creative Requests
-          </h1>
-          <p className="text-slate-500 dark:text-slate-400 text-xs mt-1.5 ml-[46px]">
-            Collect, review, and convert media production requests into actionable content tasks.
-          </p>
-        </div>
-        <div className="page-command-actions flex items-center gap-2 flex-shrink-0 w-full sm:w-auto justify-between sm:justify-start">
-          <button type="button" 
-            onClick={loadData}
-            className="flex items-center justify-center p-2.5 bg-white dark:bg-slate-800 text-slate-500 hover:text-indigo-600 border border-slate-200 dark:border-slate-700 rounded-xl transition-colors tooltip-trigger relative group"
-            aria-label="Refresh"
-          >
-            <RefreshCw size={18} />
-            <span className="absolute -top-10 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[10px] font-bold px-2 py-1 rounded opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none">Refresh</span>
-          </button>
-          
-          <button type="button" 
-            onClick={handleOpenCreate}
-            className="flex-1 sm:flex-none justify-center px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold flex items-center gap-2 transition-colors"
-          >
-            <Plus size={16} /> New Request
-          </button>
-        </div>
-      </div>
-
-      {/* Summary Cards */}
-      <div className="mobile-stat-strip px-6 py-4 grid grid-cols-2 md:grid-cols-6 gap-4">
-        {[
-          { label: 'Total Requests', value: stats.total, color: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-900/20' },
-          { label: 'Submitted', value: stats.submitted, color: 'text-blue-600 bg-blue-50 dark:bg-blue-900/20' },
-          { label: 'Reviewed', value: stats.reviewed, color: 'text-amber-600 bg-amber-50 dark:bg-amber-900/20' },
-          { label: 'Converted', value: stats.converted, color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-900/20' },
-          { label: 'Completed', value: stats.completed, color: 'text-purple-600 bg-purple-50 dark:bg-purple-900/20' },
-          { label: 'Urgent', value: stats.urgent, color: 'text-rose-600 bg-rose-50 dark:bg-rose-900/20' }
-        ].map(stat => (
-          <div key={stat.label} className={`p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-center items-center ${stat.color}`}>
-            <span className="text-2xl font-bold">{stat.value}</span>
-            <span className="text-xs font-semibold uppercase mt-1">{stat.label}</span>
-          </div>
-        ))}
-      </div>
-
-      {/* Filters */}
-      <div className="mobile-filter-strip px-6 py-3 border-y border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900/50 flex flex-wrap gap-3">
-        <input 
-          type="text" placeholder="Search..." value={search} onChange={e => setSearch(e.target.value)}
-          className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border rounded-lg text-sm"
+    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-[#F8F9FB] sm:bg-white dark:bg-slate-950 overflow-hidden relative">
+      {/* Crisp .pen Header */}
+      <div className="page-command-bar flex-shrink-0 px-4 sm:px-7 pt-4 sm:pt-6 pb-3 z-10 relative">
+        <PageHeader
+          title="Creative Requests"
+          badge={<span className={PAGE_HEADER_BADGE_CLASS}>{stats.total}</span>}
+          subtitle="Collect, review, and convert production briefs into pipeline tasks."
+          actionsClassName="page-command-actions flex items-center gap-2 flex-shrink-0 w-full sm:w-auto"
+          actions={
+            <>
+              <button type="button" 
+                onClick={loadData}
+                className="min-h-11 sm:min-h-9 min-w-11 sm:min-w-9 flex items-center justify-center bg-white dark:bg-slate-800 text-[#666D7C] hover:text-[#14151A] border border-[#EAECEF] dark:border-slate-700 rounded-[10px] transition-colors cursor-pointer"
+                aria-label="Refresh"
+              >
+                <RefreshCw size={16} />
+              </button>
+              
+              <button type="button" 
+                onClick={handleOpenCreate}
+                className="flex-1 sm:flex-none min-h-11 sm:min-h-9 justify-center px-4 py-2 bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] text-white rounded-[10px] text-[13px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Plus size={15} /> New Request
+              </button>
+            </>
+          }
         />
-        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border rounded-lg text-sm">
-          <option value="all">All Statuses</option>
-          {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-        </select>
-        <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border rounded-lg text-sm">
-          <option value="all">All Types</option>
-          {REQUEST_TYPES.map(s => <option key={s} value={s}>{s}</option>)}
-        </select>
-        <select value={priorityFilter} onChange={e => setPriorityFilter(e.target.value)} className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border rounded-lg text-sm">
-          <option value="all">All Priorities</option>
-          {PRIORITIES.map(s => <option key={s} value={s}>{s}</option>)}
-        </select>
-        <select value={channelFilter} onChange={e => setChannelFilter(e.target.value)} className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border rounded-lg text-sm">
-          <option value="all">All Channels</option>
-          {CHANNELS.map(s => <option key={s} value={s}>{s}</option>)}
-        </select>
-        <select value={campaignFilter} onChange={e => setCampaignFilter(e.target.value)} className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border rounded-lg text-sm">
-          <option value="all">All Campaigns</option>
-          {safeCampaigns.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-          <input type="checkbox" checked={requestedByMe} onChange={e => setRequestedByMe(e.target.checked)} />
-          Requested by me
-        </label>
       </div>
 
-      {/* Main Content */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6 pb-24 bg-slate-50 dark:bg-slate-900/40">
+      {/* Hairline Summary Cards matching v5YnQ */}
+      <div className="flex-1 overflow-y-auto px-4 sm:px-7 pt-2 sm:pt-3 space-y-4 pb-28 sm:pb-10 bg-[#F8F9FB] sm:bg-white dark:bg-slate-950">
+        <div className="mobile-stat-strip grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {[
+            { label: 'Total', value: stats.total, valueColor: 'text-[#14151A] dark:text-white' },
+            { label: 'Submitted', value: stats.submitted, valueColor: 'text-[#2563EB]' },
+            { label: 'Reviewed', value: stats.reviewed, valueColor: 'text-[#EA580C]' },
+            { label: 'Converted', value: stats.converted, valueColor: 'text-[#16A34A]' },
+            { label: 'Completed', value: stats.completed, valueColor: 'text-[#7C6AF2]' },
+            { label: 'Urgent', value: stats.urgent, valueColor: 'text-[#DC2626]' }
+          ].map(stat => (
+            <div key={stat.label} className="px-4 py-3.5 rounded-2xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900">
+              <p className={`text-2xl font-bold tabular-nums ${stat.valueColor}`}>{stat.value}</p>
+              <p className="text-[11.5px] font-medium text-[#666D7C] mt-0.5">{stat.label}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* Clean Toolbar Strip */}
+        <div className="mobile-filter-strip p-2 rounded-2xl bg-[#F4F5F7] dark:bg-slate-900/60 flex flex-wrap gap-2 items-center">
+          <input 
+            type="text" placeholder="Search requests..." value={search} onChange={e => setSearch(e.target.value)}
+            className="min-h-9 px-3 py-1.5 bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-xl text-[12.5px] outline-none focus:border-[#7C6AF2] flex-1 min-w-[160px]"
+          />
+          <div className="relative">
+            <CustomSelect value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="no-chevron appearance-none min-h-9 pl-3 pr-8 py-1.5 bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-xl text-[12.5px] font-medium text-[#14151A] dark:text-slate-200 outline-none focus:border-[#7C6AF2]">
+              <option value="all">Status: All</option>
+              {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+            </CustomSelect>
+            <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#666D7C]" />
+          </div>
+          <div className="relative">
+            <CustomSelect value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="no-chevron appearance-none min-h-9 pl-3 pr-8 py-1.5 bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-xl text-[12.5px] font-medium text-[#14151A] dark:text-slate-200 outline-none focus:border-[#7C6AF2]">
+              <option value="all">Type: All</option>
+              {REQUEST_TYPES.map(s => <option key={s} value={s}>{s}</option>)}
+            </CustomSelect>
+            <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#666D7C]" />
+          </div>
+          <div className="relative">
+            <CustomSelect value={priorityFilter} onChange={e => setPriorityFilter(e.target.value)} className="no-chevron appearance-none min-h-9 pl-3 pr-8 py-1.5 bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-xl text-[12.5px] font-medium text-[#14151A] dark:text-slate-200 outline-none focus:border-[#7C6AF2]">
+              <option value="all">Priority: All</option>
+              {PRIORITIES.map(s => <option key={s} value={s}>{s}</option>)}
+            </CustomSelect>
+            <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#666D7C]" />
+          </div>
+          <div className="relative">
+            <CustomSelect value={channelFilter} onChange={e => setChannelFilter(e.target.value)} className="no-chevron appearance-none min-h-9 pl-3 pr-8 py-1.5 bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-xl text-[12.5px] font-medium text-[#14151A] dark:text-slate-200 outline-none focus:border-[#7C6AF2]">
+              <option value="all">Channel: All</option>
+              {CHANNELS.map(s => <option key={s} value={s}>{s}</option>)}
+            </CustomSelect>
+            <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#666D7C]" />
+          </div>
+          <div className="relative">
+            <CustomSelect value={campaignFilter} onChange={e => setCampaignFilter(e.target.value)} className="no-chevron appearance-none min-h-9 pl-3 pr-8 py-1.5 bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-xl text-[12.5px] font-medium text-[#14151A] dark:text-slate-200 outline-none focus:border-[#7C6AF2]">
+              <option value="all">Campaign: All</option>
+              {safeCampaigns.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </CustomSelect>
+            <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#666D7C]" />
+          </div>
+          <label className="flex items-center gap-2 text-[12.5px] font-medium text-[#14151A] dark:text-slate-300 px-2 cursor-pointer">
+            <input type="checkbox" checked={requestedByMe} onChange={e => setRequestedByMe(e.target.checked)} className="rounded accent-[#18181B]" />
+            Mine only
+          </label>
+        </div>
+
+        {/* Cards Grid */}
         {filteredRequests.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center p-6 text-center">
-            <ClipboardList size={48} className="text-slate-300 dark:text-slate-700 mb-4" />
-            <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">No creative requests yet</h3>
-            <p className="text-slate-500 mb-6 max-w-md">Create a request to start a media production workflow.</p>
-            <button type="button" onClick={handleOpenCreate} className="px-5 py-2.5 bg-indigo-600 text-white rounded-xl font-semibold">
+          <div className="bg-white dark:bg-slate-900 border border-dashed border-[#D4D6DC] rounded-2xl flex flex-col items-center justify-center p-12 text-center">
+            <ClipboardList size={36} className="text-[#949BA8] mb-3" />
+            <h3 className="text-base font-bold text-[#14151A] dark:text-white mb-1">No Creative Requests Yet</h3>
+            <p className="text-[#666D7C] text-xs mb-5 max-w-sm">Create a request to start a media production workflow.</p>
+            <button type="button" onClick={handleOpenCreate} className="px-4 py-2 bg-[#18181B] text-white rounded-xl text-xs font-semibold cursor-pointer">
               Create First Request
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {filteredRequests.map(req => {
               const camp = safeCampaigns.find(c => c.id === req.campaign_id);
               const user = safeUsers.find(u => u.id === req.requested_by);
               return (
-                <div key={req.id} className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm relative group hover:shadow-md transition-all">
-                  <div className={`absolute top-0 left-0 right-0 h-1 rounded-t-xl ${
-                    req.status === 'Converted to Task' || req.status === 'Completed' ? 'bg-emerald-500' :
-                    req.status === 'Rejected' ? 'bg-rose-500' :
-                    req.status === 'Reviewed' ? 'bg-amber-500' : 'bg-indigo-500'
-                  }`} />
-                  <div className="flex justify-between items-start mb-2">
-                    <span className="text-xs font-bold text-slate-500 uppercase">{req.request_type}</span>
-                    <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${
-                      req.priority === 'Urgent' ? 'bg-rose-100 text-rose-700' :
-                      req.priority === 'High' ? 'bg-amber-100 text-amber-700' :
-                      'bg-slate-100 text-slate-700'
-                    }`}>{req.priority}</span>
-                  </div>
-                  <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2 truncate" title={req.title}>{req.title}</h3>
-                  <div className="text-xs text-slate-500 mb-4 space-y-1">
-                    <p>Status: <strong className="text-slate-700 dark:text-slate-300">{req.status}</strong></p>
-                    {camp && <p className="truncate">Campaign: {camp.name}</p>}
-                    <p className="flex items-center gap-1"><Clock size={12}/> Due: {req.due_date || 'None'}</p>
-                  </div>
-                  <div className="flex items-center justify-between mt-4 pt-4 border-t border-slate-100 dark:border-slate-700">
-                    <div className="text-xs text-slate-500 truncate">
-                      By {user ? user.full_name : req.requester_name}
+                <div key={req.id} className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-[#EAECEF] dark:border-slate-800 flex flex-col justify-between gap-4 hover:border-[#D4D6DC] transition-colors">
+                  <div>
+                    <div className={`h-1 w-full rounded-full mb-3.5 ${
+                      req.status === 'Converted to Task' || req.status === 'Completed' ? 'bg-[#16A34A]' :
+                      req.priority === 'Urgent' || req.status === 'Rejected' ? 'bg-[#DC2626]' :
+                      req.priority === 'High' || req.status === 'Reviewed' ? 'bg-[#F59E0B]' : 'bg-[#7C6AF2]'
+                    }`} />
+                    <div className="flex justify-between items-center gap-2 mb-2">
+                      <span className="text-[10.5px] font-bold text-[#7C6AF2] uppercase tracking-wider truncate">
+                        {req.request_type} • {req.channel || 'General'}
+                      </span>
+                      <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold shrink-0 ${
+                        req.priority === 'Urgent' ? 'bg-[#FEE2E2] text-[#DC2626]' :
+                        req.priority === 'High' ? 'bg-[#FFEDD5] text-[#EA580C]' :
+                        req.status === 'Converted to Task' ? 'bg-[#DCFCE7] text-[#16A34A]' :
+                        'bg-[#F4F5F7] text-[#666D7C]'
+                      }`}>{req.priority}</span>
                     </div>
-                    <button type="button" 
-                      onClick={() => setDetailRequest(req)}
-                      className="px-3 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-white rounded-md text-xs font-semibold flex items-center gap-1"
-                    >
-                      <Eye size={14} /> View
-                    </button>
+                    <h3 className="text-[15px] font-bold text-[#14151A] dark:text-white mb-1 truncate" title={req.title}>{req.title}</h3>
+                    <div className="text-xs text-[#666D7C] space-y-0.5">
+                      <p className="truncate">
+                        Submitted by {user ? user.full_name : req.requester_name} • Due {req.due_date || 'Flexible'}
+                      </p>
+                      <p className="text-[11px] text-[#949BA8] truncate">
+                        Status: <span className="font-semibold text-[#14151A] dark:text-slate-300">{req.status}</span>{camp ? ` • ${camp.name}` : ''}
+                      </p>
+                    </div>
                   </div>
+                  <button type="button" 
+                    onClick={() => setDetailRequest(req)}
+                    className="w-full py-2 px-3 bg-[#F4F5F7] hover:bg-[#EAECEF] dark:bg-slate-800 dark:hover:bg-slate-700 text-[#14151A] dark:text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Eye size={13} /> {req.status === 'Converted to Task' ? 'View Converted Task' : 'Review / Convert to Task →'}
+                  </button>
                 </div>
               );
             })}
@@ -453,36 +450,38 @@ export function CreativeRequestsPage() {
 
       {/* Detail Drawer */}
       {detailRequest && (
-        <div className="absolute inset-y-0 right-0 w-[85vw] sm:max-w-md bg-white dark:bg-slate-800 shadow-2xl border-l border-slate-200 dark:border-slate-700 z-40 flex flex-col animate-in slide-in-from-right duration-200">
-          <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+        <div className="fixed inset-0 z-[70] flex justify-end">
+          <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={() => setDetailRequest(null)} />
+          <div className="relative w-[90vw] sm:max-w-md bg-white dark:bg-slate-900 border-l border-[#EAECEF] dark:border-slate-800 shadow-[0_8px_30px_rgba(20,21,26,0.16)] flex flex-col h-full animate-in slide-in-from-right duration-200">
+          <div className="px-5 sm:px-6 py-4 border-b border-[#EAECEF] dark:border-slate-800 flex items-center justify-between">
+            <h2 className="text-[16px] font-bold text-[#14151A] dark:text-white flex items-center gap-2">
               Request Details
             </h2>
-            <button type="button" onClick={() => setDetailRequest(null)} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full text-slate-500">
-              <X size={20} />
+            <button type="button" onClick={() => setDetailRequest(null)} className="p-2 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 rounded-[10px] text-[#666D7C]">
+              <X size={18} />
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
             <div>
-              <span className="text-xs font-bold text-indigo-600 uppercase bg-indigo-50 px-2 py-1 rounded">{detailRequest.status}</span>
-              <h1 className="text-2xl font-bold mt-3 mb-1 text-slate-900 dark:text-white">{detailRequest.title}</h1>
-              <p className="text-sm text-slate-500">{detailRequest.description || 'No description provided.'}</p>
+              <span className="text-[11px] font-bold text-[#7C6AF2] uppercase bg-[#F4F1FE] px-2 py-1 rounded">{detailRequest.status}</span>
+              <h2 className="text-[18px] font-bold mt-3 mb-1 text-[#14151A] dark:text-white break-words">{detailRequest.title}</h2>
+              <p className="text-[13px] text-[#666D7C] break-words">{detailRequest.description || 'No description provided.'}</p>
             </div>
             
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div className="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 text-sm">
+              <div className="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg min-w-0">
                 <p className="text-xs text-slate-400 mb-1">Type</p>
-                <p className="font-semibold">{detailRequest.request_type}</p>
+                <p className="font-semibold break-words">{detailRequest.request_type}</p>
               </div>
-              <div className="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg">
+              <div className="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg min-w-0">
                 <p className="text-xs text-slate-400 mb-1">Priority</p>
-                <p className="font-semibold">{detailRequest.priority}</p>
+                <p className="font-semibold break-words">{detailRequest.priority}</p>
               </div>
-              <div className="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg">
+              <div className="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg min-w-0">
                 <p className="text-xs text-slate-400 mb-1">Channel</p>
-                <p className="font-semibold">{detailRequest.channel || '-'}</p>
+                <p className="font-semibold break-words">{detailRequest.channel || '-'}</p>
               </div>
-              <div className="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg">
+              <div className="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg min-w-0">
                 <p className="text-xs text-slate-400 mb-1">Due Date</p>
                 <p className="font-semibold">{detailRequest.due_date || '-'}</p>
               </div>
@@ -495,9 +494,9 @@ export function CreativeRequestsPage() {
             </div>
 
             {detailRequest.campaign_id && (
-              <div className="bg-indigo-50 dark:bg-indigo-900/20 p-4 rounded-lg text-sm border border-indigo-100 dark:border-indigo-800/30">
-                <p className="text-xs text-indigo-400 mb-1">Target Campaign</p>
-                <p className="font-semibold text-indigo-900 dark:text-indigo-100">
+              <div className="bg-[#F4F1FE] dark:bg-indigo-900/20 p-4 rounded-lg text-sm border border-[#EAE6FE] dark:border-indigo-800/30">
+                <p className="text-xs text-[#7C6AF2] mb-1">Target Campaign</p>
+                <p className="font-semibold text-[#14151A] dark:text-indigo-100">
                   {safeCampaigns.find(c => c.id === detailRequest.campaign_id)?.name || 'Unknown Campaign'}
                 </p>
               </div>
@@ -521,22 +520,22 @@ export function CreativeRequestsPage() {
             {isAdminOrEditor && (
               <>
                 {detailRequest.status === 'Submitted' && (
-                  <button type="button" onClick={() => updateStatus(detailRequest.id, 'Reviewed')} className="w-full py-2 bg-amber-50 text-amber-700 rounded-lg font-semibold border border-amber-200 hover:bg-amber-100 flex items-center justify-center gap-2">
+                  <button type="button" onClick={() => updateStatus(detailRequest.id, 'Reviewed')} className="w-full py-2 bg-[#FFEDD5] text-[#EA580C] rounded-lg font-semibold border border-[#FED7AA] hover:bg-amber-100 flex items-center justify-center gap-2">
                     <CheckCircle2 size={16}/> Mark Reviewed
                   </button>
                 )}
                 {['Submitted', 'Reviewed'].includes(detailRequest.status) && (
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => updateStatus(detailRequest.id, 'Accepted')} className="flex-1 py-2 bg-emerald-50 text-emerald-700 rounded-lg font-semibold border border-emerald-200 hover:bg-emerald-100 flex items-center justify-center gap-2">
+                    <button type="button" onClick={() => updateStatus(detailRequest.id, 'Accepted')} className="flex-1 py-2 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 rounded-lg font-semibold border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 flex items-center justify-center gap-2">
                       <CheckCircle2 size={16}/> Accept
                     </button>
-                    <button type="button" onClick={() => updateStatus(detailRequest.id, 'Rejected')} className="flex-1 py-2 bg-rose-50 text-rose-700 rounded-lg font-semibold border border-rose-200 hover:bg-rose-100 flex items-center justify-center gap-2">
+                    <button type="button" onClick={() => updateStatus(detailRequest.id, 'Rejected')} className="flex-1 py-2 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 rounded-lg font-semibold border border-rose-200 dark:border-rose-800/60 hover:bg-rose-100 dark:hover:bg-rose-900/50 flex items-center justify-center gap-2">
                       <XCircle size={16}/> Reject
                     </button>
                   </div>
                 )}
                 {['Accepted', 'Reviewed', 'Submitted'].includes(detailRequest.status) && (
-                  <button type="button" onClick={() => handleOpenConvert(detailRequest)} className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold flex items-center justify-center gap-2 mt-2">
+                  <button type="button" onClick={() => handleOpenConvert(detailRequest)} className="w-full py-2.5 bg-[#18181B] hover:bg-[#27272A] text-white rounded-lg font-bold flex items-center justify-center gap-2 mt-2">
                     <Sparkles size={16}/> Convert to Task
                   </button>
                 )}
@@ -556,6 +555,7 @@ export function CreativeRequestsPage() {
                </button>
             )}
           </div>
+          </div>
         </div>
       )}
 
@@ -564,7 +564,7 @@ export function CreativeRequestsPage() {
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white dark:bg-slate-800 rounded-3xl max-w-[95vw] sm:max-w-md w-full p-4 sm:p-6 shadow-xl border border-slate-100 dark:border-slate-700 max-h-[90vh] overflow-y-auto relative">
             <button type="button" onClick={() => setIsFormOpen(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"><X size={20} /></button>
-            <h3 className="text-xl font-bold mb-4">{editingRequest ? 'Edit Request' : 'New Request'}</h3>
+            <h3 className="text-[16px] font-bold text-[#14151A] dark:text-white mb-4">{editingRequest ? 'Edit Request' : 'New Request'}</h3>
             <form onSubmit={handleSave} className="space-y-4 text-sm font-medium">
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Title</label>
@@ -577,23 +577,23 @@ export function CreativeRequestsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Type</label>
-                  <select value={requestType} onChange={e => setRequestType(e.target.value)} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border rounded-xl">
+                  <CustomSelect value={requestType} onChange={e => setRequestType(e.target.value)} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border rounded-xl">
                     {REQUEST_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-                  </select>
+                  </CustomSelect>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Priority</label>
-                  <select value={priority} onChange={e => setPriority(e.target.value)} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border rounded-xl">
+                  <CustomSelect value={priority} onChange={e => setPriority(e.target.value)} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border rounded-xl">
                     {PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Channel</label>
-                  <select value={channel} onChange={e => setChannel(e.target.value)} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border rounded-xl">
+                  <CustomSelect value={channel} onChange={e => setChannel(e.target.value)} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border rounded-xl">
                     {CHANNELS.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
+                  </CustomSelect>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Due Date</label>
@@ -602,16 +602,16 @@ export function CreativeRequestsPage() {
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Campaign (Optional)</label>
-                <select value={campaignId} onChange={e => setCampaignId(e.target.value)} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border rounded-xl">
+                <CustomSelect value={campaignId} onChange={e => setCampaignId(e.target.value)} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border rounded-xl">
                   <option value="">No Campaign</option>
                   {safeCampaigns.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
+                </CustomSelect>
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Notes</label>
                 <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border rounded-xl" />
               </div>
-              <button type="submit" disabled={isSaving} className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold flex items-center justify-center gap-2 mt-2">
+              <button type="submit" disabled={isSaving} className="w-full py-3 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl font-bold flex items-center justify-center gap-2 mt-2">
                 {isSaving ? <Loader2 size={16} className="animate-spin" /> : 'Save Request'}
               </button>
             </form>
@@ -624,30 +624,30 @@ export function CreativeRequestsPage() {
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-800 rounded-3xl max-w-[95vw] sm:max-w-md w-full p-4 sm:p-6 shadow-xl border border-slate-100 dark:border-slate-700 relative max-h-[90vh] overflow-y-auto">
             <button type="button" onClick={() => { setConvertingRequest(null); setIsConvertOpen(false); }} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"><X size={20} /></button>
-            <h3 className="text-xl font-bold mb-2 flex items-center gap-2"><Sparkles className="text-indigo-500" /> Convert to Task</h3>
+            <h3 className="text-[16px] font-bold text-[#14151A] dark:text-white mb-2 flex items-center gap-2"><Sparkles size={16} className="text-[#7C6AF2]" /> Convert to Task</h3>
             <form onSubmit={handleConvert} className="space-y-4 text-sm font-medium mt-4">
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Target Campaign</label>
-                <select value={selectedCampaignId} onChange={e => setSelectedCampaignId(e.target.value)} className="w-full px-3 py-2 bg-slate-50 border rounded-xl" required>
+                <CustomSelect value={selectedCampaignId} onChange={e => setSelectedCampaignId(e.target.value)} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border dark:border-slate-700 text-[#14151A] dark:text-white rounded-xl" required>
                   <option value="">Select Campaign...</option>
                   {safeCampaigns.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
+                </CustomSelect>
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Kanban Column</label>
-                <select value={selectedSectionId} onChange={e => setSelectedSectionId(e.target.value)} className="w-full px-3 py-2 bg-slate-50 border rounded-xl" required disabled={!selectedCampaignId}>
+                <CustomSelect value={selectedSectionId} onChange={e => setSelectedSectionId(e.target.value)} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border dark:border-slate-700 text-[#14151A] dark:text-white rounded-xl" required disabled={!selectedCampaignId}>
                   <option value="">Select Column...</option>
                   {campaignSections.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
+                </CustomSelect>
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Assignee</label>
-                <select value={selectedAssigneeId} onChange={e => setSelectedAssigneeId(e.target.value)} className="w-full px-3 py-2 bg-slate-50 border rounded-xl">
+                <CustomSelect value={selectedAssigneeId} onChange={e => setSelectedAssigneeId(e.target.value)} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border dark:border-slate-700 text-[#14151A] dark:text-white rounded-xl">
                   <option value="">Select Assignee...</option>
                   {safeUsers.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
-                </select>
+                </CustomSelect>
               </div>
-              <button type="submit" disabled={isConverting || !selectedCampaignId || !selectedSectionId} className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold flex justify-center gap-2 mt-4">
+              <button type="submit" disabled={isConverting || !selectedCampaignId || !selectedSectionId} className="w-full py-3 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl font-bold flex justify-center gap-2 mt-4">
                 {isConverting ? <Loader2 size={16} className="animate-spin" /> : 'Convert & Schedule'}
               </button>
             </form>

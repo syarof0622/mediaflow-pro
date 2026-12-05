@@ -1,16 +1,20 @@
+import { CustomSelect } from '../components/ui/CustomSelect';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useDemoStore } from '../store/demoStore';
 import { useNavigate } from 'react-router-dom';
 import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../store/authStore';
 import { useAppStore } from '../store/appStore';
-import { 
+import {
   User, Building, Bell, Palette, Blocks, AlertTriangle,
   Loader2, Save, Terminal, Lock, Plus, X, Key,
   Database, RefreshCw, Download, Upload, Mail, Settings,
-  ChevronUp, ChevronDown, RotateCcw, Eye, Link2
+  ChevronUp, ChevronDown, RotateCcw, Eye, Link2, ExternalLink,
+  Shield, Sparkles, Zap, Check, Briefcase, FileText, Copy
 } from 'lucide-react';
 import { settingsService, UserPreferences } from '../services/settingsService';
+import { AI_MODEL_CATALOG, DEFAULT_AI_MODEL, normalizeAiModelId, setSelectedAiModel } from '../services/aiAgentService';
+import { useSelectedAiModel } from '../hooks/useSelectedAiModel';
 import { SystemLogsTab } from '../components/settings/SystemLogsTab';
 import { UserProfile, Workspace } from '../types';
 import { showToast } from '../lib/toast';
@@ -23,7 +27,8 @@ import { useLicense } from '../contexts/LicenseContext';
 import { isPlanAtLeast } from '../lib/permissions';
 import { upgradeCenterService } from '../services/upgradeCenterService';
 import { emailService } from '../services/emailService';
-import { PageGridSkeleton } from '../components/layout/LoadingSkeleton';
+import { SettingsSkeleton } from '../components/layout/PageSkeletons';
+import { PageHeader } from '../components/layout/PageShell';
 import { taskService } from '../services/taskService';
 import { DEFAULT_LANDING_PAGE_CONFIG, type LandingPageLink } from '../store/appStore';
 
@@ -32,9 +37,21 @@ type Tab = 'profile' | 'workspace' | 'notifications' | 'appearance' | 'integrati
 export function SettingsPage() {
   const navigate = useNavigate();
   const { workspace: authWorkspace, profile, session, updateProfile, refreshWorkspaces, allWorkspaces } = useAuthStore();
-  const { isFloatingTimerOpen, toggleFloatingTimer, themeColor, setThemeColor, landingPageConfig, updateLandingPageConfig } = useAppStore();
+  const {
+    isFloatingTimerOpen,
+    toggleFloatingTimer,
+    themeMode: theme,
+    setThemeMode,
+    compactMode,
+    setCompactMode,
+    themeColor,
+    setThemeColor,
+    landingPageConfig,
+    updateLandingPageConfig,
+  } = useAppStore();
   const { currentWorkspace } = useDemoStore();
   const activeWorkspace = (isSupabaseConfigured ? authWorkspace : currentWorkspace);
+  const selectedAiModel = useSelectedAiModel(activeWorkspace?.id);
   const { details: licenseDetails } = useLicense();
   const currentPlan = licenseDetails?.plan || 'Free';
   const hasStandardPlan = isPlanAtLeast(currentPlan, 'Standard');
@@ -52,12 +69,22 @@ export function SettingsPage() {
   const [profileData, setProfileData] = useState<Partial<UserProfile>>({});
   const [workspaceData, setWorkspaceData] = useState<Partial<Workspace>>({});
   const [preferences, setPreferences] = useState<UserPreferences>({});
-  
-  // Theme State
-  const [theme, setTheme] = useState(localStorage.getItem('theme') || 'system');
-  const [compactMode, setCompactMode] = useState(localStorage.getItem('compact_mode') === 'true');
+
+  // Track current OS color scheme so "System" card displays "(Dark)" or "(Light)"
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)').matches : false
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   const [integrations, setIntegrations] = useState<any>(null);
+  const [deepseekApiKeyInput, setDeepseekApiKeyInput] = useState('');
+  const [isSavingDeepSeek, setIsSavingDeepSeek] = useState(false);
 
   const isAdmin = role === 'owner' || role === 'admin';
   const ownedWorkspaces = allWorkspaces.filter(workspace => workspace.owner_id === profile?.id);
@@ -110,10 +137,10 @@ export function SettingsPage() {
       setRole(fetchedRole);
       setWorkspaceMembers(fetchedMembers || []);
       setConnectionSettings(appSettings);
-      
+
       const smtp = appSettings?.metadata?.smtp || { host: '', port: '', user: '', pass: '', fromName: '', fromEmail: '', secure: true };
       setSmtpConfig(smtp);
-      
+
       const defaultPrefs: UserPreferences = {
         email_notifications: true,
         in_app_notifications: true,
@@ -126,17 +153,18 @@ export function SettingsPage() {
         theme: 'system',
         compact_mode: false
       };
-      
+
       setPreferences({ ...defaultPrefs, ...fetchedPrefs });
       setIntegrations(settingsService.getIntegrationStatus({ ...defaultPrefs, ...fetchedPrefs }, aiServiceStatus));
-      
-      if (fetchedPrefs?.theme) {
-        setTheme(fetchedPrefs.theme);
-        localStorage.setItem('theme', fetchedPrefs.theme);
+
+      if (fetchedPrefs?.theme === 'light' || fetchedPrefs?.theme === 'dark' || fetchedPrefs?.theme === 'system') {
+        setThemeMode(fetchedPrefs.theme);
       }
       if (fetchedPrefs?.compact_mode !== undefined) {
-        setCompactMode(fetchedPrefs.compact_mode);
-        localStorage.setItem('compact_mode', fetchedPrefs.compact_mode ? 'true' : 'false');
+        setCompactMode(Boolean(fetchedPrefs.compact_mode));
+      }
+      if (typeof fetchedPrefs?.theme_color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(fetchedPrefs.theme_color)) {
+        setThemeColor(fetchedPrefs.theme_color);
       }
     } catch (err) {
       console.error(err);
@@ -258,26 +286,26 @@ export function SettingsPage() {
     if (!password) return '';
     // If already encrypted (contains the separator), skip
     if (password.includes(':') && password.length > 30) return password;
-    
+
     try {
       // Derive a key from workspace ID — the Edge Function uses SMTP_ENCRYPTION_KEY
       // to decrypt. We use the same key material approach.
       const keyMaterial = activeWorkspace?.id || 'default-key-material';
       const encoder = new TextEncoder();
       const keyData = await crypto.subtle.digest('SHA-256', encoder.encode(`mfp-smtp-${keyMaterial}`));
-      
+
       const cryptoKey = await crypto.subtle.importKey(
         'raw', keyData, 'AES-GCM', false, ['encrypt']
       );
-      
+
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const encrypted = await crypto.subtle.encrypt(
         { name: 'AES-GCM', iv }, cryptoKey, encoder.encode(password)
       );
-      
+
       const ivB64 = btoa(String.fromCharCode(...iv));
       const cipherB64 = btoa(String.fromCharCode(...new Uint8Array(encrypted)));
-      
+
       return `${ivB64}:${cipherB64}`;
     } catch (err) {
       console.error('Failed to encrypt SMTP password:', err);
@@ -292,7 +320,7 @@ export function SettingsPage() {
     setIsSavingSmtp(true);
     try {
       const currentMetadata = connectionSettings?.metadata || {};
-      
+
       // [SECURITY] Encrypt the SMTP password before saving to database
       const encryptedPass = await encryptSmtpPassword(smtpConfig.pass);
       const secureSmtpConfig = {
@@ -361,7 +389,7 @@ export function SettingsPage() {
       showToast.error('Workspace name does not match');
       return;
     }
-    
+
     setIsTransferring(true);
     try {
       await workspaceService.transferOwnership(activeWorkspace.id, transferToUserId);
@@ -404,7 +432,7 @@ export function SettingsPage() {
       });
       showToast.success('Workspace deleted successfully.');
       setShowDeleteWorkspaceModal(false);
-      
+
       await refreshWorkspaces();
       navigate('/');
     } catch (err: any) {
@@ -536,26 +564,27 @@ export function SettingsPage() {
     }
   };
 
-  const handleThemeChange = (newTheme: string) => {
-    setTheme(newTheme);
-    localStorage.setItem('theme', newTheme);
-    if (newTheme === 'dark' || (newTheme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
+  const handleThemeChange = (newTheme: 'light' | 'dark' | 'system') => {
+    setThemeMode(newTheme);
     setPreferences(prev => ({ ...prev, theme: newTheme }));
     if (activeWorkspace?.id) {
-       settingsService.updateUserPreferences(activeWorkspace.id, { ...preferences, theme: newTheme }).catch(()=>null);
+      settingsService.updateUserPreferences(activeWorkspace.id, { ...preferences, theme: newTheme }).catch(() => null);
     }
   };
 
   const handleCompactModeToggle = (val: boolean) => {
     setCompactMode(val);
-    localStorage.setItem('compact_mode', val ? 'true' : 'false');
     setPreferences(prev => ({ ...prev, compact_mode: val }));
     if (activeWorkspace?.id) {
-       settingsService.updateUserPreferences(activeWorkspace.id, { ...preferences, compact_mode: val }).catch(()=>null);
+      settingsService.updateUserPreferences(activeWorkspace.id, { ...preferences, compact_mode: val }).catch(() => null);
+    }
+  };
+
+  const handleAccentColorChange = (color: string) => {
+    setThemeColor(color);
+    setPreferences(prev => ({ ...prev, theme_color: color }));
+    if (activeWorkspace?.id) {
+      settingsService.updateUserPreferences(activeWorkspace.id, { ...preferences, theme_color: color }).catch(() => null);
     }
   };
 
@@ -597,7 +626,7 @@ export function SettingsPage() {
   };
 
   if (isLoading) {
-    return <PageGridSkeleton cards={3} label="Loading Settings..." />;
+    return <SettingsSkeleton />;
   }
 
   const tabs = [
@@ -620,1445 +649,1888 @@ export function SettingsPage() {
 
   tabs.push({ id: 'danger', label: 'Danger Zone', icon: AlertTriangle });
 
-  const SETTINGS_SHELL = "h-full overflow-y-auto overscroll-contain w-full max-w-[1080px] mx-auto px-4 sm:px-6 pt-4 sm:py-8 pb-52 sm:pb-10";
-  const SETTINGS_GRID = "grid grid-cols-1 md:grid-cols-[260px_minmax(0,1fr)] gap-4 sm:gap-8 md:gap-12 items-start";
-  const SETTINGS_PANEL = "w-full rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-4 sm:p-8 lg:p-12 min-h-0 md:min-h-[740px]";
-  const SETTINGS_INNER_SECTION = "rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/30 p-4 sm:p-6";
+  const SETTINGS_SHELL = "h-full overflow-y-auto overscroll-contain w-full px-4 sm:px-7 pt-3 sm:py-5 pb-52 sm:pb-10";
+  const SETTINGS_GRID = "grid grid-cols-1 md:grid-cols-[240px_minmax(0,1fr)] gap-4 sm:gap-5 items-start";
+  const SETTINGS_PANEL = "w-full space-y-4 min-w-0";
+  const SETTINGS_INNER_SECTION = "rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5";
   const SETTINGS_FORM_WIDTH = "w-full";
 
-  const INPUT_CLASS = "h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm text-slate-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800/50 dark:text-white dark:focus:border-indigo-400 dark:focus:ring-indigo-900/30 transition-all";
-  const LABEL_CLASS = "block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5";
-  const HELPER_CLASS = "text-sm text-slate-500 mt-1.5";
-  const SAVE_BTN_CLASS = "flex items-center gap-2 h-11 px-6 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm transition-colors shadow-sm disabled:opacity-50";
+  const INPUT_CLASS = "h-10 w-full rounded-[9px] border border-[#EAECEF] bg-white px-3 text-[13px] text-[#14151A] focus:border-[#7C6AF2] focus:outline-none dark:border-slate-700 dark:bg-slate-800/50 dark:text-white transition-colors";
+  const LABEL_CLASS = "block text-[12px] font-semibold text-[#14151A] dark:text-slate-300 mb-1.5";
+  const HELPER_CLASS = "text-[11.5px] text-[#666D7C] mt-1";
+  const SAVE_BTN_CLASS = "inline-flex items-center justify-center gap-2 h-9 px-4 bg-[#18181B] hover:bg-[#27272A] text-white rounded-[8px] font-semibold text-[12.5px] transition-colors disabled:opacity-50 w-full sm:w-auto cursor-pointer";
+
+  const connectedIntegrationsCount = integrations
+    ? Object.values(integrations).filter((item: any) => item?.status === 'Connected' || item?.status === 'Configured').length
+    : 0;
+
+  const enabledTriggersCount = [
+    preferences.campaign_updates,
+    preferences.task_assignments,
+    preferences.review_requests,
+    preferences.comments_mentions,
+    preferences.approval_updates,
+  ].filter(Boolean).length;
+
+  const portalHost = window.location.host;
+  const portalUrl = `https://${portalHost}/${workspaceData.slug || activeWorkspace?.slug || 'workspace'}`;
+  const accentLabelMap: Record<string, string> = {
+    '#7c6af2': 'VIOLET',
+    '#4f46e5': 'INDIGO',
+    '#0ea5e9': 'SKY',
+    '#10b981': 'EMERALD',
+    '#f59e0b': 'AMBER',
+    '#ef4444': 'ROSE',
+    '#ec4899': 'PINK',
+    '#8b5cf6': 'PURPLE',
+  };
+  const resolvedAccentLabel = accentLabelMap[themeColor.toLowerCase()] || 'CUSTOM';
 
   return (
-    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
-      {/* Header */}
-      <div className="page-command-title-only flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
-              <Settings size={18} className="text-white" />
-            </div>
-            Settings
-          </h1>
-          <p className="text-slate-500 dark:text-slate-400 text-xs mt-1.5 ml-[46px]">
-            Manage your account and workspace preferences.
-          </p>
-        </div>
+    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-[#F8F9FB] sm:bg-white dark:bg-slate-950 overflow-hidden relative">
+      {/* Page Header Row matching Pendev X08RDg–UEQGz */}
+      <div className="flex-shrink-0 px-4 sm:px-7 pt-4 sm:pt-6 pb-3.5 border-b border-[#EAECEF]/70 dark:border-slate-800/70 z-10 bg-white dark:bg-slate-950">
+        <PageHeader
+          breakpoint="lg"
+          title="Settings"
+          subtitle={`Configure personal identity, ${workspaceData.name || activeWorkspace?.name || 'workspace'} branding, notifications, appearance, integrations, and security logs.`}
+          subtitleClassName="truncate"
+          actionsClassName="flex items-center gap-2.5 flex-wrap shrink-0"
+          actions={
+            <>
+              <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#F4F5F7] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 text-[11.5px] font-semibold text-[#14151A] dark:text-slate-200 capitalize">
+                {role} • {isAdmin ? 'Full Access' : 'Member'}
+              </span>
+              {workspaceMembers.length > 0 && (
+                <div className="hidden sm:flex items-center -space-x-1.5">
+                  {workspaceMembers.slice(0, 4).map((m, i) => {
+                    const tones = ['bg-[#EEF2FF] text-[#4338CA]', 'bg-[#FCE7F3] text-[#BE185D]', 'bg-[#FEF3C7] text-[#B45309]', 'bg-[#DCFCE7] text-[#15803D]'];
+                    const initials = (m.profiles?.full_name || m.profiles?.email || 'M')
+                      .split(' ')
+                      .map((p: string) => p[0])
+                      .join('')
+                      .slice(0, 2)
+                      .toUpperCase();
+                    return (
+                      <div
+                        key={m.user_id || i}
+                        title={m.profiles?.full_name || m.profiles?.email}
+                        className={`w-7 h-7 rounded-full ring-2 ring-white dark:ring-slate-950 flex items-center justify-center text-[10px] font-bold ${tones[i % tones.length]}`}
+                      >
+                        {initials}
+                      </div>
+                    );
+                  })}
+                  {workspaceMembers.length > 4 && (
+                    <div className="w-7 h-7 rounded-full ring-2 ring-white dark:ring-slate-950 bg-[#F4F5F7] dark:bg-slate-800 text-[#666D7C] flex items-center justify-center text-[10px] font-bold">
+                      +{workspaceMembers.length - 4}
+                    </div>
+                  )}
+                </div>
+              )}
+              {activeTab === 'workspace' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(portalUrl);
+                    showToast.success('Workspace portal URL copied!');
+                  }}
+                  className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-[8px] border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-[12px] font-semibold text-[#14151A] dark:text-slate-200 hover:bg-[#F4F5F7] transition-colors cursor-pointer"
+                >
+                  <Copy size={13} /> Copy Portal Link
+                </button>
+              )}
+              {activeTab === 'danger' && (
+                <button
+                  type="button"
+                  onClick={handleExportData}
+                  disabled={isExporting}
+                  className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-[8px] border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-[12px] font-semibold text-[#14151A] dark:text-slate-200 hover:bg-[#F4F5F7] transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Download size={13} /> {isExporting ? 'Exporting...' : 'Download JSON'}
+                </button>
+              )}
+            </>
+          }
+        />
       </div>
 
       <div className={SETTINGS_SHELL}>
         <div className={SETTINGS_GRID}>
-        
-        {/* Sidebar Navigation */}
-        <div className="w-full shrink-0">
-        <nav className="flex md:flex-col overflow-x-auto space-x-2 md:space-x-0 md:space-y-1 pb-2 md:pb-0 scrollbar-hide">
-          {tabs.map(tab => (
-            <button type="button"
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as Tab)}
-              className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap shrink-0 md:w-full md:shrink ${
-                activeTab === tab.id
-                  ? tab.id === 'danger' 
-                    ? 'bg-rose-50 text-rose-600 dark:bg-rose-900/20 dark:text-rose-400'
-                    : 'bg-indigo-50 text-indigo-600 dark:bg-indigo-900/20 dark:text-indigo-400'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50'
-              }`}
-            >
-              <tab.icon size={18} />
-              {tab.label}
-            </button>
-          ))}
-        </nav>
-      </div>
 
-      {/* Main Content Area */}
-      <div className={SETTINGS_PANEL}>
-        
-        {/* TAB 1: PROFILE */}
-        {activeTab === 'profile' && (
-          <div className="animate-in fade-in w-full">
-            <div className="mb-8 flex items-start gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-900/20 dark:text-indigo-400">
-                <User size={24} />
+          {/* Left Settings Menu Rail + Workspace Summary Mini Card */}
+          <div className="w-full shrink-0 md:sticky md:top-5 space-y-3">
+            <nav className="flex md:flex-col overflow-x-auto gap-1 scrollbar-hide bg-[#F8F9FB] dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-xl p-2.5">
+              <div className="hidden md:block text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#949BA8] px-2.5 pt-1 pb-1.5">
+                Settings Menu
               </div>
-              <div>
-                <h2 className="text-2xl font-bold text-slate-950 dark:text-white">Profile Settings</h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Manage your personal identity and display information.</p>
-              </div>
-            </div>
-            
-            <form onSubmit={handleSaveProfile} className={`space-y-6 ${SETTINGS_FORM_WIDTH}`}>
-              <div className="flex items-center gap-6 mb-2">
-                 <div className="relative group">
-                   <div className="w-20 h-20 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700 shadow-sm relative">
-                      {profileData.avatar_url ? (
-                        <img src={profileData.avatar_url} alt="Avatar" className="w-full h-full object-cover" />
-                      ) : (
-                        <User size={32} className="text-slate-400" />
-                      )}
-                      
-                      {isUploadingAvatar && (
-                        <div className="absolute inset-0 bg-white/50 dark:bg-slate-900/50 flex items-center justify-center">
-                          <Loader2 size={24} className="animate-spin text-indigo-600" />
-                        </div>
-                      )}
-                   </div>
-                   
-                   <label className="absolute inset-0 w-full h-full rounded-full cursor-pointer bg-black/50 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-xs font-bold">
-                     <span className="mb-1">Upload</span>
-                     <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} disabled={isUploadingAvatar} />
-                   </label>
-                 </div>
-                 <div className="flex-1">
-                   <label className={LABEL_CLASS}>Avatar URL</label>
-                   <input 
-                     type="url" 
-                     value={profileData.avatar_url || ''}
-                     onChange={e => setProfileData({...profileData, avatar_url: e.target.value})}
-                     placeholder="https://example.com/avatar.jpg"
-                     className={INPUT_CLASS}
-                   />
-                   <p className={HELPER_CLASS}>You can upload an image or paste a URL directly.</p>
-                 </div>
-              </div>
-
-              <div>
-                <label className={LABEL_CLASS}>Full Name</label>
-                <input 
-                  type="text" 
-                  value={profileData.full_name || ''}
-                  onChange={e => setProfileData({...profileData, full_name: e.target.value})}
-                  required
-                  className={INPUT_CLASS}
-                />
-              </div>
-
-              <div>
-                <label className={LABEL_CLASS}>Email Address</label>
-                <div className="relative">
-                  <Mail className="absolute left-4 top-3.5 text-slate-400" size={18} />
-                  <input 
-                    type="email" 
-                    value={session?.user?.email || ''}
-                    readOnly
-                    className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-11 pr-4 text-sm text-slate-500 shadow-sm cursor-not-allowed dark:border-slate-700 dark:bg-slate-900/50"
-                  />
-                </div>
-                <p className={HELPER_CLASS}>Email cannot be changed directly in this MVP.</p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className={LABEL_CLASS}>Job Title</label>
-                  <input 
-                    type="text" 
-                    value={profileData.job_title || ''}
-                    onChange={e => setProfileData({...profileData, job_title: e.target.value})}
-                    placeholder="e.g. Marketing Manager"
-                    className={INPUT_CLASS}
-                  />
-                </div>
-                <div>
-                  <label className={LABEL_CLASS}>Department</label>
-                  <input 
-                    type="text" 
-                    value={profileData.department || ''}
-                    onChange={e => setProfileData({...profileData, department: e.target.value})}
-                    placeholder="e.g. Design"
-                    className={INPUT_CLASS}
-                  />
-                </div>
-              </div>
-
-              <div className="pt-4">
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className={SAVE_BTN_CLASS}
-                >
-                  {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                  Save Profile
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-
-        {/* TAB 2: WORKSPACE */}
-        {activeTab === 'workspace' && (
-          <div className="animate-in fade-in w-full">
-            <div className="mb-8 flex items-start gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-900/20 dark:text-indigo-400">
-                <Building size={24} />
-              </div>
-              <div>
-                <h2 className="text-2xl font-bold text-slate-950 dark:text-white">Workspace Settings</h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Manage the name, slug, and branding for this workspace.</p>
-              </div>
-            </div>
-            
-            {!isAdmin ? (
-               <div className={`bg-slate-50 dark:bg-slate-800/30 border border-slate-200 dark:border-slate-800/50 rounded-2xl p-6 flex gap-4 items-start ${SETTINGS_FORM_WIDTH}`}>
-                 <div className="bg-slate-200 dark:bg-slate-700 p-2 rounded-xl text-slate-500 dark:text-slate-400 shrink-0">
-                   <Lock size={20} />
-                 </div>
-                 <div>
-                    <h3 className="font-bold text-slate-900 dark:text-white">Access Restricted</h3>
-                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Only workspace owners and admins can edit workspace settings. You currently have <strong className="uppercase">{role}</strong> access.</p>
-                 </div>
-               </div>
-            ) : (
-               <form onSubmit={handleSaveWorkspace} className={`space-y-8 ${SETTINGS_FORM_WIDTH}`}>
-                 {/* Workspace Details Section */}
-                 <div className="space-y-6">
-                   <h3 className="font-bold text-slate-900 dark:text-white text-lg border-b border-slate-200 dark:border-slate-800 pb-2">Workspace Details</h3>
-                   
-                   <div>
-                      <label className={LABEL_CLASS}>Workspace Name</label>
-                      <input 
-                        type="text" 
-                        value={workspaceData.name || ''}
-                        onChange={e => setWorkspaceData({...workspaceData, name: e.target.value})}
-                        required
-                        className={INPUT_CLASS}
-                      />
-                   </div>
-                 
-                 <div>
-                    <label className={LABEL_CLASS}>Workspace Slug</label>
-                    <div className="flex rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 dark:focus-within:border-indigo-400 dark:focus-within:ring-indigo-900/30 overflow-hidden transition-all bg-white dark:bg-slate-800/50">
-                      <span className="flex items-center px-4 bg-slate-50 dark:bg-slate-800/80 border-r border-slate-200 dark:border-slate-700 text-slate-500 text-sm">{window.location.host}/</span>
-                      <input 
-                        type="text" 
-                        value={workspaceData.slug || ''}
-                        onChange={e => setWorkspaceData({...workspaceData, slug: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '')})}
-                        required
-                        className="h-12 flex-1 px-4 text-sm text-slate-900 dark:text-white bg-transparent outline-none font-mono"
-                      />
-                    </div>
-                    <p className={HELPER_CLASS}>Used for your unique workspace URL. Letters, numbers, hyphens, and underscores only.</p>
-                 </div>
-
-                 <div className="flex items-center gap-6">
-                    <div className="w-16 h-16 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700 shadow-sm">
-                       {workspaceData.logo_url ? (
-                         <img src={workspaceData.logo_url} alt="Logo" className="w-full h-full object-cover" />
-                       ) : (
-                         <Building size={24} className="text-slate-400" />
-                       )}
-                    </div>
-                     <div className="flex-1">
-                       <label className={LABEL_CLASS}>Logo URL</label>
-                       <input 
-                         type="url" 
-                         value={workspaceData.logo_url || ''}
-                         onChange={e => setWorkspaceData({...workspaceData, logo_url: e.target.value})}
-                         placeholder="https://example.com/logo.png"
-                         className={INPUT_CLASS}
-                       />
-                     </div>
-                  </div>
-                 </div>
-
-                 {/* SEO & Metadata Section */}
-                 <div className="space-y-6 pt-4">
-                   <h3 className="font-bold text-slate-900 dark:text-white text-lg border-b border-slate-200 dark:border-slate-800 pb-2">SEO & Metadata</h3>
-                   <p className="text-sm text-slate-500 dark:text-slate-400">Configure how your workspace appears on search engines and social media.</p>
-
-                   <div>
-                      <label className={LABEL_CLASS}>SEO Title (Head)</label>
-                      <input 
-                        type="text" 
-                        value={workspaceData.seo_title || ''}
-                        onChange={e => setWorkspaceData({...workspaceData, seo_title: e.target.value})}
-                        placeholder="e.g. MediaFlow Pro - Content Management"
-                        className={INPUT_CLASS}
-                      />
-                   </div>
-
-                   <div>
-                      <label className={LABEL_CLASS}>SEO Description (Meta)</label>
-                      <textarea 
-                        value={workspaceData.seo_description || ''}
-                        onChange={e => setWorkspaceData({...workspaceData, seo_description: e.target.value})}
-                        placeholder="A short description of your workspace for search engines..."
-                        rows={3}
-                        className={INPUT_CLASS}
-                      />
-                   </div>
-
-                   <div className="flex items-center gap-6">
-                      <div className="relative group">
-                        <div className="w-16 h-16 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700 shadow-sm relative">
-                           {workspaceData.seo_favicon_url ? (
-                             <img src={workspaceData.seo_favicon_url} alt="Favicon" className="w-full h-full object-cover" />
-                           ) : (
-                             <span className="text-xs font-bold text-slate-400">FAV</span>
-                           )}
-                           
-                           {isUploadingFavicon && (
-                             <div className="absolute inset-0 bg-white/50 dark:bg-slate-900/50 flex items-center justify-center">
-                               <Loader2 size={24} className="animate-spin text-indigo-600" />
-                             </div>
-                           )}
-                        </div>
-                        <label className="absolute inset-0 w-full h-full rounded-xl cursor-pointer bg-black/50 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-xs font-bold">
-                          <span className="mb-1">Upload</span>
-                          <input type="file" accept=".ico,.png" className="hidden" onChange={handleFaviconUpload} disabled={isUploadingFavicon} />
-                        </label>
-                      </div>
-                      <div className="flex-1">
-                        <label className={LABEL_CLASS}>Favicon URL</label>
-                        <input 
-                          type="url" 
-                          value={workspaceData.seo_favicon_url || ''}
-                          onChange={e => setWorkspaceData({...workspaceData, seo_favicon_url: e.target.value})}
-                          placeholder="https://example.com/favicon.ico"
-                          className={INPUT_CLASS}
-                        />
-                        <p className={HELPER_CLASS}>Square image, ideally 32x32px (.ico, .png, .svg).</p>
-                      </div>
-                   </div>
-
-                   <div className="flex items-center gap-6">
-                      <div className="relative group">
-                        <div className="w-24 h-16 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700 shadow-sm relative">
-                           {workspaceData.seo_og_image_url ? (
-                             <img src={workspaceData.seo_og_image_url} alt="OG Placeholder" className="w-full h-full object-cover" />
-                           ) : (
-                             <span className="text-xs font-bold text-slate-400 text-center leading-tight">OG<br/>Image</span>
-                           )}
-                           
-                           {isUploadingOgImage && (
-                             <div className="absolute inset-0 bg-white/50 dark:bg-slate-900/50 flex items-center justify-center">
-                               <Loader2 size={24} className="animate-spin text-indigo-600" />
-                             </div>
-                           )}
-                        </div>
-                        <label className="absolute inset-0 w-full h-full rounded-xl cursor-pointer bg-black/50 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-xs font-bold">
-                          <span className="mb-1">Upload</span>
-                          <input type="file" accept="image/*" className="hidden" onChange={handleOgImageUpload} disabled={isUploadingOgImage} />
-                        </label>
-                      </div>
-                      <div className="flex-1">
-                        <label className={LABEL_CLASS}>Search Console / OG Image URL</label>
-                        <input 
-                          type="url" 
-                          value={workspaceData.seo_og_image_url || ''}
-                          onChange={e => setWorkspaceData({...workspaceData, seo_og_image_url: e.target.value})}
-                          placeholder="https://example.com/og-image.jpg"
-                          className={INPUT_CLASS}
-                        />
-                        <p className={HELPER_CLASS}>Displayed when sharing links or in search consoles (1200x630px recommended).</p>
-                      </div>
-                   </div>
-                 </div>
-
-                 <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
-                    <button
-                      type="submit"
-                      disabled={isSaving || !workspaceData.name || !workspaceData.slug}
-                      className={SAVE_BTN_CLASS}
-                    >
-                      {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                      Save Workspace
-                    </button>
-                 </div>
-               </form>
-            )}
-          </div>
-        )}
-
-        {/* TAB 3: NOTIFICATIONS */}
-        {activeTab === 'notifications' && (
-          <div className="animate-in fade-in w-full">
-            <div className="mb-8 flex items-start gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-900/20 dark:text-indigo-400">
-                <Bell size={24} />
-              </div>
-              <div>
-                <h2 className="text-2xl font-bold text-slate-950 dark:text-white">Notification Preferences</h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Choose how and when MediaFlow should notify you.</p>
-              </div>
-            </div>
-
-            <form onSubmit={handleSavePreferences} className={SETTINGS_FORM_WIDTH}>
-               <div className="space-y-6">
-                  
-                  {/* Delivery Methods */}
-                  <div className={SETTINGS_INNER_SECTION}>
-                    <h3 className="font-bold text-slate-900 dark:text-white mb-4">Delivery Methods</h3>
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between">
-                         <div>
-                            <p className="font-semibold text-slate-900 dark:text-white text-sm">In-App Notifications</p>
-                            <p className="text-xs text-slate-500 mt-0.5">Receive alerts inside the MediaFlow application.</p>
-                         </div>
-                         <button 
-                           type="button"
-                           onClick={() => setPreferences({...preferences, in_app_notifications: !preferences.in_app_notifications})}
-                           className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none ${preferences.in_app_notifications ? 'bg-indigo-600' : 'bg-slate-200 dark:bg-slate-700'}`}
-                         >
-                            <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${preferences.in_app_notifications ? 'translate-x-6' : 'translate-x-1'}`} />
-                         </button>
-                      </div>
-                      <div className="h-px bg-slate-200 dark:bg-slate-700/50" />
-                      <div className="flex items-center justify-between">
-                         <div>
-                            <div className="flex items-center gap-2">
-                               <p className={`font-semibold text-sm ${hasStandardPlan ? 'text-slate-900 dark:text-white' : 'text-slate-500'}`}>Email Notifications</p>
-                               {!hasStandardPlan && <Lock size={12} className="text-slate-400" />}
-                            </div>
-                            <p className="text-xs text-slate-500 mt-0.5">Receive summaries and urgent alerts via email. {hasStandardPlan ? '' : '(Requires Standard Plan)'}</p>
-                         </div>
-                         <button 
-                           type="button"
-                           disabled={!hasStandardPlan}
-                           onClick={() => setPreferences({...preferences, email_notifications: !preferences.email_notifications})}
-                           className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none disabled:opacity-50 ${preferences.email_notifications && hasStandardPlan ? 'bg-indigo-600' : 'bg-slate-200 dark:bg-slate-700'}`}
-                         >
-                            <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${preferences.email_notifications && hasStandardPlan ? 'translate-x-6' : 'translate-x-1'}`} />
-                         </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Triggers */}
-                  <div className={SETTINGS_INNER_SECTION}>
-                    <h3 className="font-bold text-slate-900 dark:text-white mb-4">Notification Triggers</h3>
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between">
-                         <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Campaign Updates</span>
-                         <button type="button" onClick={() => setPreferences({...preferences, campaign_updates: !preferences.campaign_updates})} className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none ${preferences.campaign_updates ? 'bg-indigo-600' : 'bg-slate-200 dark:bg-slate-700'}`}>
-                            <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${preferences.campaign_updates ? 'translate-x-6' : 'translate-x-1'}`} />
-                         </button>
-                      </div>
-                      <div className="h-px bg-slate-200 dark:bg-slate-700/50" />
-                      <div className="flex items-center justify-between">
-                         <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Task Assignments</span>
-                         <button type="button" onClick={() => setPreferences({...preferences, task_assignments: !preferences.task_assignments})} className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none ${preferences.task_assignments ? 'bg-indigo-600' : 'bg-slate-200 dark:bg-slate-700'}`}>
-                            <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${preferences.task_assignments ? 'translate-x-6' : 'translate-x-1'}`} />
-                         </button>
-                      </div>
-                      <div className="h-px bg-slate-200 dark:bg-slate-700/50" />
-                      <div className="flex items-center justify-between">
-                         <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Review Requests</span>
-                         <button type="button" onClick={() => setPreferences({...preferences, review_requests: !preferences.review_requests})} className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none ${preferences.review_requests ? 'bg-indigo-600' : 'bg-slate-200 dark:bg-slate-700'}`}>
-                            <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${preferences.review_requests ? 'translate-x-6' : 'translate-x-1'}`} />
-                         </button>
-                      </div>
-                      <div className="h-px bg-slate-200 dark:bg-slate-700/50" />
-                      <div className="flex items-center justify-between">
-                         <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Comments & Mentions</span>
-                         <button type="button" onClick={() => setPreferences({...preferences, comments_mentions: !preferences.comments_mentions})} className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none ${preferences.comments_mentions ? 'bg-indigo-600' : 'bg-slate-200 dark:bg-slate-700'}`}>
-                            <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${preferences.comments_mentions ? 'translate-x-6' : 'translate-x-1'}`} />
-                         </button>
-                      </div>
-                      <div className="h-px bg-slate-200 dark:bg-slate-700/50" />
-                      <div className="flex items-center justify-between">
-                         <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Approval Workflow Updates</span>
-                         <button type="button" onClick={() => setPreferences({...preferences, approval_updates: !preferences.approval_updates})} className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none ${preferences.approval_updates ? 'bg-indigo-600' : 'bg-slate-200 dark:bg-slate-700'}`}>
-                            <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${preferences.approval_updates ? 'translate-x-6' : 'translate-x-1'}`} />
-                         </button>
-                      </div>
-                    </div>
-                  </div>
-                  
-                  {/* Digessts */}
-                  <div className={SETTINGS_INNER_SECTION}>
-                    <div className="flex items-center justify-between">
-                       <div>
-                          <div className="flex items-center gap-2">
-                             <p className={`font-semibold text-sm ${hasProPlan ? 'text-slate-900 dark:text-white' : 'text-slate-500'}`}>Weekly Summary Digest</p>
-                             {!hasProPlan && <Lock size={12} className="text-slate-400" />}
-                          </div>
-                          <p className="text-xs text-slate-500 mt-0.5">A weekly email summarizing workspace activity. {hasProPlan ? '' : '(Requires Pro Plan)'}</p>
-                       </div>
-                       <button 
-                         type="button"
-                         disabled={!hasProPlan}
-                         onClick={() => setPreferences({...preferences, weekly_summary: !preferences.weekly_summary})}
-                         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none disabled:opacity-50 ${preferences.weekly_summary && hasProPlan ? 'bg-indigo-600' : 'bg-slate-200 dark:bg-slate-700'}`}
-                       >
-                          <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${preferences.weekly_summary && hasProPlan ? 'translate-x-6' : 'translate-x-1'}`} />
-                       </button>
-                    </div>
-                  </div>
-               </div>
-               
-               <div className="pt-4">
+              {tabs.map(tab => {
+                const isActive = activeTab === tab.id;
+                const isDanger = tab.id === 'danger';
+                return (
                   <button
-                    type="submit"
-                    disabled={isSaving}
-                    className={SAVE_BTN_CLASS}
+                    type="button"
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id as Tab)}
+                    className={`min-h-10 flex items-center justify-between gap-2 px-2.5 py-2 rounded-[9px] text-[13px] transition-colors whitespace-nowrap shrink-0 md:w-full cursor-pointer ${isActive
+                      ? isDanger
+                        ? 'bg-[#FEE2E2] text-[#DC2626] border border-[#FECACA] font-semibold dark:bg-rose-900/30 dark:text-rose-300 dark:border-rose-800'
+                        : 'bg-white text-[#14151A] border border-[#EAECEF] font-semibold shadow-2xs dark:bg-slate-800 dark:text-white dark:border-slate-700'
+                      : isDanger
+                        ? 'text-[#DC2626] hover:bg-[#FEF2F2] font-medium border border-transparent dark:text-rose-400 dark:hover:bg-rose-950/30'
+                        : 'text-[#666D7C] dark:text-slate-400 hover:bg-white/70 hover:text-[#14151A] font-medium border border-transparent dark:hover:bg-slate-800/60'
+                      }`}
                   >
-                    {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                    Save Preferences
+                    <span className="flex items-center gap-2.5">
+                      <tab.icon
+                        size={15}
+                        className={isDanger ? 'text-[#DC2626]' : isActive ? 'text-[#14151A] dark:text-[#7C6AF2]' : 'text-[#666D7C] dark:text-slate-400'}
+                      />
+                      {tab.label}
+                    </span>
+                    {tab.id === 'integrations' && connectedIntegrationsCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#15803D] text-[10.5px] font-semibold dark:bg-emerald-950/50 dark:text-emerald-300">
+                        {connectedIntegrationsCount}
+                      </span>
+                    )}
+                    {tab.id === 'system_logs' && (
+                      <span className="hidden md:inline-flex px-2 py-0.5 rounded-full bg-[#F4F5F7] dark:bg-slate-800 text-[#949BA8] text-[10.5px] font-semibold capitalize">
+                        {role}
+                      </span>
+                    )}
                   </button>
-               </div>
-            </form>
-          </div>
-        )}
+                );
+              })}
+            </nav>
 
-        {/* TAB 4: APPEARANCE */}
-        {activeTab === 'appearance' && (
-          <div className="animate-in fade-in w-full">
-            <div className="mb-8 flex items-start gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-900/20 dark:text-indigo-400">
-                <Palette size={24} />
-              </div>
+            {/* Workspace Summary Mini Card matching X08RDg–UEQGz */}
+            <div className="hidden md:flex flex-col gap-2 bg-[#F8F9FB] dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-xl p-3.5">
+              <p className="text-[12.5px] font-bold text-[#14151A] dark:text-white truncate">
+                {workspaceData.name || activeWorkspace?.name || 'Workspace'}
+              </p>
               <div>
-                <h2 className="text-2xl font-bold text-slate-950 dark:text-white">Appearance</h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Customize how MediaFlow looks on your device.</p>
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 text-[11px] font-semibold text-[#14151A] dark:text-slate-200">
+                  {currentPlan} • {workspaceMembers.length} {workspaceMembers.length === 1 ? 'Member' : 'Members'}
+                </span>
+              </div>
+              <div className="text-[11px] text-[#666D7C] dark:text-slate-400 leading-[1.55] break-all">
+                <div>Slug: {workspaceData.slug || activeWorkspace?.slug || '—'}</div>
+                <div>Role: {role.toUpperCase()}</div>
               </div>
             </div>
-            
-            <div className={`space-y-6 ${SETTINGS_FORM_WIDTH}`}>
-               <div className={SETTINGS_INNER_SECTION}>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4">Theme</h3>
-                  <div className="grid grid-cols-3 gap-4">
-                     {['light', 'dark', 'system'].map(t => (
-                       <button type="button"
-                         key={t}
-                         onClick={() => handleThemeChange(t)}
-                         className={`p-4 rounded-2xl border-2 transition-all flex flex-col items-center gap-3 ${
-                           theme === t 
-                             ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-900/20' 
-                             : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-900'
-                         }`}
-                       >
-                         <div className={`w-12 h-12 rounded-full flex items-center justify-center mb-1 ${
-                           theme === t ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-800 dark:text-indigo-300' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-                         }`}>
-                           {t === 'light' ? '☀️' : t === 'dark' ? '🌙' : '💻'}
-                         </div>
-                         <span className="text-sm font-bold capitalize text-slate-700 dark:text-slate-300">{t}</span>
-                       </button>
-                     ))}
-                  </div>
-               </div>
+          </div>
 
-               <div className={SETTINGS_INNER_SECTION}>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4">Layout Density</h3>
-                  <div className="flex items-center justify-between">
-                     <div>
-                        <p className="font-semibold text-slate-900 dark:text-white text-sm">Compact Mode</p>
-                        <p className="text-xs text-slate-500">Reduce padding and use smaller fonts to fit more data on screen.</p>
-                     </div>
-                     <button type="button" 
-                        onClick={() => handleCompactModeToggle(!compactMode)}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none ${compactMode ? 'bg-indigo-600' : 'bg-slate-200 dark:bg-slate-700'}`}
-                      >
-                         <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${compactMode ? 'translate-x-6' : 'translate-x-1'}`} />
-                      </button>
-                   </div>
-                </div>
+          {/* Main Content Area */}
+          <div className={SETTINGS_PANEL}>
 
-                <div className={SETTINGS_INNER_SECTION}>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4">Primary Theme Color</h3>
-                  <div className="flex items-center gap-4">
-                    <label className="relative w-12 h-12 rounded-2xl shadow-sm border-2 border-slate-200 dark:border-slate-700 cursor-pointer flex items-center justify-center overflow-hidden transition-transform hover:scale-105">
-                      <div className="absolute inset-0" style={{ backgroundColor: themeColor }}></div>
-                      <input 
-                        type="color" 
-                        value={themeColor} 
-                        onChange={(e) => setThemeColor(e.target.value)}
-                        className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
-                      />
-                    </label>
-                    <div>
-                      <p className="font-semibold text-slate-900 dark:text-white text-sm">Accent Color</p>
-                      <p className="text-xs text-slate-500">Choose the primary color used for buttons, active states, and highlights.</p>
-                      <div className="flex gap-2 mt-2">
-                        {['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#8b5cf6'].map(color => (
-                          <button type="button"
-                            key={color}
-                            onClick={() => setThemeColor(color)}
-                            className={`w-6 h-6 rounded-full shadow-sm border transition-transform hover:scale-110 ${themeColor === color ? 'ring-2 ring-offset-2 ring-indigo-500 dark:ring-offset-slate-900' : 'border-transparent'}`}
-                            style={{ backgroundColor: color }}
-                          />
-                        ))}
+            {/* TAB 1: PROFILE */}
+            {activeTab === 'profile' && (
+              <div className="animate-in fade-in w-full space-y-5">
+                {/* Profile Summary Banner matching AHqWw */}
+                <div className="rounded-2xl border border-[#EAECEF] dark:border-slate-800 bg-[#FAFAFB] dark:bg-slate-800/40 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className="relative group shrink-0">
+                      <div className="w-16 h-16 rounded-full bg-[#F4F1FE] dark:bg-slate-800 flex items-center justify-center overflow-hidden border border-[#EAECEF] dark:border-slate-700 relative text-[#7C6AF2] font-bold text-lg">
+                        {profileData.avatar_url ? (
+                          <img src={profileData.avatar_url} alt="Avatar" className="w-full h-full object-cover" />
+                        ) : (
+                          (profileData.full_name || 'U').charAt(0).toUpperCase()
+                        )}
+                        {isUploadingAvatar && (
+                          <div className="absolute inset-0 bg-white/60 dark:bg-slate-900/60 flex items-center justify-center">
+                            <Loader2 size={20} className="animate-spin text-[#7C6AF2]" />
+                          </div>
+                        )}
                       </div>
                     </div>
-                  </div>
-                </div>
-
-                <div className={SETTINGS_INNER_SECTION}>
-                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-5">
-                    <div>
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">Landing Page Configuration</h3>
-                      <p className="text-xs text-slate-500 mt-1.5 max-w-2xl">
-                        Control the public hero, navigation links, and layout template used on the landing page.
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h2 className="text-[17px] font-bold text-[#14151A] dark:text-white truncate">{profileData.full_name || 'Workspace Member'}</h2>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A34A] text-[10.5px] font-semibold">
+                          Verified Account
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#666D7C] dark:text-slate-400 mt-0.5 truncate">
+                        {profile?.email} {profileData.job_title ? `• ${profileData.job_title}` : ''} {profileData.department ? `• ${profileData.department}` : ''}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={resetLandingPageConfig}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:border-slate-300 dark:hover:border-slate-600 transition-colors self-start"
-                    >
-                      <RotateCcw size={14} />
-                      Reset defaults
-                    </button>
                   </div>
+                  <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-[#14151A] dark:text-white hover:bg-[#F4F5F7] transition-colors cursor-pointer shrink-0">
+                    <span>{isUploadingAvatar ? 'Uploading...' : 'Upload Photo'}</span>
+                    <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} disabled={isUploadingAvatar} />
+                  </label>
+                </div>
 
-                  <div className="space-y-6">
+                <form onSubmit={handleSaveProfile} className={`space-y-5 ${SETTINGS_FORM_WIDTH}`}>
+                  <div className="rounded-2xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">Layout Template</label>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        {[
-                          { id: 'default', title: 'Balanced hero', description: 'Best for general product storytelling and conversions.' },
-                          { id: 'split', title: 'Split showcase', description: 'Pairs the copy with a visual mockup for more visual impact.' },
-                          { id: 'minimalist', title: 'Minimalist editorial', description: 'Quiet layout with strong typography and fewer distractions.' }
-                        ].map((tpl) => (
-                          <button
-                            type="button"
-                            key={tpl.id}
-                            onClick={() => updateLandingPageConfig({ template: tpl.id as any })}
-                            className={`rounded-2xl border p-3.5 text-left transition-all hover:-translate-y-0.5 ${
-                              landingPageConfig.template === tpl.id
-                                ? 'border-indigo-600 bg-indigo-50/60 shadow-sm shadow-indigo-600/10 dark:bg-indigo-900/20'
-                                : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900/40 dark:hover:border-slate-600'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-3 mb-2">
-                              <span className="text-sm font-bold text-slate-900 dark:text-white capitalize">{tpl.id}</span>
-                              {landingPageConfig.template === tpl.id && (
-                                <span className="text-[10px] font-bold uppercase tracking-wide text-indigo-600 dark:text-indigo-300">Active</span>
-                              )}
-                            </div>
-                            <div className="h-16 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-2 flex items-end gap-1.5 overflow-hidden">
-                              {tpl.id === 'split' ? (
-                                <>
-                                  <div className="w-1/2 h-full rounded-lg bg-indigo-100 dark:bg-indigo-900/50" />
-                                  <div className="w-1/2 h-3/4 rounded-lg bg-white dark:bg-slate-900/80 border border-slate-100 dark:border-slate-700" />
-                                </>
-                              ) : tpl.id === 'minimalist' ? (
-                                <div className="w-full space-y-2 p-1">
-                                  <div className="h-2.5 w-3/4 rounded-full bg-slate-200 dark:bg-slate-700" />
-                                  <div className="h-2.5 w-5/6 rounded-full bg-slate-100 dark:bg-slate-800" />
-                                  <div className="h-8 w-28 rounded-xl bg-slate-900 dark:bg-white" />
-                                </div>
-                              ) : (
-                                <div className="w-full space-y-2 p-1">
-                                  <div className="h-3 w-4/5 rounded-full bg-indigo-100 dark:bg-indigo-900/40" />
-                                  <div className="h-2.5 w-full rounded-full bg-slate-200 dark:bg-slate-700" />
-                                  <div className="h-2.5 w-3/4 rounded-full bg-slate-100 dark:bg-slate-800" />
-                                </div>
-                              )}
-                            </div>
-                            <p className="mt-2 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
-                              {tpl.description}
-                            </p>
-                          </button>
-                        ))}
+                      <h3 className="text-[15px] font-bold text-[#14151A] dark:text-white">Personal Information</h3>
+                      <p className="text-xs text-[#666D7C] dark:text-slate-400 mt-0.5">Update your identity displayed on campaign tasks, comments, and chat.</p>
+                    </div>
+
+                    <div>
+                      <label className={LABEL_CLASS}>Avatar URL</label>
+                      <input
+                        type="url"
+                        value={profileData.avatar_url || ''}
+                        onChange={e => setProfileData({ ...profileData, avatar_url: e.target.value })}
+                        placeholder="https://example.com/avatar.jpg"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+
+                    <div>
+                      <label className={LABEL_CLASS}>Full Name</label>
+                      <input
+                        type="text"
+                        value={profileData.full_name || ''}
+                        onChange={e => setProfileData({ ...profileData, full_name: e.target.value })}
+                        required
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+
+                    <div>
+                      <label className={LABEL_CLASS}>Email Address</label>
+                      <div className="relative">
+                        <Mail className="absolute left-4 top-3.5 text-slate-400" size={18} />
+                        <input
+                          type="email"
+                          value={session?.user?.email || ''}
+                          readOnly
+                          className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-11 pr-4 text-sm text-slate-500 shadow-sm cursor-not-allowed dark:border-slate-700 dark:bg-slate-900/50"
+                        />
+                      </div>
+                      <p className={HELPER_CLASS}>Email cannot be changed directly in this MVP.</p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className={LABEL_CLASS}>Job Title</label>
+                        <input
+                          type="text"
+                          value={profileData.job_title || ''}
+                          onChange={e => setProfileData({ ...profileData, job_title: e.target.value })}
+                          placeholder="e.g. Marketing Manager"
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Department</label>
+                        <input
+                          type="text"
+                          value={profileData.department || ''}
+                          onChange={e => setProfileData({ ...profileData, department: e.target.value })}
+                          placeholder="e.g. Design"
+                          className={INPUT_CLASS}
+                        />
                       </div>
                     </div>
 
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="pt-2">
+                      <button
+                        type="submit"
+                        disabled={isSaving}
+                        className={SAVE_BTN_CLASS}
+                      >
+                        {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                        Save Profile
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            {/* TAB 2: WORKSPACE (Pendev X08RDg) */}
+            {activeTab === 'workspace' && (
+              <div className="animate-in fade-in w-full">
+                {!isAdmin ? (
+                  <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex gap-4 items-start">
+                    <div className="bg-[#F4F5F7] dark:bg-slate-800 p-2.5 rounded-xl text-[#666D7C] dark:text-slate-400 shrink-0">
+                      <Lock size={20} />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-[15px] text-[#14151A] dark:text-white">Access Restricted</h3>
+                      <p className="text-[13px] text-[#666D7C] dark:text-slate-400 mt-1">
+                        Only workspace owners and admins can edit workspace settings. You currently have <strong className="uppercase">{role}</strong> access.
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <form onSubmit={handleSaveWorkspace} className="space-y-4">
+                    {/* Top 2-Col Grid: General Workspace Settings + Brand Logo & Mark */}
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
+                      <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+                        <div>
+                          <h2 className="text-[15px] font-bold text-[#14151A] dark:text-white">General Workspace Settings</h2>
+                          <p className="text-[12px] text-[#666D7C] dark:text-slate-400 mt-0.5">
+                            Core workspace naming, public portal URL slug, and storage endpoint.
+                          </p>
+                        </div>
+
+                        <div>
+                          <label className={LABEL_CLASS}>Workspace Name</label>
+                          <input
+                            type="text"
+                            value={workspaceData.name || ''}
+                            onChange={e => setWorkspaceData({ ...workspaceData, name: e.target.value })}
+                            required
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+
+                        <div>
+                          <label className={LABEL_CLASS}>Workspace URL Slug</label>
+                          <div className="h-10 flex rounded-[9px] border border-[#EAECEF] dark:border-slate-700 focus-within:border-[#7C6AF2] overflow-hidden bg-white dark:bg-slate-800/50 transition-colors">
+                            <span className="flex items-center px-3 bg-[#F8F9FB] dark:bg-slate-800 border-r border-[#EAECEF] dark:border-slate-700 text-[#949BA8] text-[12.5px] font-medium shrink-0">
+                              {portalHost}/
+                            </span>
+                            <input
+                              type="text"
+                              value={workspaceData.slug || ''}
+                              onChange={e => setWorkspaceData({ ...workspaceData, slug: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '') })}
+                              required
+                              className="h-full flex-1 px-3 text-[12.5px] font-medium text-[#14151A] dark:text-white bg-transparent outline-none min-w-0"
+                            />
+                          </div>
+                          <p className={HELPER_CLASS}>Used for public portal URLs. Letters, numbers, hyphens, and underscores only.</p>
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <label className="text-[12px] font-semibold text-[#14151A] dark:text-slate-300">Default Media Endpoint</label>
+                            <span className="text-[11px] font-semibold text-[#16A34A]">
+                              {connectionSettings?.cpanel_upload_url ? 'cPanel Ready' : isSupabaseConfigured ? 'Supabase Storage' : 'Local Demo'}
+                            </span>
+                          </div>
+                          <div className="h-10 rounded-[9px] border border-[#EAECEF] dark:border-slate-700 bg-[#F8F9FB] dark:bg-slate-800/40 px-3 flex items-center text-[12px] font-medium text-[#14151A] dark:text-slate-300 truncate">
+                            {connectionSettings?.cpanel_upload_url || 'Managed Supabase Media Assets Bucket'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-4">
+                        <div>
+                          <h2 className="text-[15px] font-bold text-[#14151A] dark:text-white">Brand Logo &amp; Mark</h2>
+                          <p className="text-[12px] text-[#666D7C] dark:text-slate-400 mt-0.5">
+                            Displayed in the sidebar header, shared campaign briefs, and PDF exports.
+                          </p>
+                        </div>
+
+                        <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-800/40 p-4 flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-12 h-12 rounded-xl bg-[#18181B] text-white flex items-center justify-center overflow-hidden shrink-0 font-bold text-sm">
+                              {workspaceData.logo_url ? (
+                                <img src={workspaceData.logo_url} alt="Logo" className="w-full h-full object-cover" />
+                              ) : (
+                                (workspaceData.name || 'MF').slice(0, 2).toUpperCase()
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-[13.5px] font-bold text-[#14151A] dark:text-white truncate">
+                                {workspaceData.name || 'Workspace'}
+                              </p>
+                              <p className="text-[11.5px] text-[#666D7C] dark:text-slate-400">
+                                {workspaceData.logo_url ? 'Custom brand asset active' : 'Dark monogram fallback'}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className={LABEL_CLASS}>Logo Asset URL</label>
+                          <input
+                            type="url"
+                            value={workspaceData.logo_url || ''}
+                            onChange={e => setWorkspaceData({ ...workspaceData, logo_url: e.target.value })}
+                            placeholder="https://example.com/logo.webp"
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* SEO & Open Graph Metadata Card */}
+                    <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <h2 className="text-[15px] font-bold text-[#14151A] dark:text-white">SEO &amp; Open Graph Metadata</h2>
+                          <p className="text-[12px] text-[#666D7C] dark:text-slate-400 mt-0.5">
+                            Controls search indexing and social link previews when sharing public portal pages.
+                          </p>
+                        </div>
+                        <button
+                          type="submit"
+                          disabled={isSaving || !workspaceData.name || !workspaceData.slug}
+                          className={SAVE_BTN_CLASS}
+                        >
+                          {isSaving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+                          Save Workspace Changes
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 xl:grid-cols-[1.1fr_0.9fr] gap-5 items-start">
+                        <div className="space-y-3.5">
+                          <div>
+                            <label className={LABEL_CLASS}>SEO Title (Head)</label>
+                            <input
+                              type="text"
+                              value={workspaceData.seo_title || ''}
+                              onChange={e => setWorkspaceData({ ...workspaceData, seo_title: e.target.value })}
+                              placeholder="e.g. MediaFlow Pro — Creative Ops & Campaign Workspace"
+                              className={INPUT_CLASS}
+                            />
+                          </div>
+
+                          <div>
+                            <label className={LABEL_CLASS}>SEO Meta Description</label>
+                            <textarea
+                              value={workspaceData.seo_description || ''}
+                              onChange={e => setWorkspaceData({ ...workspaceData, seo_description: e.target.value })}
+                              placeholder="Centralized publication planning, AI brainstorming, and multi-channel review workflows..."
+                              rows={3}
+                              className="w-full rounded-[9px] border border-[#EAECEF] bg-white px-3 py-2.5 text-[13px] text-[#14151A] focus:border-[#7C6AF2] focus:outline-none dark:border-slate-700 dark:bg-slate-800/50 dark:text-white transition-colors resize-y"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className={LABEL_CLASS}>Favicon URL</label>
+                              <div className="flex gap-2">
+                                <input
+                                  type="url"
+                                  value={workspaceData.seo_favicon_url || ''}
+                                  onChange={e => setWorkspaceData({ ...workspaceData, seo_favicon_url: e.target.value })}
+                                  placeholder="https://.../favicon.ico"
+                                  className={INPUT_CLASS}
+                                />
+                                <label className="h-10 px-3 rounded-[9px] border border-[#EAECEF] dark:border-slate-700 bg-[#F8F9FB] dark:bg-slate-800 hover:bg-[#F4F5F7] text-[12px] font-semibold text-[#14151A] dark:text-white flex items-center justify-center shrink-0 cursor-pointer">
+                                  {isUploadingFavicon ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+                                  <input type="file" accept=".ico,.png,.svg" className="hidden" onChange={handleFaviconUpload} disabled={isUploadingFavicon} />
+                                </label>
+                              </div>
+                            </div>
+
+                            <div>
+                              <label className={LABEL_CLASS}>OG Image URL</label>
+                              <div className="flex gap-2">
+                                <input
+                                  type="url"
+                                  value={workspaceData.seo_og_image_url || ''}
+                                  onChange={e => setWorkspaceData({ ...workspaceData, seo_og_image_url: e.target.value })}
+                                  placeholder="https://.../og-cover.jpg"
+                                  className={INPUT_CLASS}
+                                />
+                                <label className="h-10 px-3 rounded-[9px] border border-[#EAECEF] dark:border-slate-700 bg-[#F8F9FB] dark:bg-slate-800 hover:bg-[#F4F5F7] text-[12px] font-semibold text-[#14151A] dark:text-white flex items-center justify-center shrink-0 cursor-pointer">
+                                  {isUploadingOgImage ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+                                  <input type="file" accept="image/*" className="hidden" onChange={handleOgImageUpload} disabled={isUploadingOgImage} />
+                                </label>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Live Link Preview matching X08RDg */}
+                        <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-800/40 p-4 space-y-2.5">
+                          <p className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#949BA8]">Live Link Preview</p>
+                          <div className="rounded-xl bg-[#18181B] overflow-hidden border border-black/10 min-h-[112px] p-4 flex flex-col justify-between relative">
+                            {workspaceData.seo_og_image_url && (
+                              <img src={workspaceData.seo_og_image_url} alt="OG preview" className="absolute inset-0 w-full h-full object-cover opacity-35" />
+                            )}
+                            <div className="relative z-10">
+                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#27272A]/90 text-[10.5px] font-semibold text-[#E4E4E7]">
+                                og:image • 1200×630
+                              </span>
+                            </div>
+                            <p className="relative z-10 text-[15px] font-bold text-white truncate mt-6">
+                              {workspaceData.name || 'MediaFlow Pro Workspace'}
+                            </p>
+                          </div>
+                          <div className="text-[11.5px] font-medium text-[#4338CA] dark:text-indigo-400 truncate">
+                            {portalUrl}
+                          </div>
+                          <div className="text-[13.5px] font-bold text-[#14151A] dark:text-white leading-snug">
+                            {workspaceData.seo_title || `${workspaceData.name || 'MediaFlow Pro'} — Creative Ops & Campaign Workspace`}
+                          </div>
+                          <p className="text-[11.5px] text-[#666D7C] dark:text-slate-400 leading-relaxed line-clamp-2">
+                            {workspaceData.seo_description || 'Centralized publication planning, AI brainstorming, and multi-channel review workflows for media teams.'}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
+
+            {/* TAB 3: NOTIFICATIONS (Pendev LQWNk) */}
+            {activeTab === 'notifications' && (
+              <div className="animate-in fade-in w-full">
+                <form onSubmit={handleSavePreferences} className="space-y-4">
+                  {/* Card 1: Delivery Methods */}
+                  <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3.5">
+                    <div>
+                      <h2 className="text-[15px] font-bold text-[#14151A] dark:text-white">Delivery Methods</h2>
+                      <p className="text-[12px] text-[#666D7C] dark:text-slate-400 mt-0.5">
+                        Choose how workspace alerts reach you across desktop, mobile PWA, and email.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                      <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-800/40 p-4 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[13.5px] font-bold text-[#14151A] dark:text-white">In-App Notifications</span>
+                            <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 text-[10.5px] font-semibold text-[#15803D]">
+                              Always On
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setPreferences({ ...preferences, in_app_notifications: !preferences.in_app_notifications })}
+                            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${preferences.in_app_notifications ? 'bg-[#18181B] dark:bg-[#7C6AF2]' : 'bg-[#D5D9E2] dark:bg-slate-700'}`}
+                          >
+                            <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${preferences.in_app_notifications ? 'translate-x-6' : 'translate-x-1'}`} />
+                          </button>
+                        </div>
+                        <p className="text-[12px] text-[#666D7C] dark:text-slate-400">
+                          Instant toast alerts, live bell feed, and sidebar unread badge inside MediaFlow Pro.
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-800/40 p-4 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className={`text-[13.5px] font-bold ${hasStandardPlan ? 'text-[#14151A] dark:text-white' : 'text-[#666D7C]'}`}>
+                              Email Notifications
+                            </span>
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 text-[10.5px] font-semibold text-[#666D7C]">
+                              {!hasStandardPlan && <Lock size={10} />} {hasStandardPlan ? 'Standard+' : 'Locked'}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!hasStandardPlan}
+                            onClick={() => setPreferences({ ...preferences, email_notifications: !preferences.email_notifications })}
+                            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 cursor-pointer ${preferences.email_notifications && hasStandardPlan ? 'bg-[#18181B] dark:bg-[#7C6AF2]' : 'bg-[#D5D9E2] dark:bg-slate-700'}`}
+                          >
+                            <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${preferences.email_notifications && hasStandardPlan ? 'translate-x-6' : 'translate-x-1'}`} />
+                          </button>
+                        </div>
+                        <p className="text-[12px] text-[#666D7C] dark:text-slate-400">
+                          Actionable review digests sent directly to {session?.user?.email || 'your account email'}.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Card 2: Notification Triggers */}
+                  <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div>
-                        <label className={LABEL_CLASS}>Hero Title</label>
-                        <input 
-                          type="text" 
+                        <h2 className="text-[15px] font-bold text-[#14151A] dark:text-white">Notification Triggers</h2>
+                        <p className="text-[12px] text-[#666D7C] dark:text-slate-400 mt-0.5">
+                          Fine-tune alerts for campaigns, task ownership, client reviews, and comment threads.
+                        </p>
+                      </div>
+                      <span className="inline-flex items-center self-start px-2.5 py-1 rounded-full bg-[#DCFCE7] text-[#15803D] text-[11px] font-semibold shrink-0">
+                        {enabledTriggersCount} / 5 Triggers Enabled
+                      </span>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {[
+                        { key: 'campaign_updates', title: 'Campaign Updates', desc: 'New campaign briefs and status shifts across active campaigns.', tag: 'Instant' },
+                        { key: 'task_assignments', title: 'Task Assignments', desc: 'When team leads assign a task or move production deadlines.', tag: 'Instant + Inbox' },
+                        { key: 'review_requests', title: 'Review Requests', desc: 'Approval gates awaiting sign-off from Editorial, Design, or PR leads.', tag: 'High Priority' },
+                        { key: 'comments_mentions', title: 'Comments & Mentions', desc: 'Direct @mentions on campaign tasks, brainstorming nodes, and assets.', tag: 'Real-time' },
+                        { key: 'approval_updates', title: 'Approval Workflow Updates', desc: 'Stage changes, revision notes, and publishing approvals.', tag: 'Workflow' },
+                      ].map((item) => {
+                        const checked = Boolean((preferences as any)[item.key]);
+                        return (
+                          <div key={item.key} className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-800/40 px-4 py-3 flex items-center justify-between gap-4">
+                            <div className="min-w-0">
+                              <p className="text-[13px] font-semibold text-[#14151A] dark:text-white">{item.title}</p>
+                              <p className="text-[11.5px] text-[#666D7C] dark:text-slate-400 truncate">{item.desc}</p>
+                            </div>
+                            <div className="flex items-center gap-2.5 shrink-0">
+                              <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 text-[10.5px] font-semibold text-[#666D7C]">
+                                {item.tag}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setPreferences({ ...preferences, [item.key]: !checked })}
+                                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${checked ? 'bg-[#18181B] dark:bg-[#7C6AF2]' : 'bg-[#D5D9E2] dark:bg-slate-700'}`}
+                              >
+                                <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${checked ? 'translate-x-6' : 'translate-x-1'}`} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Card 3: Weekly Digest */}
+                  <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h3 className={`text-[14px] font-bold ${hasProPlan ? 'text-[#14151A] dark:text-white' : 'text-[#666D7C]'}`}>
+                          Weekly Summary Digest
+                        </h3>
+                        {!hasProPlan && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F4F5F7] text-[#666D7C] text-[10.5px] font-semibold">
+                            <Lock size={10} /> Pro Plan
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[12px] text-[#666D7C] dark:text-slate-400 mt-0.5">
+                        A weekly email summarizing workspace activity, completed deliverables, and schedule velocity.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0 justify-between sm:justify-end">
+                      <button
+                        type="button"
+                        disabled={!hasProPlan}
+                        onClick={() => setPreferences({ ...preferences, weekly_summary: !preferences.weekly_summary })}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 cursor-pointer ${preferences.weekly_summary && hasProPlan ? 'bg-[#18181B] dark:bg-[#7C6AF2]' : 'bg-[#D5D9E2] dark:bg-slate-700'}`}
+                      >
+                        <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${preferences.weekly_summary && hasProPlan ? 'translate-x-6' : 'translate-x-1'}`} />
+                      </button>
+                      <button type="submit" disabled={isSaving} className={SAVE_BTN_CLASS}>
+                        {isSaving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+                        Save Preferences
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            {/* TAB 4: APPEARANCE (Pendev mpxAh) */}
+            {activeTab === 'appearance' && (
+              <div className="animate-in fade-in w-full space-y-4">
+                {/* Top 2-Col: Theme & Density + Primary Accent Color */}
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
+                  <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+                    <div>
+                      <h2 className="text-[15px] font-bold text-[#14151A] dark:text-white">Theme &amp; Workspace Density</h2>
+                      <p className="text-[12px] text-[#666D7C] dark:text-slate-400 mt-0.5">
+                        Select color mode and layout density for creative dashboards.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2.5">
+                      {(['light', 'dark', 'system'] as const).map(t => {
+                        const active = theme === t;
+                        return (
+                          <button
+                            type="button"
+                            key={t}
+                            onClick={() => handleThemeChange(t)}
+                            className={`rounded-xl border p-2.5 text-left transition-all cursor-pointer ${active
+                              ? 'border-[#18181B] dark:border-[#7C6AF2] bg-[#F8F9FB] dark:bg-indigo-950/30 ring-1 ring-[#18181B] dark:ring-[#7C6AF2]'
+                              : 'border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#CBD5E1]'
+                              }`}
+                          >
+                            <div className={`theme-preview-swatch h-11 rounded-lg border border-[#EAECEF] dark:border-slate-700 p-1.5 flex flex-col justify-between mb-2 overflow-hidden relative ${t === 'dark' ? 'bg-[#18181B]' : t === 'system' ? 'bg-gradient-to-r from-white from-50% to-[#18181B] to-50%' : 'bg-white'
+                              }`}>
+                              <div className={`theme-preview-swatch h-1.5 w-3/4 rounded-full ${t === 'dark' ? 'bg-[#27272A]' : 'bg-[#E2E8F0]'}`} />
+                              <div className={`theme-preview-swatch h-2 w-1/2 rounded-full ${t === 'dark' ? 'bg-[#A1A1AA]' : t === 'system' ? 'bg-[#7C6AF2]' : 'bg-[#18181B]'
+                                }`} />
+                            </div>
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-[11.5px] sm:text-[12px] font-semibold capitalize text-[#14151A] dark:text-white truncate">
+                                {t === 'system' ? (
+                                  <>
+                                    <span className="sm:hidden">System</span>
+                                    <span className="hidden sm:inline">{`System (${systemPrefersDark ? 'Dark' : 'Light'})`}</span>
+                                  </>
+                                ) : t}
+                              </span>
+                              {active && <Check size={13} className="text-[#18181B] dark:text-[#7C6AF2] shrink-0" />}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-800/40 px-3.5 py-3 flex items-center justify-between gap-3">
+                        <div>
+                          <p className="text-[12.5px] font-semibold text-[#14151A] dark:text-white">Compact Mode</p>
+                          <p className="text-[11px] text-[#666D7C] dark:text-slate-400">Tighten card padding &amp; kanban card density</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCompactModeToggle(!compactMode)}
+                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${compactMode ? 'bg-[#18181B] dark:bg-[#7C6AF2]' : 'bg-[#D5D9E2] dark:bg-slate-700'}`}
+                        >
+                          <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${compactMode ? 'translate-x-6' : 'translate-x-1'}`} />
+                        </button>
+                      </div>
+
+                      <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-800/40 px-3.5 py-3 flex items-center justify-between gap-3">
+                        <div>
+                          <p className="text-[12.5px] font-semibold text-[#14151A] dark:text-white">Floating Countdown Timer</p>
+                          <p className="text-[11px] text-[#666D7C] dark:text-slate-400">Enable focus timer widget across workspace views</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={toggleFloatingTimer}
+                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${isFloatingTimerOpen ? 'bg-[#18181B] dark:bg-[#7C6AF2]' : 'bg-[#D5D9E2] dark:bg-slate-700'}`}
+                        >
+                          <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${isFloatingTimerOpen ? 'translate-x-6' : 'translate-x-1'}`} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-4">
+                    <div>
+                      <h2 className="text-[15px] font-bold text-[#14151A] dark:text-white">Primary Accent Color</h2>
+                      <p className="text-[12px] text-[#666D7C] dark:text-slate-400 mt-0.5">
+                        Applied to focus rings, progress meters, and active campaign highlights.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {['#7c6af2', '#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#ec4899'].map(color => {
+                        const selected = themeColor.toLowerCase() === color.toLowerCase();
+                        return (
+                          <button
+                            type="button"
+                            key={color}
+                            onClick={() => handleAccentColorChange(color)}
+                            className={`w-9 h-9 rounded-full flex items-center justify-center transition-transform hover:scale-110 cursor-pointer ${selected ? 'ring-2 ring-offset-2 ring-[#18181B] dark:ring-white dark:ring-offset-slate-900' : ''}`}
+                            style={{ backgroundColor: color }}
+                          >
+                            {selected && <Check size={14} className="text-white" strokeWidth={2.5} />}
+                          </button>
+                        );
+                      })}
+                      <label className="relative w-9 h-9 rounded-full border border-[#EAECEF] dark:border-slate-700 bg-[#F8F9FB] dark:bg-slate-800 flex items-center justify-center cursor-pointer hover:scale-105 transition-transform" title="Pick Custom Hex Color">
+                        <Palette size={14} className="text-[#666D7C]" />
+                        <input
+                          type="color"
+                          value={themeColor}
+                          onChange={(e) => handleAccentColorChange(e.target.value)}
+                          className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-800/40 p-3.5 space-y-2.5">
+                      <p className="text-[10.5px] font-bold uppercase tracking-[0.06em] text-[#949BA8]">
+                        LIVE TOKEN PREVIEW • {themeColor.toUpperCase()} {resolvedAccentLabel}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className="px-2.5 py-1 rounded-full text-[11px] font-semibold border"
+                          style={{ backgroundColor: `${themeColor}14`, borderColor: `${themeColor}45`, color: themeColor }}
+                        >
+                          Active Tab
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full bg-[#F4F5F7] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 text-[#14151A] dark:text-slate-200 text-[11px] font-semibold">
+                          AI Draft Ready
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full bg-[#DCFCE7] dark:bg-emerald-950/60 text-[#15803D] dark:text-emerald-300 text-[11px] font-semibold">
+                          On Schedule
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 rounded-full bg-[#EAECEF] dark:bg-slate-700 overflow-hidden">
+                        <div className="h-full w-2/3 rounded-full transition-colors" style={{ backgroundColor: themeColor }} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Public Landing Showcase Configuration Card */}
+                <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5">
+                  <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 pb-4 border-b border-[#EAECEF] dark:border-slate-800">
+                    <div className="min-w-0 space-y-1">
+                      <h2 className="text-[15px] font-bold text-[#14151A] dark:text-white">
+                        Public Landing Showcase Configuration
+                      </h2>
+                      <p className="text-[12px] text-[#666D7C] dark:text-slate-400 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                        <span>Customize hero layout, copy, and header navigation for</span>
+                        <a
+                          href={portalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-medium text-[#7C6AF2] dark:text-[#A594FF] hover:underline break-all"
+                        >
+                          {portalUrl}
+                          <ExternalLink size={11} className="shrink-0" />
+                        </a>
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <div className="inline-flex items-center p-1 rounded-xl bg-[#F4F5F7] dark:bg-slate-800/80 border border-[#EAECEF] dark:border-slate-700/80 gap-1">
+                        {[
+                          { id: 'split', label: 'Split showcase' },
+                          { id: 'default', label: 'Balanced hero' },
+                          { id: 'minimalist', label: 'Minimalist' },
+                        ].map((tpl) => {
+                          const active = landingPageConfig.template === tpl.id;
+                          return (
+                            <button
+                              type="button"
+                              key={tpl.id}
+                              onClick={() => updateLandingPageConfig({ template: tpl.id as any })}
+                              className={`px-3 py-1.5 rounded-lg text-[11.5px] font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                                active
+                                  ? 'bg-[#18181B] text-white dark:bg-[#7C6AF2] shadow-xs'
+                                  : 'text-[#666D7C] dark:text-slate-300 hover:text-[#14151A] dark:hover:text-white'
+                              }`}
+                            >
+                              {tpl.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={resetLandingPageConfig}
+                        className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-xl border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-800/60 text-[11.5px] font-semibold text-[#666D7C] dark:text-slate-300 hover:text-[#14151A] dark:hover:text-white hover:bg-[#F8F9FB] dark:hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
+                      >
+                        <RotateCcw size={12} /> Reset
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 xl:grid-cols-[1.15fr_0.85fr] gap-6 items-start">
+                    {/* Left Column: Copy & Navigation Links */}
+                    <div className="space-y-4">
+                      <div>
+                        <label className={LABEL_CLASS}>Hero Headline</label>
+                        <input
+                          type="text"
                           value={landingPageConfig.heroTitle}
                           onChange={(e) => updateLandingPageConfig({ heroTitle: e.target.value })}
                           className={INPUT_CLASS}
-                          placeholder="Tell the story your visitors should see first"
+                          placeholder="Orchestrate Every Campaign, Review & Publication in One Flow"
                         />
                       </div>
 
                       <div>
                         <label className={LABEL_CLASS}>Hero Subtitle</label>
-                        <textarea 
+                        <textarea
                           value={landingPageConfig.heroSubtitle}
                           onChange={(e) => updateLandingPageConfig({ heroSubtitle: e.target.value })}
-                          className={`${INPUT_CLASS} min-h-[120px] resize-y py-3`}
-                          placeholder="Explain the value in one concise paragraph"
+                          rows={3}
+                          className="w-full rounded-[9px] border border-[#EAECEF] bg-white px-3 py-2 text-[13px] text-[#14151A] focus:border-[#7C6AF2] focus:outline-none dark:border-slate-700 dark:bg-slate-800/50 dark:text-white transition-colors resize-y leading-relaxed"
+                          placeholder="Explain the workspace value in one concise paragraph"
                         />
                       </div>
-                    </div>
 
-                    <div>
-                      <div className="flex items-center justify-between gap-3 mb-3">
-                        <div>
-                          <label className={LABEL_CLASS}>Navigation links</label>
-                          <p className="text-xs text-slate-500">
-                            These links appear in the landing page header and mobile drawer.
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={addLandingPageLink}
-                          className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-slate-800 transition-colors dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100"
-                        >
-                          <Plus size={14} />
-                          Add link
-                        </button>
-                      </div>
-
-                      <div className="space-y-3">
-                        {landingPageLinks.length > 0 ? landingPageLinks.map((link, index) => (
-                          <div
-                            key={`${link.label}-${index}`}
-                            className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/40 p-3 sm:p-4"
-                          >
-                            <div className="flex items-center justify-between gap-2 mb-3">
-                              <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                                <Link2 size={13} />
-                                Link {index + 1}
-                              </div>
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => moveLandingPageLink(index, -1)}
-                                  disabled={index === 0}
-                                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
-                                  aria-label="Move link up"
-                                >
-                                  <ChevronUp size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => moveLandingPageLink(index, 1)}
-                                  disabled={index === landingPageLinks.length - 1}
-                                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
-                                  aria-label="Move link down"
-                                >
-                                  <ChevronDown size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => removeLandingPageLink(index)}
-                                  className="p-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-rose-900/40 dark:bg-rose-950/20 dark:hover:bg-rose-950/35"
-                                  aria-label="Remove link"
-                                >
-                                  <X size={14} />
-                                </button>
-                              </div>
-                            </div>
-                            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                              <input
-                                type="text"
-                                value={link.label}
-                                onChange={(e) => updateLandingPageLink(index, 'label', e.target.value)}
-                                className={INPUT_CLASS}
-                                placeholder="Link label"
-                              />
-                              <input
-                                type="text"
-                                value={link.href}
-                                onChange={(e) => updateLandingPageLink(index, 'href', e.target.value)}
-                                className={INPUT_CLASS}
-                                placeholder="#section or /page"
-                              />
-                            </div>
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <label className="text-[12px] font-semibold text-[#14151A] dark:text-slate-200">
+                              Navigation Links
+                            </label>
+                            <p className="text-[11px] text-[#666D7C] dark:text-slate-400">
+                              Header menu items shown on your public landing page ({landingPageLinks.length}/8)
+                            </p>
                           </div>
-                        )) : (
-                          <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/70 dark:bg-slate-900/30 p-5 text-sm text-slate-500">
-                            No links yet. Add one so visitors can jump straight to the sections you want to highlight.
+                          <button
+                            type="button"
+                            onClick={addLandingPageLink}
+                            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white text-[11.5px] font-semibold transition-colors shrink-0 cursor-pointer"
+                          >
+                            <Plus size={13} /> Add link
+                          </button>
+                        </div>
+
+                        {landingPageLinks.length > 0 ? (
+                          <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-950/40 overflow-hidden divide-y divide-[#EAECEF] dark:divide-slate-800/80">
+                            <div className="hidden sm:grid sm:grid-cols-[1fr_1fr_92px] gap-2.5 px-3 py-2 text-[10.5px] font-bold uppercase tracking-[0.06em] text-[#666D7C] dark:text-slate-400 bg-[#F4F5F7]/70 dark:bg-slate-900/80">
+                              <span>Menu Label</span>
+                              <span>Target Path / Anchor</span>
+                              <span className="text-right">Order</span>
+                            </div>
+                            {landingPageLinks.map((link, index) => (
+                              <div
+                                key={index}
+                                className="p-2.5 sm:px-3 sm:py-2 grid grid-cols-1 sm:grid-cols-[1fr_1fr_92px] gap-2 items-center"
+                              >
+                                <input
+                                  type="text"
+                                  value={link.label}
+                                  onChange={(e) => updateLandingPageLink(index, 'label', e.target.value)}
+                                  className="h-8 w-full rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-[12.5px] text-[#14151A] dark:text-white focus:border-[#7C6AF2] focus:outline-none transition-colors"
+                                  placeholder="Label (e.g. Features)"
+                                />
+                                <input
+                                  type="text"
+                                  value={link.href}
+                                  onChange={(e) => updateLandingPageLink(index, 'href', e.target.value)}
+                                  className="h-8 w-full rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-[12.5px] font-mono text-[#14151A] dark:text-slate-200 focus:border-[#7C6AF2] focus:outline-none transition-colors"
+                                  placeholder="#section or /page"
+                                />
+                                <div className="flex items-center gap-1 justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() => moveLandingPageLink(index, -1)}
+                                    disabled={index === 0}
+                                    className="h-7 w-7 flex items-center justify-center rounded-md border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-800 text-[#666D7C] dark:text-slate-300 hover:text-[#14151A] dark:hover:text-white hover:bg-[#F4F5F7] dark:hover:bg-slate-700 disabled:opacity-35 transition-colors cursor-pointer"
+                                    aria-label="Move link up"
+                                  >
+                                    <ChevronUp size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => moveLandingPageLink(index, 1)}
+                                    disabled={index === landingPageLinks.length - 1}
+                                    className="h-7 w-7 flex items-center justify-center rounded-md border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-800 text-[#666D7C] dark:text-slate-300 hover:text-[#14151A] dark:hover:text-white hover:bg-[#F4F5F7] dark:hover:bg-slate-700 disabled:opacity-35 transition-colors cursor-pointer"
+                                    aria-label="Move link down"
+                                  >
+                                    <ChevronDown size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => removeLandingPageLink(index)}
+                                    className="h-7 w-7 flex items-center justify-center rounded-md border border-[#FECACA] dark:border-rose-900/60 bg-[#FEF2F2] dark:bg-rose-950/50 text-[#DC2626] dark:text-rose-400 hover:bg-[#FEE2E2] dark:hover:bg-rose-900/60 transition-colors cursor-pointer"
+                                    aria-label="Remove link"
+                                  >
+                                    <X size={13} />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="rounded-xl border border-dashed border-[#EAECEF] dark:border-slate-700 p-4 text-xs text-[#666D7C] dark:text-slate-400 text-center">
+                            No navigation links configured yet. Click &ldquo;Add link&rdquo; above to add one.
                           </div>
                         )}
                       </div>
                     </div>
-                  </div>
-                </div>
 
-                <div className={SETTINGS_INNER_SECTION}>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4">Productivity Tools</h3>
-                  <div className="flex items-center justify-between">
-                     <div>
-                        <p className="font-semibold text-slate-900 dark:text-white text-sm">Floating Countdown Timer</p>
-                        <p className="text-xs text-slate-500">Enable a floating timer widget to help manage your time and focus sessions.</p>
-                     </div>
-                     <button type="button" 
-                        onClick={toggleFloatingTimer}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none ${isFloatingTimerOpen ? 'bg-indigo-600' : 'bg-slate-200 dark:bg-slate-700'}`}
-                      >
-                         <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${isFloatingTimerOpen ? 'translate-x-6' : 'translate-x-1'}`} />
-                      </button>
-                   </div>
-               </div>
-               
-               {/* UI Preview Card */}
-               <div className="pt-6">
-                 <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-                   <Eye size={14} />
-                   Preview
-                 </h3>
-                 <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden select-none">
-                    <div className={`border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex items-center gap-3 ${compactMode ? 'p-2' : 'p-4'}`}>
-                       <div className="w-3 h-3 rounded-full bg-rose-400" />
-                       <div className="w-3 h-3 rounded-full bg-amber-400" />
-                       <div className="w-3 h-3 rounded-full bg-emerald-400" />
-                    </div>
-                    <div className={`flex ${compactMode ? 'p-4 gap-4' : 'p-6 gap-6'}`}>
-                       <div className="w-48 space-y-3 hidden sm:block">
-                          <div className="h-8 rounded-lg bg-slate-100 dark:bg-slate-800 w-full" />
-                          <div className="h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/20 w-3/4" />
-                          <div className="h-8 rounded-lg bg-slate-100 dark:bg-slate-800 w-5/6" />
-                       </div>
-                       <div className="flex-1 space-y-4">
-                          <div className={`h-6 rounded bg-slate-200 dark:bg-slate-700 w-1/3`} />
-                          <div className={`space-y-2 ${compactMode ? 'mt-2' : ''}`}>
-                             <div className={`${compactMode ? 'h-3' : 'h-4'} rounded bg-slate-100 dark:bg-slate-800 w-full`} />
-                             <div className={`${compactMode ? 'h-3' : 'h-4'} rounded bg-slate-100 dark:bg-slate-800 w-5/6`} />
-                             <div className={`${compactMode ? 'h-3' : 'h-4'} rounded bg-slate-100 dark:bg-slate-800 w-4/6`} />
-                          </div>
-                          <div className={`${compactMode ? 'h-8' : 'h-10'} rounded-xl bg-indigo-600 w-32 mt-4`} />
-                       </div>
-                    </div>
-                 </div>
-               </div>
-               
-            </div>
-          </div>
-        )}
-
-        {/* TAB 5: INTEGRATIONS */}
-        {activeTab === 'integrations' && (
-          <div className="animate-in fade-in w-full">
-            <div className="mb-8 flex items-start gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-900/20 dark:text-indigo-400">
-                <Blocks size={24} />
-              </div>
-              <div>
-                <h2 className="text-2xl font-bold text-slate-950 dark:text-white">Integrations</h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Review connected services and configuration status.</p>
-              </div>
-            </div>
-            
-            <div className={`space-y-4 ${SETTINGS_FORM_WIDTH}`}>
-               {integrations && Object.entries(integrations).map(([key, data]: [string, any]) => {
-                  const isConnected = data.status === 'Connected' || data.status === 'Configured';
-                  
-                  return (
-                    <React.Fragment key={key}>
-                      <div className={`${SETTINGS_INNER_SECTION} flex flex-col sm:flex-row sm:items-center justify-between gap-4`}>
-                         <div className="flex items-center gap-4">
-                            <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-xl shrink-0 ${isConnected ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30' : 'bg-slate-100 text-slate-400 dark:bg-slate-800'}`}>
-                               {key === 'supabase' ? <Database size={24} /> : 
-                                key === 'gemini' ? '✨' : 
-                                key === 'realtime' ? <RefreshCw size={24} /> : 
-                                key === 'storage' ? <Download size={24} /> : 
-                                <Blocks size={24} />}
-                            </div>
-                            <div>
-                               <h4 className="font-bold text-slate-900 dark:text-white capitalize">{key.replace(/([A-Z])/g, ' $1').trim()}</h4>
-                               <p className="text-xs text-slate-500">{data.description}</p>
-                            </div>
-                         </div>
-                         
-                         <div className="flex items-center gap-3 w-full sm:w-auto mt-3 sm:mt-0">
-                           {key === 'gemini' ? (
-                              <form 
-                                onSubmit={handleSavePreferences} 
-                                className="flex items-center gap-2 w-full sm:w-auto"
-                              >
-                                 {isConnected && preferences.gemini_api_key ? (
-                                    <>
-                                      <div className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 rounded-md text-[11px] font-bold uppercase tracking-wide border border-emerald-200 dark:border-emerald-500/20 shadow-sm">
-                                        <Database size={12} />
-                                        CONNECTED
-                                      </div>
-                                      <button
-                                        type="button"
-                                        onClick={async () => {
-                                          const newPrefs = { ...preferences, gemini_api_key: '' };
-                                          setPreferences(newPrefs);
-                                          if (activeWorkspace?.id) {
-                                            try {
-                                              await settingsService.updateUserPreferences(activeWorkspace.id, newPrefs);
-                                              const [refreshed, aiServiceStatus] = await Promise.all([
-                                                settingsService.getUserPreferences(activeWorkspace.id),
-                                                settingsService.getAiServiceStatus(activeWorkspace.id)
-                                              ]);
-                                              setPreferences(refreshed);
-                                              setIntegrations(settingsService.getIntegrationStatus(refreshed, aiServiceStatus));
-                                              showToast.success('API Key disconnected');
-                                            } catch {
-                                              showToast.error('Failed to disconnect API Key');
-                                            }
-                                          }
-                                        }}
-                                        className="h-9 px-4 bg-rose-50 hover:bg-rose-100 text-rose-600 dark:bg-rose-900/20 dark:hover:bg-rose-900/40 dark:text-rose-400 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ml-2"
-                                      >
-                                        Remove
-                                      </button>
-                                    </>
-                                 ) : (
-                                    <>
-                                      <input 
-                                        type="password"
-                                        placeholder="Enter API Key"
-                                        value={preferences.gemini_api_key || ''}
-                                        onChange={e => setPreferences({...preferences, gemini_api_key: e.target.value})}
-                                        className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs flex-1 sm:w-48 outline-none focus:border-indigo-500 dark:text-white"
-                                      />
-                                      <button 
-                                        type="submit" 
-                                        disabled={isSaving}
-                                        className="h-9 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-colors disabled:opacity-50 whitespace-nowrap"
-                                      >
-                                        {isSaving ? 'Saving...' : 'Connect'}
-                                      </button>
-                                    </>
-                                 )}
-                              </form>
-                           ) : (
-                              <div className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                                isConnected ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-slate-100 text-slate-500 dark:bg-slate-800'
-                              }`}>
-                                 {data.status}
-                              </div>
-                           )}
-                         </div>
+                    {/* Right Column: Live Template Mini Browser Preview */}
+                    <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-800/40 p-4 space-y-3 xl:sticky xl:top-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#666D7C] dark:text-slate-400">
+                          {landingPageConfig.template === 'default'
+                            ? 'Balanced Hero'
+                            : landingPageConfig.template === 'split'
+                              ? 'Split Showcase'
+                              : 'Minimalist'}{' '}
+                          Preview
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-700 text-[10.5px] font-semibold text-[#666D7C] dark:text-slate-300">
+                          <Eye size={11} /> {compactMode ? 'Compact' : 'Comfortable'}
+                        </span>
                       </div>
 
-                      {key === 'gemini' && isConnected && (
-                        <div className="mt-2 p-5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
-                          <div className="flex items-center justify-between mb-4">
-                            <div>
-                              <h5 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                                <Key size={16} className="text-indigo-600 dark:text-indigo-400" />
-                                Activate Relay API
-                              </h5>
-                              <p className="text-xs text-slate-500 mt-1">Add backup API keys. If one key hits the rate limit (429), the system will seamlessly switch to the next key.</p>
+                      {/* Mini Portal Window */}
+                      <div className="rounded-xl border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden shadow-xs">
+                        {/* Mini Topbar with Live Nav Links */}
+                        <div className="px-3.5 py-2 border-b border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-950/60 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: themeColor }}
+                            />
+                            <span className="text-[10.5px] font-bold text-[#14151A] dark:text-white truncate">
+                              {workspaceData.name || 'Workspace'}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 overflow-hidden">
+                            {landingPageLinks.slice(0, 3).map((l, idx) => (
+                              <span
+                                key={idx}
+                                className="px-1.5 py-0.5 rounded text-[9.5px] font-medium text-[#666D7C] dark:text-slate-300 bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 truncate max-w-[68px]"
+                              >
+                                {l.label || 'Link'}
+                              </span>
+                            ))}
+                            {landingPageLinks.length > 3 && (
+                              <span className="text-[9.5px] font-semibold text-[#949BA8] shrink-0">
+                                +{landingPageLinks.length - 3}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Template Body */}
+                        <div
+                          className={`p-4 flex gap-3.5 ${
+                            landingPageConfig.template === 'split'
+                              ? 'flex-col sm:flex-row items-stretch'
+                              : 'flex-col items-center text-center'
+                          }`}
+                        >
+                          <div className={`flex-1 space-y-2 min-w-0 ${landingPageConfig.template === 'split' ? '' : 'max-w-md mx-auto'}`}>
+                            <p className="text-[13px] leading-snug font-bold text-[#14151A] dark:text-white line-clamp-2">
+                              {landingPageConfig.heroTitle || workspaceData.name || 'MediaFlow Pro Workspace'}
+                            </p>
+                            <p className="text-[11px] leading-relaxed text-[#666D7C] dark:text-slate-400 line-clamp-3">
+                              {landingPageConfig.heroSubtitle ||
+                                'Manage content schedules, approvals, and asset library in one place.'}
+                            </p>
+                            <div
+                              className={`pt-1.5 flex items-center gap-2 ${
+                                landingPageConfig.template === 'split' ? 'justify-start' : 'justify-center'
+                              }`}
+                            >
+                              <span
+                                className="inline-flex items-center px-3 py-1 rounded-lg text-white text-[11px] font-semibold shadow-xs"
+                                style={{ backgroundColor: themeColor }}
+                              >
+                                Open Portal
+                              </span>
+                              <span className="px-2 py-1 rounded-lg border border-[#EAECEF] dark:border-slate-700 text-[10px] font-semibold text-[#666D7C] dark:text-slate-300">
+                                Live Workspace
+                              </span>
                             </div>
-                            <label className="relative inline-flex items-center cursor-pointer">
-                              <input 
-                                type="checkbox" 
-                                className="sr-only peer"
-                                checked={preferences.gemini_relay_enabled || false}
-                                onChange={(e) => {
-                                  const enabled = e.target.checked;
-                                  const newPrefs = { ...preferences, gemini_relay_enabled: enabled, gemini_relay_keys: preferences.gemini_relay_keys || [] };
-                                  setPreferences(newPrefs);
-                                }}
-                              />
-                              <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 dark:peer-focus:ring-indigo-800 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-slate-600 peer-checked:bg-indigo-600"></div>
-                            </label>
                           </div>
 
-                          {preferences.gemini_relay_enabled && (
-                            <div className="space-y-3 mt-4">
-                              <div className="flex items-center justify-between">
-                                <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                                  Backup Keys ({preferences.gemini_relay_key_count || 0} stored, {(preferences.gemini_relay_keys?.length || 0)} new)
-                                </span>
+                          {landingPageConfig.template !== 'minimalist' && (
+                            <div
+                              className={`rounded-lg border border-[#EAECEF] dark:border-slate-700/80 bg-[#F8F9FB] dark:bg-slate-800/70 p-2.5 flex flex-col justify-between gap-2 shrink-0 ${
+                                landingPageConfig.template === 'split' ? 'w-full sm:w-36' : 'w-full mt-1'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1.5">
+                                <span className="h-1.5 w-10 rounded-full bg-[#D5D9E2] dark:bg-slate-600" />
+                                <span
+                                  className="h-2 w-2 rounded-full"
+                                  style={{ backgroundColor: themeColor }}
+                                />
                               </div>
-                              
-                              {(preferences.gemini_relay_keys || []).map((relayKey, idx) => (
-                                <div key={idx} className="flex items-center gap-2">
-                                  <div className="flex-1 relative">
-                                    <input
-                                      type="password"
-                                      value={relayKey}
-                                      onChange={(e) => {
-                                        const newKeys = [...(preferences.gemini_relay_keys || [])];
-                                        newKeys[idx] = e.target.value;
-                                        setPreferences({ ...preferences, gemini_relay_keys: newKeys });
-                                      }}
-                                      placeholder="Enter backup Gemini API Key"
-                                      className="w-full h-9 pl-3 pr-10 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs outline-none focus:border-indigo-500 dark:text-white"
-                                    />
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const newKeys = [...(preferences.gemini_relay_keys || [])];
-                                      newKeys.splice(idx, 1);
-                                      setPreferences({ ...preferences, gemini_relay_keys: newKeys });
-                                    }}
-                                    className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg transition-colors"
-                                  >
-                                    <X size={16} />
-                                  </button>
-                                </div>
-                              ))}
-
-                              <div className="flex items-center gap-3 pt-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const currentKeys = preferences.gemini_relay_keys || [];
-                                    if (currentKeys.length < 10) {
-                                      setPreferences({ ...preferences, gemini_relay_keys: [...currentKeys, ''] });
-                                    }
-                                  }}
-                                  disabled={(preferences.gemini_relay_keys?.length || 0) >= 10}
-                                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 rounded-lg transition-colors disabled:opacity-50"
-                                >
-                                  <Plus size={14} /> Add Backup Key
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={handleSavePreferences}
-                                  disabled={isSaving}
-                                  className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors disabled:opacity-50 ml-auto"
-                                >
-                                  {isSaving ? 'Saving...' : 'Save Configuration'}
-                                </button>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <div className="h-6 rounded bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-700" />
+                                <div className="h-6 rounded bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-700" />
                               </div>
+                              <div className="h-2 w-3/4 rounded-full bg-[#E4E7EC] dark:bg-slate-700" />
                             </div>
                           )}
                         </div>
-                      )}
-                    </React.Fragment>
-                  );
-               })}
+                      </div>
 
-               {/* Custom SMTP Email Configuration */}
-               {isAdmin && (
-                 <div className="mt-8 pt-8 border-t border-slate-200 dark:border-slate-800">
-                   <div className="mb-6">
-                     <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                       <Mail size={20} className="text-indigo-600 dark:text-indigo-400" />
-                       Custom SMTP Email Server
-                     </h3>
-                     <p className="text-sm text-slate-500 mt-1">Configure your own SMTP server to send workspace notifications (e.g., Task Assigned, Access Alerts). Credentials are encrypted.</p>
-                   </div>
-                   
-                   <form onSubmit={handleSaveSmtp} className={`${SETTINGS_INNER_SECTION} space-y-6`}>
-                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                       <div>
-                         <label className={LABEL_CLASS}>SMTP Host</label>
-                         <input 
-                           type="text" 
-                           required
-                           placeholder="smtp.example.com"
-                           value={smtpConfig.host}
-                           onChange={e => setSmtpConfig({...smtpConfig, host: e.target.value})}
-                           className={INPUT_CLASS}
-                         />
-                       </div>
-                       <div>
-                         <label className={LABEL_CLASS}>SMTP Port</label>
-                         <input 
-                           type="text" 
-                           required
-                           placeholder="465 or 587"
-                           value={smtpConfig.port}
-                           onChange={e => setSmtpConfig({...smtpConfig, port: e.target.value})}
-                           className={INPUT_CLASS}
-                         />
-                       </div>
-                       <div>
-                         <label className={LABEL_CLASS}>SMTP Username</label>
-                         <input 
-                           type="text" 
-                           required
-                           placeholder="noreply@example.com"
-                           value={smtpConfig.user}
-                           onChange={e => setSmtpConfig({...smtpConfig, user: e.target.value})}
-                           className={INPUT_CLASS}
-                         />
-                       </div>
-                       <div>
-                         <label className={LABEL_CLASS}>SMTP Password</label>
-                         <input 
-                           type="password" 
-                           required
-                           placeholder="••••••••"
-                           value={smtpConfig.pass}
-                           onChange={e => setSmtpConfig({...smtpConfig, pass: e.target.value})}
-                           className={INPUT_CLASS}
-                         />
-                       </div>
-                       <div>
-                         <label className={LABEL_CLASS}>From Name</label>
-                         <input 
-                           type="text" 
-                           required
-                           placeholder="My Company System"
-                           value={smtpConfig.fromName}
-                           onChange={e => setSmtpConfig({...smtpConfig, fromName: e.target.value})}
-                           className={INPUT_CLASS}
-                         />
-                       </div>
-                       <div>
-                         <label className={LABEL_CLASS}>From Email</label>
-                         <input 
-                           type="email" 
-                           required
-                           placeholder="noreply@example.com"
-                           value={smtpConfig.fromEmail}
-                           onChange={e => setSmtpConfig({...smtpConfig, fromEmail: e.target.value})}
-                           className={INPUT_CLASS}
-                         />
-                       </div>
-                     </div>
-                     
-                     <div className="flex items-center gap-3 pt-2">
-                       <input 
-                         type="checkbox" 
-                         id="smtp-secure"
-                         checked={smtpConfig.secure}
-                         onChange={e => setSmtpConfig({...smtpConfig, secure: e.target.checked})}
-                         className="w-4 h-4 text-indigo-600 rounded border-slate-300"
-                       />
-                       <label htmlFor="smtp-secure" className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                         Use SSL/TLS (Secure Connection)
-                       </label>
-                     </div>
-
-                     <div className="flex items-center justify-end gap-3 pt-6 border-t border-slate-200 dark:border-slate-700">
-                        <button 
-                          type="button"
-                          onClick={handleTestSmtp}
-                          disabled={isTestingSmtp || !smtpConfig.host}
-                          className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-bold transition-colors disabled:opacity-50 flex items-center gap-2"
+                      <div className="pt-1 flex items-center justify-between gap-2 text-[11px] text-[#666D7C] dark:text-slate-400">
+                        <span>{landingPageLinks.length} navigation links active</span>
+                        <a
+                          href={portalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-[#7C6AF2] dark:text-[#A594FF] hover:underline"
                         >
-                          {isTestingSmtp ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
-                          Test Connection
-                        </button>
-                        <button 
-                          type="submit"
-                          disabled={isSavingSmtp}
-                          className="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-bold transition-colors disabled:opacity-50 flex items-center gap-2"
-                        >
-                          {isSavingSmtp ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                          Save SMTP Config
-                        </button>
-                     </div>
-                   </form>
-                 </div>
-               )}
-            </div>
-          </div>
-        )}
-
-        {/* TAB 6: DANGER ZONE */}
-        {activeTab === 'danger' && (
-          <div className="animate-in fade-in w-full">
-            <div className="mb-8 flex items-start gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-900/20 dark:text-rose-400">
-                <AlertTriangle size={24} />
-              </div>
-              <div>
-                <h2 className="text-2xl font-bold text-slate-950 dark:text-white">Danger Zone</h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Review sensitive workspace and account actions. Destructive changes require the correct role and confirmation.</p>
-              </div>
-            </div>
-            
-            <div className={`space-y-6 border border-rose-200 dark:border-rose-900/50 rounded-2xl p-6 bg-rose-50/30 dark:bg-rose-950/10 ${SETTINGS_FORM_WIDTH}`}>
-               
-               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-rose-100 dark:border-rose-900/30">
-                  <div className="flex-1 sm:pr-4">
-                    <h4 className="font-bold text-slate-900 dark:text-white">Export Workspace Data</h4>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">Download all campaigns, tasks, and media assets in a single JSON file for backup.</p>
-                  </div>
-                  <button type="button" 
-                    onClick={handleExportData}
-                    disabled={isExporting}
-                    className="w-full sm:w-auto justify-center shrink-0 h-10 px-4 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-bold border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 flex items-center gap-2"
-                  >
-                    {isExporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-                    {isExporting ? 'Exporting...' : 'Export Data'}
-                  </button>
-               </div>
-               
-               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-rose-100 dark:border-rose-900/30">
-                  <div className="flex-1 sm:pr-4">
-                    <h4 className="font-bold text-slate-900 dark:text-white">Import Workspace Data</h4>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">Restore data from a JSON backup file. This will safely overwrite existing matching records.</p>
-                  </div>
-                  <label className={`w-full sm:w-auto justify-center shrink-0 h-10 px-4 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-bold border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2 ${isExporting ? 'opacity-50 cursor-not-allowed pointer-events-none' : 'cursor-pointer'}`}>
-                    <input 
-                      type="file" 
-                      accept=".json" 
-                      className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        if (!activeWorkspace?.id) return;
-                        
-                        setIsExporting(true); // Re-use loading state
-                        try {
-                          const text = await file.text();
-                          await exportService.importWorkspaceData(activeWorkspace.id, text);
-                          showToast.success('Data imported successfully!');
-                          // Trigger a reload to show imported data
-                          setTimeout(() => window.location.reload(), 1500);
-                        } catch (err: any) {
-                          showToast.error(err.message || 'Failed to import data');
-                        } finally {
-                          setIsExporting(false);
-                          e.target.value = ''; // Reset input
-                        }
-                      }}
-                      disabled={isExporting}
-                    />
-                    {isExporting ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
-                    {isExporting ? 'Importing...' : 'Import Data'}
-                  </label>
-               </div>
-               
-               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-rose-100 dark:border-rose-900/30">
-                  <div className="flex-1 sm:pr-4">
-                    <h4 className="font-bold text-slate-900 dark:text-white">Transfer Ownership</h4>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">Transfer full admin rights to another user. You will be demoted to an Admin.</p>
-                  </div>
-                  <button type="button" 
-                    onClick={() => setShowTransferModal(true)}
-                    disabled={role !== 'owner'}
-                    className="w-full sm:w-auto justify-center shrink-0 h-10 px-4 bg-white dark:bg-slate-800 text-rose-600 dark:text-rose-400 rounded-lg text-sm font-bold border border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-900/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                  >
-                    Transfer
-                  </button>
-               </div>
-               
-               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-rose-100 dark:border-rose-900/30">
-                  <div className="flex-1 sm:pr-4">
-                    <h4 className="font-bold text-rose-600 dark:text-rose-500">Delete Workspace</h4>
-                    <p className="text-xs text-rose-500/70 mt-1 leading-relaxed">Permanently remove this workspace and all its data. Owner confirmation is required before continuing.</p>
-                  </div>
-                  <button type="button" 
-                    onClick={() => setShowDeleteWorkspaceModal(true)}
-                    disabled={role !== 'owner'}
-                    className="w-full sm:w-auto justify-center shrink-0 h-10 px-4 bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 rounded-lg text-sm font-bold border border-rose-200 dark:border-rose-800 hover:bg-rose-200 dark:hover:bg-rose-900/50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center transition-colors">
-                    Delete Workspace
-                  </button>
-               </div>
-
-               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pt-2">
-                  <div className="flex-1 sm:pr-4">
-                    <h4 className="font-bold text-rose-600 dark:text-rose-500">Delete Account</h4>
-                    <p className="text-xs text-rose-500/70 mt-1 leading-relaxed">Permanently remove your profile, memberships, and personal activity. Transfer any workspaces you own before continuing.</p>
-                  </div>
-                  <button type="button"
-                    onClick={handleOpenDeleteAccountModal}
-                    className="w-full sm:w-auto justify-center shrink-0 h-10 px-4 bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 rounded-lg text-sm font-bold border border-rose-200 dark:border-rose-800 hover:bg-rose-200 dark:hover:bg-rose-900/50 transition-colors flex items-center gap-2"
-                  >
-                    <AlertTriangle size={16} />
-                    Delete Account
-                  </button>
-               </div>
-             </div>
-           </div>
-         )}
-
-        {/* TAB 7: SYSTEM LOGS */}
-        {activeTab === 'system_logs' && (
-          <div className="animate-in fade-in w-full">
-            <div className="mb-8 flex items-start gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                <Terminal size={24} />
-              </div>
-              <div>
-                <h2 className="text-2xl font-bold text-slate-950 dark:text-white">System Debug Logs</h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Review recorded errors, navigation traces, and key workspace events. Visible to Owners &amp; Admins only.</p>
-              </div>
-            </div>
-            
-            <SystemLogsTab />
-          </div>
-        )}
-
-      </div>
-      </div>
-
-      {/* Transfer Ownership Modal */}
-      {showTransferModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-6 space-y-4">
-              <div className="w-12 h-12 bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 rounded-full flex items-center justify-center mb-4">
-                <AlertTriangle size={24} />
-              </div>
-              <h3 className="text-xl font-bold text-slate-900 dark:text-white">Transfer Ownership</h3>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                Are you sure you want to transfer the ownership of <strong>{workspaceData.name}</strong>? You will lose Owner privileges and be demoted to an Admin. This action cannot be easily undone.
-              </p>
-              
-              <div className="space-y-3 mt-4">
-                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Select New Owner</label>
-                <select
-                  value={transferToUserId}
-                  onChange={(e) => setTransferToUserId(e.target.value)}
-                  className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500 text-sm dark:text-white"
-                >
-                  <option value="">-- Select Member --</option>
-                  {workspaceMembers
-                    .filter(m => m.user_id !== profile?.id)
-                    .map(m => (
-                      <option key={m.user_id} value={m.user_id}>
-                        {m.profiles?.full_name} ({m.profiles?.email})
-                      </option>
-                    ))
-                  }
-                </select>
-              </div>
-
-              <div className="space-y-3 mt-4">
-                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Type workspace name to confirm</label>
-                <input
-                  type="text"
-                  value={transferConfirmText}
-                  onChange={(e) => setTransferConfirmText(e.target.value)}
-                  placeholder={workspaceData.name}
-                  className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500 text-sm dark:text-white"
-                />
-              </div>
-
-            </div>
-            <div className="p-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-700 flex gap-3">
-              <button type="button"
-                onClick={() => {
-                  setShowTransferModal(false);
-                  setTransferToUserId('');
-                  setTransferConfirmText('');
-                }}
-                className="flex-1 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
-              >
-                Cancel
-              </button>
-              <button type="button"
-                onClick={handleTransferOwnership}
-                disabled={!transferToUserId || transferConfirmText !== workspaceData.name || isTransferring}
-                className="flex-1 px-4 py-2 text-sm font-semibold text-white bg-rose-600 rounded-xl hover:bg-rose-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {isTransferring ? <Loader2 size={16} className="animate-spin" /> : null}
-                Transfer
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Delete Workspace Modal */}
-      {showDeleteWorkspaceModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-rose-200 dark:border-rose-900/50 w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-6 space-y-4">
-              <div className="w-12 h-12 bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 rounded-full flex items-center justify-center mb-4">
-                <AlertTriangle size={24} />
-              </div>
-              <h3 className="text-xl font-bold text-slate-900 dark:text-white">Delete Workspace</h3>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                Deleting a workspace means deleting all data permanently. This action cannot be undone.
-              </p>
-              
-              <div className="space-y-3 mt-4">
-                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Type workspace name to confirm</label>
-                <input
-                  type="text"
-                  value={deleteWorkspaceConfirmText}
-                  onChange={(e) => setDeleteWorkspaceConfirmText(e.target.value)}
-                  placeholder={workspaceData.name}
-                  className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500 text-sm dark:text-white"
-                />
-              </div>
-            </div>
-            <div className="p-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-700 flex gap-3">
-              <button type="button"
-                onClick={() => {
-                  setShowDeleteWorkspaceModal(false);
-                  setDeleteWorkspaceConfirmText('');
-                }}
-                className="flex-1 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
-              >
-                Cancel
-              </button>
-              <button type="button"
-                onClick={handleDeleteWorkspace}
-                disabled={deleteWorkspaceConfirmText !== workspaceData.name || isDeletingWorkspace}
-                className="flex-1 px-4 py-2 text-sm font-semibold text-white bg-rose-600 rounded-xl hover:bg-rose-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {isDeletingWorkspace ? <Loader2 size={16} className="animate-spin" /> : null}
-                Delete Workspace
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Delete Account Modal */}
-      {showDeleteAccountModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-rose-200 dark:border-rose-900/50 w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-6 space-y-4">
-              <div className="w-12 h-12 bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 rounded-full flex items-center justify-center mb-4">
-                <AlertTriangle size={24} />
-              </div>
-              <h3 className="text-xl font-bold text-slate-900 dark:text-white">Delete Account</h3>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                This will remove your personal profile and workspace memberships. Type the confirmation phrase below to continue.
-              </p>
-
-              {deleteAccountImpact && (
-                <div className="space-y-3 mt-4 rounded-2xl border border-rose-200/80 dark:border-rose-900/40 bg-rose-50/50 dark:bg-rose-950/20 p-4">
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="rounded-xl bg-white/80 dark:bg-slate-900/60 border border-rose-100 dark:border-rose-900/30 p-3">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-rose-500/80">Owned</p>
-                      <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">{deleteAccountImpact.ownedWorkspaces.length}</p>
-                    </div>
-                    <div className="rounded-xl bg-white/80 dark:bg-slate-900/60 border border-rose-100 dark:border-rose-900/30 p-3">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-rose-500/80">Memberships</p>
-                      <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">{deleteAccountImpact.membershipCount}</p>
-                    </div>
-                    <div className="rounded-xl bg-white/80 dark:bg-slate-900/60 border border-rose-100 dark:border-rose-900/30 p-3">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-rose-500/80">Tasks</p>
-                      <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">{deleteAccountImpact.authoredTaskCount}</p>
+                          Preview Live Page <ExternalLink size={11} />
+                        </a>
+                      </div>
                     </div>
                   </div>
+                </div>
+              </div>
+            )}
 
-                  {ownedWorkspaces.length > 0 ? (
-                    <div className="rounded-xl border border-amber-200 bg-amber-50/80 dark:border-amber-900/40 dark:bg-amber-900/20 px-3 py-3">
-                      <p className="text-sm font-semibold text-amber-900 dark:text-amber-100">Transfer ownership first</p>
-                      <p className="mt-1 text-xs leading-relaxed text-amber-800/80 dark:text-amber-200/80">
-                        You still own {ownedWorkspaces.length} workspace{ownedWorkspaces.length > 1 ? 's' : ''}. Move them to another owner before deleting this account.
+            {/* TAB 5: INTEGRATIONS (Pendev UEQGz) */}
+            {activeTab === 'integrations' && (
+              <div className="animate-in fade-in w-full space-y-4">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {integrations && Object.entries(integrations).map(([key, data]: [string, any]) => {
+                    const isConnected = data.status === 'Connected' || data.status === 'Configured';
+                    const iconBoxClass =
+                      key === 'supabase' ? 'bg-[#ECFDF5] text-[#15803D]' :
+                        key === 'gemini' ? 'bg-[#F5F3FF] text-[#6D28D9]' :
+                          key === 'deepseek' ? 'bg-[#EFF6FF] text-[#2563EB]' :
+                            key === 'realtime' ? 'bg-[#EEF2FF] text-[#4338CA]' :
+                              'bg-[#EFF6FF] text-[#1D4ED8]';
+
+                    return (
+                      <div key={key} className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-3.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className={`w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0 ${iconBoxClass}`}>
+                              {key === 'supabase' ? <Database size={18} /> :
+                                key === 'gemini' ? <Sparkles size={18} /> :
+                                  key === 'deepseek' ? <Sparkles size={18} /> :
+                                    key === 'realtime' ? <Zap size={18} /> :
+                                      key === 'storage' ? <Upload size={18} /> :
+                                        <Blocks size={18} />}
+                            </div>
+                            <h3 className="text-[14px] font-bold text-[#14151A] dark:text-white capitalize truncate">
+                              {key === 'supabase' ? 'Supabase Database & Auth' :
+                                key === 'gemini' ? 'Gemini AI Creative Engine' :
+                                  key === 'deepseek' ? 'DeepSeek AI Engine' :
+                                    key === 'realtime' ? 'Realtime Collaborative Sync' :
+                                      key === 'storage' ? 'Media & Asset Storage CDN' :
+                                        key.replace(/([A-Z])/g, ' $1').trim()}
+                            </h3>
+                          </div>
+                          <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${isConnected
+                            ? 'bg-[#DCFCE7] text-[#15803D] dark:bg-emerald-950/50 dark:text-emerald-300'
+                            : 'bg-[#F4F5F7] text-[#666D7C] dark:bg-slate-800 dark:text-slate-400'
+                            }`}>
+                            {data.status}
+                          </span>
+                        </div>
+
+                        <p className="text-[12px] text-[#666D7C] dark:text-slate-400">{data.description}</p>
+
+                        <div className="rounded-[9px] border border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-800/40 p-3 text-[11.5px] text-[#14151A] dark:text-slate-300 space-y-1">
+                          {key === 'supabase' && (
+                            <>
+                              <div>Workspace Ref: {activeWorkspace?.slug || 'active'} • RLS Active</div>
+                              <div className="text-[#666D7C]">JWT Auth &amp; PostgREST schema synchronized</div>
+                            </>
+                          )}
+                          {key === 'gemini' && (
+                            <>
+                              <div>Free Tier: Gemini 4 Hydrogen, 3.5/3.1/2.5 Flash-Lite, 3.8/3.6 Flash, Gemma 4</div>
+                              <div className="text-[#666D7C]">
+                                API Key: {preferences.gemini_api_key ? 'Stored & encrypted in workspace' : 'Not connected yet'}
+                              </div>
+                            </>
+                          )}
+                          {key === 'deepseek' && (
+                            <>
+                              <div>Models: deepseek-flash (V4.1 Flash) &amp; deepseek-v4-pro (V4 Pro)</div>
+                              <div className="text-[#666D7C]">
+                                API Key: {isConnected ? 'Stored server-side in workspace vault' : 'Not connected yet'}
+                              </div>
+                            </>
+                          )}
+                          {key === 'realtime' && (
+                            <>
+                              <div>Subscriptions: tasks, campaigns, approvals, notifications</div>
+                              <div className="text-[#666D7C]">{workspaceMembers.length} members synced via WebSocket</div>
+                            </>
+                          )}
+                          {key === 'storage' && (
+                            <>
+                              <div>Endpoint: {connectionSettings?.cpanel_upload_url || 'Supabase Media Bucket'}</div>
+                              <div className="text-[#666D7C]">Automatic WebP asset delivery</div>
+                            </>
+                          )}
+                          {key !== 'supabase' && key !== 'gemini' && key !== 'deepseek' && key !== 'realtime' && key !== 'storage' && (
+                            <div>Edge functions &amp; background automation hooks ready</div>
+                          )}
+                        </div>
+
+                        {key === 'deepseek' && (
+                          <div className="space-y-2.5 pt-1">
+                            {isConnected ? (
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11.5px] text-[#666D7C]">Ready for Chat, Builder &amp; Brainstorming</span>
+                                <button
+                                  type="button"
+                                  disabled={isSavingDeepSeek}
+                                  onClick={async () => {
+                                    if (!activeWorkspace?.id) return;
+                                    setIsSavingDeepSeek(true);
+                                    try {
+                                      await settingsService.clearDeepSeekApiKey(activeWorkspace.id);
+                                      const aiServiceStatus = await settingsService.getAiServiceStatus(activeWorkspace.id);
+                                      const nextPrefs = { ...preferences, deepseek_configured: false };
+                                      setPreferences(nextPrefs);
+                                      setIntegrations(settingsService.getIntegrationStatus(nextPrefs, aiServiceStatus));
+                                      showToast.success('DeepSeek API Key disconnected');
+                                    } catch (err: any) {
+                                      showToast.error(err?.message || 'Failed to disconnect DeepSeek API Key');
+                                    } finally {
+                                      setIsSavingDeepSeek(false);
+                                    }
+                                  }}
+                                  className="h-9 px-3.5 rounded-[8px] border border-[#EAECEF] bg-white hover:bg-[#FEF2F2] text-[12px] font-semibold text-[#DC2626] transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  {isSavingDeepSeek ? 'Removing...' : 'Remove Key'}
+                                </button>
+                              </div>
+                            ) : (
+                              <form
+                                onSubmit={async (e) => {
+                                  e.preventDefault();
+                                  if (!activeWorkspace?.id) return;
+                                  if (deepseekApiKeyInput.trim().length < 10) {
+                                    showToast.error('Enter a valid DeepSeek API key');
+                                    return;
+                                  }
+                                  setIsSavingDeepSeek(true);
+                                  try {
+                                    await settingsService.saveDeepSeekApiKey(activeWorkspace.id, deepseekApiKeyInput.trim());
+                                    setDeepseekApiKeyInput('');
+                                    const aiServiceStatus = await settingsService.getAiServiceStatus(activeWorkspace.id);
+                                    const nextPrefs = { ...preferences, deepseek_configured: true };
+                                    setPreferences(nextPrefs);
+                                    setIntegrations(settingsService.getIntegrationStatus(nextPrefs, aiServiceStatus));
+                                    showToast.success('DeepSeek API Key connected securely');
+                                  } catch (err: any) {
+                                    showToast.error(err?.message || 'Failed to save DeepSeek API Key');
+                                  } finally {
+                                    setIsSavingDeepSeek(false);
+                                  }
+                                }}
+                                className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+                              >
+                                <input
+                                  type="password"
+                                  placeholder="Enter DeepSeek API Key (sk-...)"
+                                  value={deepseekApiKeyInput}
+                                  onChange={e => setDeepseekApiKeyInput(e.target.value)}
+                                  className="h-9 px-3 rounded-[8px] border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs flex-1 outline-none focus:border-[#7C6AF2] dark:text-white"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={isSavingDeepSeek}
+                                  className="h-9 px-4 bg-[#18181B] hover:bg-[#27272A] text-white rounded-[8px] text-[12px] font-semibold transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+                                >
+                                  {isSavingDeepSeek ? 'Saving...' : 'Connect'}
+                                </button>
+                              </form>
+                            )}
+                          </div>
+                        )}
+
+                        {key === 'gemini' && (
+                          <div className="space-y-3 pt-1">
+                            <div className="space-y-1.5">
+                              <label className="block text-[11.5px] font-semibold text-[#14151A] dark:text-slate-200">
+                                Active Default AI Model
+                              </label>
+                              <CustomSelect
+                                aria-label="Default AI Model"
+                                value={normalizeAiModelId(selectedAiModel || preferences.ai_model || DEFAULT_AI_MODEL)}
+                                onChange={async (e) => {
+                                  const nextModel = e.target.value;
+                                  const nextPrefs = { ...preferences, ai_model: nextModel };
+                                  setPreferences(nextPrefs);
+                                  setSelectedAiModel(nextModel);
+                                  if (activeWorkspace?.id) {
+                                    setSelectedAiModel(nextModel, activeWorkspace.id);
+                                  }
+                                  if (activeWorkspace?.id) {
+                                    try {
+                                      await settingsService.updateUserPreferences(activeWorkspace.id, nextPrefs);
+                                      const label = AI_MODEL_CATALOG.find(m => m.id === nextModel)?.label || nextModel;
+                                      showToast.success(`Default AI model updated to ${label}`);
+                                    } catch {
+                                      showToast.error('Failed to save model selection');
+                                    }
+                                  }
+                                }}
+                                className="w-full h-9 px-3 rounded-[8px] border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] font-medium text-[#14151A] dark:text-white"
+                              >
+                                <optgroup label="Google Gemini (Free Tier)">
+                                  {AI_MODEL_CATALOG.filter(m => m.provider === 'gemini').map(m => (
+                                    <option key={m.id} value={m.id}>
+                                      {m.label} ({m.id})
+                                    </option>
+                                  ))}
+                                </optgroup>
+                                <optgroup label="DeepSeek">
+                                  {AI_MODEL_CATALOG.filter(m => m.provider === 'deepseek').map(m => (
+                                    <option key={m.id} value={m.id}>
+                                      {m.label} ({m.id})
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              </CustomSelect>
+                            </div>
+                            <form onSubmit={handleSavePreferences} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                              {isConnected && preferences.gemini_api_key ? (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const newPrefs = { ...preferences, gemini_api_key: '' };
+                                    setPreferences(newPrefs);
+                                    if (activeWorkspace?.id) {
+                                      try {
+                                        await settingsService.updateUserPreferences(activeWorkspace.id, newPrefs);
+                                        const [refreshed, aiServiceStatus] = await Promise.all([
+                                          settingsService.getUserPreferences(activeWorkspace.id),
+                                          settingsService.getAiServiceStatus(activeWorkspace.id)
+                                        ]);
+                                        setPreferences(refreshed);
+                                        setIntegrations(settingsService.getIntegrationStatus(refreshed, aiServiceStatus));
+                                        showToast.success('API Key disconnected');
+                                      } catch {
+                                        showToast.error('Failed to disconnect API Key');
+                                      }
+                                    }
+                                  }}
+                                  className="h-9 px-3.5 rounded-[8px] border border-[#EAECEF] bg-white hover:bg-[#FEF2F2] text-[12px] font-semibold text-[#DC2626] transition-colors cursor-pointer"
+                                >
+                                  Remove Key
+                                </button>
+                              ) : (
+                                <>
+                                  <input
+                                    type="password"
+                                    placeholder="Enter Gemini API Key"
+                                    value={preferences.gemini_api_key || ''}
+                                    onChange={e => setPreferences({ ...preferences, gemini_api_key: e.target.value })}
+                                    className="h-9 px-3 rounded-[8px] border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs flex-1 outline-none focus:border-[#7C6AF2] dark:text-white"
+                                  />
+                                  <button type="submit" disabled={isSaving} className="h-9 px-4 bg-[#18181B] hover:bg-[#27272A] text-white rounded-[8px] text-[12px] font-semibold transition-colors disabled:opacity-50 cursor-pointer shrink-0">
+                                    {isSaving ? 'Saving...' : 'Connect'}
+                                  </button>
+                                </>
+                              )}
+                            </form>
+
+                            {isConnected && (
+                              <div className="pt-2.5 border-t border-[#EAECEF] dark:border-slate-800 space-y-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <div>
+                                    <p className="text-[12px] font-bold text-[#14151A] dark:text-white flex items-center gap-1.5">
+                                      <Key size={13} className="text-[#7C6AF2]" /> Activate Relay API
+                                    </p>
+                                    <p className="text-[11px] text-[#666D7C]">Automatic failover when rate limited (429).</p>
+                                  </div>
+                                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                                    <input
+                                      type="checkbox"
+                                      className="sr-only peer"
+                                      checked={preferences.gemini_relay_enabled || false}
+                                      onChange={(e) => {
+                                        const enabled = e.target.checked;
+                                        setPreferences({ ...preferences, gemini_relay_enabled: enabled, gemini_relay_keys: preferences.gemini_relay_keys || [] });
+                                      }}
+                                    />
+                                    <div className="w-10 h-5 bg-[#D5D9E2] rounded-full peer dark:bg-slate-700 peer-checked:bg-[#18181B] dark:peer-checked:bg-[#7C6AF2] after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5" />
+                                  </label>
+                                </div>
+
+                                {preferences.gemini_relay_enabled && (
+                                  <div className="space-y-2">
+                                    <div className="space-y-0.5">
+                                      <span className="text-[11px] font-medium text-[#666D7C] block">
+                                        Backup Keys ({preferences.gemini_relay_key_count || 0} stored)
+                                      </span>
+                                      <span className="text-[10px] text-[#949BA8] block">
+                                        Saving non-empty entries replaces the stored backup key list in full.
+                                      </span>
+                                    </div>
+                                    {(preferences.gemini_relay_keys || []).map((relayKey, idx) => (
+                                      <div key={idx} className="flex items-center gap-1.5">
+                                        <input
+                                          type="password"
+                                          value={relayKey}
+                                          onChange={(e) => {
+                                            const newKeys = [...(preferences.gemini_relay_keys || [])];
+                                            newKeys[idx] = e.target.value;
+                                            setPreferences({ ...preferences, gemini_relay_keys: newKeys });
+                                          }}
+                                          placeholder="Backup Gemini API Key"
+                                          className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-[#EAECEF] bg-white text-xs outline-none focus:border-[#7C6AF2]"
+                                        />
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const newKeys = [...(preferences.gemini_relay_keys || [])];
+                                            newKeys.splice(idx, 1);
+                                            setPreferences({ ...preferences, gemini_relay_keys: newKeys });
+                                          }}
+                                          className="p-1.5 text-[#949BA8] hover:text-[#DC2626] rounded-lg"
+                                        >
+                                          <X size={14} />
+                                        </button>
+                                      </div>
+                                    ))}
+                                    <div className="flex items-center gap-2 pt-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const currentKeys = preferences.gemini_relay_keys || [];
+                                          if (currentKeys.length < 10) setPreferences({ ...preferences, gemini_relay_keys: [...currentKeys, ''] });
+                                        }}
+                                        disabled={(preferences.gemini_relay_keys?.length || 0) >= 10}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-[#4338CA] bg-[#EEF2FF] rounded-lg cursor-pointer disabled:opacity-50"
+                                      >
+                                        <Plus size={12} /> Add Backup Key
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={handleSavePreferences}
+                                        disabled={isSaving}
+                                        className="ml-auto inline-flex items-center gap-1 px-3 py-1.5 text-[11px] font-semibold text-white bg-[#18181B] rounded-lg cursor-pointer disabled:opacity-50"
+                                      >
+                                        {isSaving ? 'Saving...' : 'Save Keys'}
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {integrations && (
+                  <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-[14.5px] font-bold text-[#14151A] dark:text-white">API Endpoints &amp; Integration Diagnostics</h3>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[11px] font-semibold shrink-0">
+                        {connectedIntegrationsCount} / {Object.keys(integrations).length} Services Ready
+                      </span>
+                    </div>
+                    <div className="space-y-2">
+                      {Object.entries(integrations).map(([key, data]: [string, any]) => {
+                        const ok = data.status === 'Connected' || data.status === 'Configured';
+                        return (
+                          <div key={key} className="rounded-[9px] border border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-800/40 px-3.5 py-2.5 flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-[12.5px] font-semibold text-[#14151A] dark:text-white capitalize">{key}</p>
+                              <p className="text-[11px] text-[#666D7C] dark:text-slate-400 truncate">{data.description}</p>
+                            </div>
+                            <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold shrink-0 ${ok ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#F4F5F7] text-[#666D7C]'}`}>
+                              {data.status}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {isAdmin && (
+                  <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+                    <div>
+                      <h3 className="text-[15px] font-bold text-[#14151A] dark:text-white flex items-center gap-2">
+                        <Mail size={17} className="text-[#7C6AF2]" />
+                        Custom SMTP Email Server
+                      </h3>
+                      <p className="text-[12px] text-[#666D7C] mt-0.5">
+                        Configure your own SMTP server to send workspace notifications. Credentials are encrypted.
                       </p>
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        {ownedWorkspaces.map(workspace => (
-                          <span key={workspace.id} className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-slate-900/80 border border-amber-200 dark:border-amber-900/40 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-100">
-                            {workspace.name}
+                    </div>
+
+                    <form onSubmit={handleSaveSmtp} className="space-y-4">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        <div>
+                          <label className={LABEL_CLASS}>SMTP Host</label>
+                          <input type="text" required placeholder="smtp.example.com" value={smtpConfig.host} onChange={e => setSmtpConfig({ ...smtpConfig, host: e.target.value })} className={INPUT_CLASS} />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>SMTP Port</label>
+                          <input type="text" required placeholder="465 or 587" value={smtpConfig.port} onChange={e => setSmtpConfig({ ...smtpConfig, port: e.target.value })} className={INPUT_CLASS} />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>SMTP Username</label>
+                          <input type="text" required placeholder="noreply@example.com" value={smtpConfig.user} onChange={e => setSmtpConfig({ ...smtpConfig, user: e.target.value })} className={INPUT_CLASS} />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>SMTP Password</label>
+                          <input type="password" required placeholder="••••••••" value={smtpConfig.pass} onChange={e => setSmtpConfig({ ...smtpConfig, pass: e.target.value })} className={INPUT_CLASS} />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>From Name</label>
+                          <input type="text" required placeholder="MediaFlow Pro" value={smtpConfig.fromName} onChange={e => setSmtpConfig({ ...smtpConfig, fromName: e.target.value })} className={INPUT_CLASS} />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>From Email</label>
+                          <input type="email" required placeholder="noreply@example.com" value={smtpConfig.fromEmail} onChange={e => setSmtpConfig({ ...smtpConfig, fromEmail: e.target.value })} className={INPUT_CLASS} />
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[#EAECEF] dark:border-slate-800">
+                        <label htmlFor="smtp-secure" className="flex items-center gap-2 text-[12.5px] font-medium text-[#14151A] dark:text-slate-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            id="smtp-secure"
+                            checked={smtpConfig.secure}
+                            onChange={e => setSmtpConfig({ ...smtpConfig, secure: e.target.checked })}
+                            className="w-4 h-4 text-[#7C6AF2] rounded border-[#EAECEF]"
+                          />
+                          Use SSL/TLS (Secure Connection)
+                        </label>
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+                          <button
+                            type="button"
+                            onClick={handleTestSmtp}
+                            disabled={isTestingSmtp || !smtpConfig.host}
+                            className="h-9 px-3.5 rounded-[8px] border border-[#EAECEF] bg-white hover:bg-[#F4F5F7] text-[12px] font-semibold text-[#14151A] disabled:opacity-50 inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 w-full sm:w-auto"
+                          >
+                            {isTestingSmtp ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                            Test Connection
+                          </button>
+                          <button type="submit" disabled={isSavingSmtp} className={SAVE_BTN_CLASS}>
+                            {isSavingSmtp ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                            Save SMTP
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB 6: DANGER ZONE (Pendev l9e7H) */}
+            {activeTab === 'danger' && (
+              <div className="animate-in fade-in w-full space-y-4">
+                <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] dark:bg-rose-950/20 dark:border-rose-900/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start sm:items-center gap-3">
+                    <div className="w-9 h-9 rounded-full bg-[#FEE2E2] text-[#DC2626] flex items-center justify-center shrink-0">
+                      <Shield size={17} />
+                    </div>
+                    <div>
+                      <h2 className="text-[13.5px] font-bold text-[#991B1B] dark:text-rose-200">
+                        Owner-Level Safeguards Active ({profileData.full_name || 'Member'})
+                      </h2>
+                      <p className="text-[12px] text-[#B91C1C] dark:text-rose-300 mt-0.5">
+                        Exporting, restoring, transferring ownership, or deleting {workspaceData.name || 'this workspace'} affects all {workspaceMembers.length} members.
+                      </p>
+                    </div>
+                  </div>
+                  <span className="self-start sm:self-center px-2.5 py-0.5 rounded-full bg-white border border-[#FECACA] text-[11px] font-semibold text-[#DC2626] shrink-0">
+                    Audit Logged
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-4">
+                    <div className="space-y-2.5">
+                      <h3 className="text-[15px] font-bold text-[#14151A] dark:text-white">Export Workspace Data (JSON)</h3>
+                      <p className="text-[12px] text-[#666D7C] dark:text-slate-400">
+                        Download a portable snapshot of campaigns, tasks, media metadata, templates, and channel configs.
+                      </p>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {['Campaigns', 'Tasks', `${workspaceMembers.length} Members`, 'Templates'].map(badge => (
+                          <span key={badge} className="px-2.5 py-0.5 rounded-full bg-[#F4F5F7] dark:bg-slate-800 text-[11px] font-semibold text-[#14151A] dark:text-slate-200">
+                            {badge}
                           </span>
                         ))}
                       </div>
                     </div>
-                  ) : (
-                    <p className="text-xs leading-relaxed text-rose-600/80 dark:text-rose-300/80">
-                      No owned workspaces found. You can proceed once you confirm the phrase below.
-                    </p>
-                  )}
-                </div>
-              )}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 pt-2 border-t border-[#EAECEF] dark:border-slate-800">
+                      <span className="text-[11.5px] text-[#949BA8] shrink-0">Full JSON archive</span>
+                      <button
+                        type="button"
+                        onClick={handleExportData}
+                        disabled={isExporting}
+                        className={SAVE_BTN_CLASS}
+                      >
+                        {isExporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                        {isExporting ? 'Exporting...' : 'Export Workspace JSON'}
+                      </button>
+                    </div>
+                  </div>
 
-              <div className="space-y-3 mt-4">
-                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Type confirmation phrase</label>
-                <input
-                  type="text"
-                  value={deleteAccountConfirmText}
-                  onChange={(e) => setDeleteAccountConfirmText(e.target.value)}
-                  placeholder={deleteAccountPhrase}
-                  className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500 text-sm dark:text-white"
-                />
+                  <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-4">
+                    <div className="space-y-2.5">
+                      <h3 className="text-[15px] font-bold text-[#14151A] dark:text-white">Import &amp; Restore Workspace Backup</h3>
+                      <p className="text-[12px] text-[#666D7C] dark:text-slate-400">
+                        Restore data from a previous MediaFlow JSON archive. Safely overwrites matching records.
+                      </p>
+                    </div>
+
+                    <label className={`rounded-xl border border-dashed border-[#D5D9E2] dark:border-slate-700 bg-[#F8F9FB] dark:bg-slate-800/40 p-4 flex items-center justify-center gap-2 text-[12px] font-medium text-[#666D7C] hover:border-[#7C6AF2] transition-colors ${isExporting ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}>
+                      <input
+                        type="file"
+                        accept=".json"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file || !activeWorkspace?.id) return;
+                          setIsExporting(true);
+                          try {
+                            const text = await file.text();
+                            await exportService.importWorkspaceData(activeWorkspace.id, text);
+                            showToast.success('Data imported successfully!');
+                            setTimeout(() => window.location.reload(), 1500);
+                          } catch (err: any) {
+                            showToast.error(err.message || 'Failed to import data');
+                          } finally {
+                            setIsExporting(false);
+                            e.target.value = '';
+                          }
+                        }}
+                        disabled={isExporting}
+                      />
+                      {isExporting ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
+                      {isExporting ? 'Importing JSON backup...' : 'Select workspace-backup.json to restore'}
+                    </label>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#FECACA] dark:border-rose-900/50 bg-white dark:bg-slate-900 p-5 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1">
+                    <div>
+                      <h3 className="text-[15px] font-bold text-[#991B1B] dark:text-rose-200">Critical &amp; Irreversible Actions</h3>
+                      <p className="text-[12px] text-[#666D7C] dark:text-slate-400 mt-0.5">
+                        Requires explicit confirmation and records an entry in System Logs.
+                      </p>
+                    </div>
+                    <span className="self-start sm:self-center px-2.5 py-0.5 rounded-full bg-[#FEE2E2] text-[11px] font-semibold text-[#DC2626] shrink-0">
+                      Confirmation Required
+                    </span>
+                  </div>
+
+                  <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-800/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h4 className="text-[13.5px] font-bold text-[#14151A] dark:text-white">Transfer Workspace Ownership</h4>
+                      <p className="text-[12px] text-[#666D7C] dark:text-slate-400 mt-0.5">
+                        Promote another workspace member to Owner. You will step down to Admin access.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowTransferModal(true)}
+                      disabled={role !== 'owner'}
+                      className="h-9 px-4 rounded-[8px] border border-[#FECACA] bg-white hover:bg-[#FEF2F2] text-[12.5px] font-semibold text-[#DC2626] disabled:opacity-45 disabled:cursor-not-allowed transition-colors shrink-0 cursor-pointer"
+                    >
+                      Transfer Ownership
+                    </button>
+                  </div>
+
+                  <div className="rounded-xl border border-[#FECACA] dark:border-rose-900/40 bg-[#FEF2F2] dark:bg-rose-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h4 className="text-[13.5px] font-bold text-[#991B1B] dark:text-rose-200">
+                        Delete {workspaceData.name || 'Workspace'}
+                      </h4>
+                      <p className="text-[12px] text-[#B91C1C] dark:text-rose-300 mt-0.5">
+                        Permanently destroy campaigns, tasks, approval trails, and media links. Owner confirmation required.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowDeleteWorkspaceModal(true)}
+                      disabled={role !== 'owner'}
+                      className="h-9 px-4 rounded-[8px] bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[12.5px] font-semibold disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1.5 transition-colors shrink-0 cursor-pointer"
+                    >
+                      <AlertTriangle size={14} /> Delete Workspace
+                    </button>
+                  </div>
+
+                  <div className="rounded-xl border border-[#FECACA] dark:border-rose-900/40 bg-[#FEF2F2]/70 dark:bg-rose-950/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h4 className="text-[13.5px] font-bold text-[#991B1B] dark:text-rose-200">Delete Account</h4>
+                      <p className="text-[12px] text-[#B91C1C] dark:text-rose-300 mt-0.5">
+                        Permanently remove your profile and memberships. Transfer any owned workspaces first.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleOpenDeleteAccountModal}
+                      className="h-9 px-4 rounded-[8px] border border-[#FECACA] dark:border-rose-800/60 bg-white dark:bg-rose-950/30 hover:bg-[#FEE2E2] dark:hover:bg-rose-900/40 text-[#DC2626] dark:text-rose-300 text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0 cursor-pointer"
+                    >
+                      <AlertTriangle size={14} /> Delete Account
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
-            <div className="p-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-700 flex gap-3">
-              <button type="button"
-                onClick={() => {
-                  setShowDeleteAccountModal(false);
-                  setDeleteAccountConfirmText('');
-                  setDeleteAccountImpact(null);
-                }}
-                className="flex-1 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
-              >
-                Cancel
-              </button>
-              <button type="button"
-                onClick={handleDeleteAccount}
-                disabled={deleteAccountConfirmText.trim().toUpperCase() !== deleteAccountPhrase || ownedWorkspaces.length > 0 || isDeletingAccount}
-                className="flex-1 px-4 py-2 text-sm font-semibold text-white bg-rose-600 rounded-xl hover:bg-rose-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {isDeletingAccount ? <Loader2 size={16} className="animate-spin" /> : null}
-                Delete Account
-              </button>
-            </div>
+            )}
+
+            {/* TAB 7: SYSTEM LOGS (Pendev gcvWr) */}
+            {activeTab === 'system_logs' && (
+              <div className="animate-in fade-in w-full">
+                <SystemLogsTab />
+              </div>
+            )}
+
           </div>
         </div>
-      )}
+
+        {/* Transfer Ownership Modal */}
+        {showTransferModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
+            <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
+              <div className="p-6 space-y-4">
+                <div className="w-12 h-12 bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 rounded-full flex items-center justify-center mb-4">
+                  <AlertTriangle size={24} />
+                </div>
+                <h3 className="text-[16px] font-bold text-[#14151A] dark:text-white">Transfer Ownership</h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  Are you sure you want to transfer the ownership of <strong>{workspaceData.name}</strong>? You will lose Owner privileges and be demoted to an Admin. This action cannot be easily undone.
+                </p>
+
+                <div className="space-y-3 mt-4">
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Select New Owner</label>
+                  <CustomSelect
+                    value={transferToUserId}
+                    onChange={(e) => setTransferToUserId(e.target.value)}
+                    className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500 text-sm dark:text-white"
+                  >
+                    <option value="">-- Select Member --</option>
+                    {workspaceMembers
+                      .filter(m => m.user_id !== profile?.id)
+                      .map(m => (
+                        <option key={m.user_id} value={m.user_id}>
+                          {m.profiles?.full_name} ({m.profiles?.email})
+                        </option>
+                      ))
+                    }
+                  </CustomSelect>
+                </div>
+
+                <div className="space-y-3 mt-4">
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Type workspace name to confirm</label>
+                  <input
+                    type="text"
+                    value={transferConfirmText}
+                    onChange={(e) => setTransferConfirmText(e.target.value)}
+                    placeholder={workspaceData.name}
+                    className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500 text-sm dark:text-white"
+                  />
+                </div>
+
+              </div>
+              <div className="p-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-700 flex gap-3">
+                <button type="button"
+                  onClick={() => {
+                    setShowTransferModal(false);
+                    setTransferToUserId('');
+                    setTransferConfirmText('');
+                  }}
+                  className="flex-1 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button type="button"
+                  onClick={handleTransferOwnership}
+                  disabled={!transferToUserId || transferConfirmText !== workspaceData.name || isTransferring}
+                  className="flex-1 px-4 py-2 text-sm font-semibold text-white bg-rose-600 rounded-xl hover:bg-rose-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {isTransferring ? <Loader2 size={16} className="animate-spin" /> : null}
+                  Transfer
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Delete Workspace Modal */}
+        {showDeleteWorkspaceModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
+            <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-rose-200 dark:border-rose-900/50 w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
+              <div className="p-6 space-y-4">
+                <div className="w-12 h-12 bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 rounded-full flex items-center justify-center mb-4">
+                  <AlertTriangle size={24} />
+                </div>
+                <h3 className="text-[16px] font-bold text-[#14151A] dark:text-white">Delete Workspace</h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  Deleting a workspace means deleting all data permanently. This action cannot be undone.
+                </p>
+
+                <div className="space-y-3 mt-4">
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Type workspace name to confirm</label>
+                  <input
+                    type="text"
+                    value={deleteWorkspaceConfirmText}
+                    onChange={(e) => setDeleteWorkspaceConfirmText(e.target.value)}
+                    placeholder={workspaceData.name}
+                    className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500 text-sm dark:text-white"
+                  />
+                </div>
+              </div>
+              <div className="p-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-700 flex gap-3">
+                <button type="button"
+                  onClick={() => {
+                    setShowDeleteWorkspaceModal(false);
+                    setDeleteWorkspaceConfirmText('');
+                  }}
+                  className="flex-1 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button type="button"
+                  onClick={handleDeleteWorkspace}
+                  disabled={deleteWorkspaceConfirmText !== workspaceData.name || isDeletingWorkspace}
+                  className="flex-1 px-4 py-2 text-sm font-semibold text-white bg-rose-600 rounded-xl hover:bg-rose-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {isDeletingWorkspace ? <Loader2 size={16} className="animate-spin" /> : null}
+                  Delete Workspace
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Delete Account Modal */}
+        {showDeleteAccountModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
+            <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-rose-200 dark:border-rose-900/50 w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
+              <div className="p-6 space-y-4">
+                <div className="w-12 h-12 bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 rounded-full flex items-center justify-center mb-4">
+                  <AlertTriangle size={24} />
+                </div>
+                <h3 className="text-[16px] font-bold text-[#14151A] dark:text-white">Delete Account</h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  This will remove your personal profile and workspace memberships. Type the confirmation phrase below to continue.
+                </p>
+
+                {deleteAccountImpact && (
+                  <div className="space-y-3 mt-4 rounded-2xl border border-rose-200/80 dark:border-rose-900/40 bg-rose-50/50 dark:bg-rose-950/20 p-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div className="rounded-xl bg-white/80 dark:bg-slate-900/60 border border-rose-100 dark:border-rose-900/30 p-3">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-rose-500/80">Owned</p>
+                        <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">{deleteAccountImpact.ownedWorkspaces.length}</p>
+                      </div>
+                      <div className="rounded-xl bg-white/80 dark:bg-slate-900/60 border border-rose-100 dark:border-rose-900/30 p-3">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-rose-500/80">Memberships</p>
+                        <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">{deleteAccountImpact.membershipCount}</p>
+                      </div>
+                      <div className="rounded-xl bg-white/80 dark:bg-slate-900/60 border border-rose-100 dark:border-rose-900/30 p-3">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-rose-500/80">Tasks</p>
+                        <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">{deleteAccountImpact.authoredTaskCount}</p>
+                      </div>
+                    </div>
+
+                    {ownedWorkspaces.length > 0 ? (
+                      <div className="rounded-xl border border-[#FED7AA] bg-[#FFEDD5]/80 dark:border-amber-900/40 dark:bg-amber-900/20 px-3 py-3">
+                        <p className="text-sm font-semibold text-amber-900 dark:text-amber-100">Transfer ownership first</p>
+                        <p className="mt-1 text-xs leading-relaxed text-amber-800/80 dark:text-amber-200/80">
+                          You still own {ownedWorkspaces.length} workspace{ownedWorkspaces.length > 1 ? 's' : ''}. Move them to another owner before deleting this account.
+                        </p>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {ownedWorkspaces.map(workspace => (
+                            <span key={workspace.id} className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-slate-900/80 border border-[#FED7AA] dark:border-amber-900/40 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-100">
+                              {workspace.name}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-xs leading-relaxed text-rose-600/80 dark:text-rose-300/80">
+                        No owned workspaces found. You can proceed once you confirm the phrase below.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div className="space-y-3 mt-4">
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Type confirmation phrase</label>
+                  <input
+                    type="text"
+                    value={deleteAccountConfirmText}
+                    onChange={(e) => setDeleteAccountConfirmText(e.target.value)}
+                    placeholder={deleteAccountPhrase}
+                    className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500 text-sm dark:text-white"
+                  />
+                </div>
+              </div>
+              <div className="p-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-700 flex gap-3">
+                <button type="button"
+                  onClick={() => {
+                    setShowDeleteAccountModal(false);
+                    setDeleteAccountConfirmText('');
+                    setDeleteAccountImpact(null);
+                  }}
+                  className="flex-1 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button type="button"
+                  onClick={handleDeleteAccount}
+                  disabled={deleteAccountConfirmText.trim().toUpperCase() !== deleteAccountPhrase || ownedWorkspaces.length > 0 || isDeletingAccount}
+                  className="flex-1 px-4 py-2 text-sm font-semibold text-white bg-rose-600 rounded-xl hover:bg-rose-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {isDeletingAccount ? <Loader2 size={16} className="animate-spin" /> : null}
+                  Delete Account
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

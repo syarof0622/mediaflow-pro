@@ -1,3 +1,4 @@
+import { CustomSelect } from '../ui/CustomSelect';
 import React, { useState, FormEvent, useEffect } from 'react';
 import { Project } from '../../types';
 import { X, Loader2, AlertCircle, Trash2 } from 'lucide-react';
@@ -88,7 +89,7 @@ export function CampaignSettingsModal({ project, onClose, onUpdate }: CampaignSe
                   type="text"
                   value={formData.name || ''}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                   placeholder="e.g. Q3 Summer Launch"
                   required
                 />
@@ -99,42 +100,42 @@ export function CampaignSettingsModal({ project, onClose, onUpdate }: CampaignSe
                 <textarea
                   value={formData.description || ''}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[80px] resize-none"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#7C6AF2] min-h-[80px] resize-none"
                   placeholder="Campaign goals and details..."
                 />
               </div>
               
               <div>
                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Status</label>
-                <select 
+                <CustomSelect 
                   value={formData.status || ''}
                   onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                 >
                   {statusOptions.map(o => <option key={o} value={o}>{o}</option>)}
-                </select>
+                </CustomSelect>
               </div>
 
               <div>
                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Health</label>
-                <select 
+                <CustomSelect 
                   value={formData.health || ''}
                   onChange={(e) => setFormData({ ...formData, health: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                 >
                     {healthOptions.map(o => <option key={o} value={o}>{o}</option>)}
-                </select>
+                </CustomSelect>
               </div>
 
               <div>
                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Privacy</label>
-                <select 
+                <CustomSelect 
                   value={formData.privacy || ''}
                   onChange={(e) => setFormData({ ...formData, privacy: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                 >
                     {privacyOptions.map(o => <option key={o} value={o}>{o}</option>)}
-                </select>
+                </CustomSelect>
               </div>
 
               <div>
@@ -143,7 +144,7 @@ export function CampaignSettingsModal({ project, onClose, onUpdate }: CampaignSe
                   type="date"
                   value={formData.start_date || ''}
                   onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                 />
               </div>
 
@@ -153,7 +154,7 @@ export function CampaignSettingsModal({ project, onClose, onUpdate }: CampaignSe
                   type="date"
                   value={formData.due_date || ''}
                   onChange={(e) => setFormData({ ...formData, due_date: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                 />
               </div>
 
@@ -199,7 +200,7 @@ export function CampaignSettingsModal({ project, onClose, onUpdate }: CampaignSe
               <button
                 type="submit"
                 disabled={isSaving}
-                className="px-6 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors flex items-center gap-2"
+                className="px-6 py-2 text-sm font-semibold text-white bg-[#18181B] hover:bg-[#27272A] rounded-lg transition-colors flex items-center gap-2"
               >
                 {isSaving && <Loader2 size={16} className="animate-spin" />}
                 Save Changes

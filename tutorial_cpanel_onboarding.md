@@ -137,7 +137,7 @@ Agar fitur pengiriman email (SMTP), manajemen tiket, dan verifikasi lisensi berj
 
    # URL Pusat Lisensi
    supabase secrets set LICENSE_SERVER_URL="https://license.mdrsh.web.id"
-   supabase secrets set CENTRAL_API_URL="https://management.mdrsh.web.id/functions/v1/receive-ticket"
+   supabase secrets set CENTRAL_API_URL="https://media.jtrends.web.id/functions/v1/receive-ticket"
    ```
 5. **Deploy Semua Functions:**
    ```bash

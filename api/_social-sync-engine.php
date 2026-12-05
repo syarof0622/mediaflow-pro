@@ -1,0 +1,1054 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Shared social monitoring sync & probe engine used by both HTTP (api/social-sync.php)
+ * and CLI background cron (api/social-auto-sync.php).
+ *
+ * Designed for minimal Supabase egress:
+ * - Uses Prefer: return=minimal on upserts
+ * - Compares against local JSON snapshot and pushes ONLY changed/new rows
+ * - Stores live 5-minute website probes & visitor stats in local NVMe JSON files
+ */
+
+function mfp_social_store_dir(): string {
+    $dir = dirname(__DIR__) . '/cache/social-monitoring';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0750, true);
+    }
+    return $dir;
+}
+
+function mfp_social_read_json(string $path, array $default = []): array {
+    if (!is_file($path)) return $default;
+    $raw = @file_get_contents($path);
+    $parsed = is_string($raw) ? json_decode($raw, true) : null;
+    return is_array($parsed) ? $parsed : $default;
+}
+
+function mfp_social_write_json(string $path, array $data): void {
+    $tmp = $path . '.tmp.' . bin2hex(random_bytes(4));
+    $encoded = json_encode($data, JSON_UNESCAPED_SLASHES);
+    if ($encoded !== false && @file_put_contents($tmp, $encoded) !== false) {
+        @chmod($tmp, 0640);
+        @rename($tmp, $path);
+    }
+}
+
+function mfp_social_to_db_platform(string $p): string {
+    return $p === 'website' ? 'umami' : $p;
+}
+
+function mfp_social_from_db_platform(string $p): string {
+    return $p === 'umami' ? 'website' : $p;
+}
+
+function mfp_social_normalize_state_platforms(array $state): array {
+    foreach (['connections', 'metrics', 'mentions', 'logs'] as $bucket) {
+        if (!isset($state[$bucket]) || !is_array($state[$bucket])) {
+            $state[$bucket] = [];
+            continue;
+        }
+        foreach ($state[$bucket] as $i => $row) {
+            if (is_array($row) && isset($row['platform'])) {
+                $state[$bucket][$i]['platform'] = mfp_social_from_db_platform((string) $row['platform']);
+            }
+        }
+    }
+    return $state;
+}
+
+function mfp_social_site_token(string $workspaceId, string $serviceKey = ''): string {
+    $secret = $serviceKey !== '' ? $serviceKey : __DIR__;
+    return 'mfp_' . substr(hash_hmac('sha256', strtolower($workspaceId), $secret), 0, 24);
+}
+
+function mfp_social_tracker_script(string $siteToken): string {
+    return '<script defer src="https://media.jtrends.web.id/api/web-tracker.js" data-site="' . $siteToken . '"></script>';
+}
+
+function mfp_social_validate_external_url(string $url): ?string {
+    $trimmed = trim($url);
+    if ($trimmed === '') return null;
+    if (!preg_match('#^https?://#i', $trimmed)) {
+        $trimmed = 'https://' . $trimmed;
+    }
+    $parts = parse_url($trimmed);
+    if (!is_array($parts)) return null;
+    $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+    $host = strtolower((string) ($parts['host'] ?? ''));
+    if (!in_array($scheme, ['https', 'http'], true) || $host === '' || !str_contains($host, '.')) return null;
+    if ($host === 'localhost' || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+        return null;
+    }
+    if (filter_var($host, FILTER_VALIDATE_IP)) {
+        if (!filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            return null;
+        }
+    }
+    return rtrim($trimmed, '/');
+}
+
+function mfp_social_write_site_reg(string $storeDir, string $siteToken, string $workspaceId, string $siteUrl, string $displayName): void {
+    $host = strtolower((string) (parse_url($siteUrl, PHP_URL_HOST) ?? ''));
+    $siteFile = $storeDir . '/site_' . strtolower($siteToken) . '.json';
+    mfp_social_write_json($siteFile, [
+        'site_token' => $siteToken,
+        'workspace_id' => strtolower($workspaceId),
+        'site_url' => rtrim($siteUrl, '/'),
+        'allowed_host' => $host,
+        'display_name' => $displayName,
+        'updated_at' => gmdate('c'),
+    ]);
+}
+
+function mfp_social_read_live_web_stats(string $storeDir, string $wsKey): array {
+    $statsFile = $storeDir . '/web_stats_' . strtolower($wsKey) . '.json';
+    $stats = mfp_social_read_json($statsFile, []);
+    $now = time();
+    $activeRaw = is_array($stats['active_sessions'] ?? null) ? $stats['active_sessions'] : [];
+    $activeCount = 0;
+    foreach ($activeRaw as $ts) {
+        if ((int) $ts >= ($now - 300)) {
+            $activeCount++;
+        }
+    }
+    $visitorsRaw = is_array($stats['visitors'] ?? null) ? $stats['visitors'] : [];
+    $cutoff30d = $now - (30 * 86400);
+    $uniqueCount = 0;
+    foreach ($visitorsRaw as $ts) {
+        if ((int) $ts >= $cutoff30d) {
+            $uniqueCount++;
+        }
+    }
+    return [
+        'active_visitors' => $activeCount,
+        'unique_visitors' => $uniqueCount,
+        'total_pageviews' => max(0, (int) ($stats['total_pageviews'] ?? 0)),
+        'last_hit_at' => $stats['last_hit_at'] ?? null,
+        'paths' => is_array($stats['paths'] ?? null) ? $stats['paths'] : [],
+    ];
+}
+
+function mfp_social_write_live_web_probe(string $storeDir, string $wsKey, array $probe): void {
+    $path = $storeDir . '/web_probe_' . strtolower($wsKey) . '.json';
+    mfp_social_write_json($path, $probe);
+}
+
+function mfp_social_read_live_web_probe(string $storeDir, string $wsKey): ?array {
+    $path = $storeDir . '/web_probe_' . strtolower($wsKey) . '.json';
+    if (!is_file($path)) return null;
+    $data = mfp_social_read_json($path, []);
+    return !empty($data['checked_at']) ? $data : null;
+}
+
+function mfp_social_probe_website(string $siteUrl, string $token, bool $checkUncached = true): array {
+    $ch = curl_init($siteUrl);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS => 4,
+        CURLOPT_ENCODING => '',
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 8,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_USERAGENT => 'MediaFlowPro-Monitor/1.0',
+        CURLOPT_HTTPHEADER => ['Accept: text/html,application/xhtml+xml;q=0.9,*/*;q=0.8'],
+    ]);
+    $body = curl_exec($ch);
+    $errno = curl_errno($ch);
+    $err = curl_error($ch);
+    $httpStatus = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $totalTime = (float) curl_getinfo($ch, CURLINFO_TOTAL_TIME);
+    $effectiveUrl = (string) curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
+    curl_close($ch);
+
+    $latencyMs = max(1, (int) round($totalTime * 1000));
+    $html = is_string($body) ? $body : '';
+    $title = '';
+    if ($html !== '' && preg_match('/<title[^>]*>(.*?)<\/title>/is', $html, $tm)) {
+        $title = html_entity_decode(trim(preg_replace('/\s+/', ' ', strip_tags($tm[1]))), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $title = function_exists('mb_substr') ? mb_substr($title, 0, 120) : substr($title, 0, 120);
+    }
+    $online = ($errno === 0 && $httpStatus >= 200 && $httpStatus < 500);
+    $scriptDetected = ($html !== '' && (str_contains($html, $token) || str_contains($html, 'web-tracker.js')));
+    $scriptBehindCache = false;
+    if ($checkUncached && $online && !$scriptDetected) {
+        $nocacheUrl = $siteUrl . (str_contains($siteUrl, '?') ? '&' : '?') . 'mfp_nocache=' . time();
+        $ch2 = curl_init($nocacheUrl);
+        curl_setopt_array($ch2, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS => 4,
+            CURLOPT_ENCODING => '',
+            CURLOPT_CONNECTTIMEOUT => 4,
+            CURLOPT_TIMEOUT => 6,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_USERAGENT => 'MediaFlowPro-Monitor/1.0',
+            CURLOPT_HTTPHEADER => ['Accept: text/html', 'Cache-Control: no-cache'],
+        ]);
+        $ncBody = curl_exec($ch2);
+        curl_close($ch2);
+        if (is_string($ncBody) && (str_contains($ncBody, $token) || str_contains($ncBody, 'web-tracker.js'))) {
+            $scriptBehindCache = true;
+        }
+    }
+
+    return [
+        'online' => $online,
+        'http_status' => $httpStatus,
+        'latency_ms' => $latencyMs,
+        'ssl' => str_starts_with(strtolower($effectiveUrl !== '' ? $effectiveUrl : $siteUrl), 'https://'),
+        'effective_url' => $effectiveUrl !== '' ? rtrim($effectiveUrl, '/') : $siteUrl,
+        'page_title' => $title,
+        'script_detected' => $scriptDetected,
+        'script_behind_cache' => $scriptBehindCache,
+        'checked_at' => gmdate('c'),
+        'error' => !$online ? ($err !== '' ? $err : ('HTTP ' . $httpStatus)) : null,
+    ];
+}
+
+function mfp_social_classify_sentiment(string $text): string {
+    $lower = strtolower($text);
+    if (preg_match('/\b(error|broken|gagal|rusak|tidak bisa|belum bisa|hilang|bug|issue|problem|keluhan|kecewa)\b/i', $lower)) {
+        return 'needs_action';
+    }
+    if (str_contains($text, '?') || preg_match('/\b(kapan|dimana|berapa|gimana|bagaimana|link|cara|daftar|open|harga|info|where|when|how)\b/i', $lower)) {
+        return 'question';
+    }
+    return 'positive';
+}
+
+function mfp_social_extract_yt_id(string $url): ?string {
+    if (preg_match('/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i', $url, $m)) {
+        return $m[1];
+    }
+    return null;
+}
+
+function mfp_social_substr(string $str, int $start, int $len): string {
+    return function_exists('mb_substr') ? mb_substr($str, $start, $len) : substr($str, $start, $len);
+}
+
+function mfp_social_fetch_task_links(bool $hasAdminDb, string $supabaseBase, array $adminHeaders, string $workspaceId): array {
+    if (!$hasAdminDb || $supabaseBase === '') return [];
+    $q = '/rest/v1/task_media_links?select=id,task_id,url,platform,title,content_tasks(id,campaign_id,title)&workspace_id=eq.'
+        . rawurlencode($workspaceId) . '&limit=200';
+    [$st, $rows] = mfp_curl('GET', $supabaseBase . $q, $adminHeaders);
+    if ($st === 200 && is_array($rows)) return $rows;
+
+    $qSimple = '/rest/v1/task_media_links?select=id,task_id,url,platform,title&workspace_id=eq.' . rawurlencode($workspaceId) . '&limit=200';
+    [$st2, $rows2] = mfp_curl('GET', $supabaseBase . $qSimple, $adminHeaders);
+    return ($st2 === 200 && is_array($rows2)) ? $rows2 : [];
+}
+
+function mfp_social_sync_youtube(array $conn, array $sec, string $defaultYouTubeKey, array $taskLinks, bool $isTestOnly = false): array {
+    $apiKey = trim((string) ($sec['api_key'] ?? ''));
+    if ($apiKey === '') $apiKey = $defaultYouTubeKey;
+    if ($apiKey === '') {
+        throw new RuntimeException('YouTube API Key belum tersedia di server maupun workspace.');
+    }
+
+    $cfg = is_array($conn['config'] ?? null) ? $conn['config'] : [];
+    $rawChannelId = trim((string) ($cfg['channel_id'] ?? ''));
+    if (preg_match('/youtube\.com\/channel\/(UC[A-Za-z0-9_-]+)/i', $rawChannelId, $cm)) {
+        $rawChannelId = $cm[1];
+    }
+    $channelId = $rawChannelId;
+
+    $rawHandle = trim((string) ($conn['handle'] ?? ''));
+    if (preg_match('/youtube\.com\/(@[A-Za-z0-9._-]+)/i', $rawHandle, $hm)) {
+        $rawHandle = $hm[1];
+    } elseif (preg_match('/youtube\.com\/channel\/(UC[A-Za-z0-9_-]+)/i', $rawHandle, $cm2) && $channelId === '') {
+        $channelId = $cm2[1];
+        $rawHandle = '';
+    }
+    $handle = $rawHandle;
+
+    if ($channelId === '' && $handle === '') {
+        throw new RuntimeException('Masukkan Channel ID (UC...) atau @handle YouTube channel (contoh: @Pendidikan_Madrasah).');
+    }
+
+    $followers = (int) ($conn['followers_count'] ?? 0);
+    $channelTitle = (string) ($conn['display_name'] ?? 'YouTube Channel');
+
+    $queryParam = $channelId !== ''
+        ? 'id=' . rawurlencode($channelId)
+        : 'forHandle=' . rawurlencode(ltrim($handle, '@'));
+    $chUrl = 'https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics,contentDetails&' . $queryParam . '&key=' . rawurlencode($apiKey);
+    [$st, $res] = mfp_curl('GET', $chUrl, []);
+
+    if ($st === 200 && is_array($res) && empty($res['items']) && $channelId === '' && $handle !== '') {
+        $fallbackUrl = 'https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics,contentDetails&forUsername='
+            . rawurlencode(ltrim($handle, '@')) . '&key=' . rawurlencode($apiKey);
+        [$st2, $res2] = mfp_curl('GET', $fallbackUrl, []);
+        if ($st2 === 200 && !empty($res2['items'][0])) {
+            $st = $st2;
+            $res = $res2;
+        }
+    }
+
+    if ($st !== 200 || !is_array($res) || empty($res['items'][0])) {
+        $errMsg = $res['error']['message'] ?? 'Channel YouTube tidak ditemukan atau API key tidak valid.';
+        throw new RuntimeException((string) $errMsg);
+    }
+    $ch = $res['items'][0];
+    $channelId = (string) ($ch['id'] ?? $channelId);
+    $channelTitle = (string) ($ch['snippet']['title'] ?? $channelTitle);
+    $handle = (string) ($ch['snippet']['customUrl'] ?? $handle);
+    $followers = (int) ($ch['statistics']['subscriberCount'] ?? $followers);
+    $uploadsPlaylistId = (string) ($ch['contentDetails']['relatedPlaylists']['uploads'] ?? '');
+
+    $linkByYtId = [];
+    foreach ($taskLinks as $tl) {
+        $ytId = mfp_social_extract_yt_id((string) ($tl['url'] ?? ''));
+        if ($ytId !== null) $linkByYtId[$ytId] = $tl;
+    }
+
+    $videoIdSet = [];
+    foreach (array_keys($linkByYtId) as $ytKey) {
+        $videoIdSet[$ytKey] = true;
+    }
+    if ($uploadsPlaylistId !== '') {
+        $pageToken = '';
+        $maxPages = $isTestOnly ? 1 : 6;
+        for ($page = 0; $page < $maxPages; $page++) {
+            $plUrl = 'https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&maxResults=50&playlistId='
+                . rawurlencode($uploadsPlaylistId) . '&key=' . rawurlencode($apiKey)
+                . ($pageToken !== '' ? '&pageToken=' . rawurlencode($pageToken) : '');
+            [$plSt, $plRes] = mfp_curl('GET', $plUrl, [], null, 8);
+            if ($plSt !== 200 || empty($plRes['items']) || !is_array($plRes['items'])) break;
+            foreach ($plRes['items'] as $item) {
+                $vid = (string) ($item['contentDetails']['videoId'] ?? '');
+                if ($vid !== '') $videoIdSet[$vid] = true;
+            }
+            $pageToken = trim((string) ($plRes['nextPageToken'] ?? ''));
+            if ($pageToken === '') break;
+        }
+    }
+
+    $metrics = [];
+    $mentions = [];
+    $videoIds = array_keys($videoIdSet);
+    $commentTargets = [];
+    if (!empty($videoIds)) {
+        foreach (array_chunk($videoIds, 50) as $idChunk) {
+            $vUrl = 'https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id='
+                . rawurlencode(implode(',', $idChunk)) . '&key=' . rawurlencode($apiKey);
+            [$vSt, $vRes] = mfp_curl('GET', $vUrl, [], null, 8);
+            if ($vSt !== 200 || empty($vRes['items']) || !is_array($vRes['items'])) continue;
+            foreach ($vRes['items'] as $v) {
+                $vid = (string) ($v['id'] ?? '');
+                if ($vid === '') continue;
+                $snip = $v['snippet'] ?? [];
+                $stat = $v['statistics'] ?? [];
+                $views = (int) ($stat['viewCount'] ?? 0);
+                $likes = (int) ($stat['likeCount'] ?? 0);
+                $comments = (int) ($stat['commentCount'] ?? 0);
+                $er = $views > 0 ? round((($likes + $comments) / $views) * 100, 2) : 0.0;
+                $linked = $linkByYtId[$vid] ?? null;
+                $thumb = $snip['thumbnails']['high']['url'] ?? ($snip['thumbnails']['medium']['url'] ?? null);
+                $videoTitle = mfp_social_substr((string) ($snip['title'] ?? 'YouTube Video'), 0, 180);
+
+                $metrics[] = [
+                    'platform' => 'youtube',
+                    'external_post_id' => $vid,
+                    'post_url' => 'https://www.youtube.com/watch?v=' . $vid,
+                    'title' => $videoTitle,
+                    'format' => 'Video',
+                    'thumbnail_url' => $thumb,
+                    'published_at' => (string) ($snip['publishedAt'] ?? gmdate('c')),
+                    'views' => $views,
+                    'reach' => $views,
+                    'likes' => $likes,
+                    'comments' => $comments,
+                    'shares' => 0,
+                    'saves' => 0,
+                    'clicks' => 0,
+                    'engagement_rate' => $er,
+                    'campaign_id' => $linked['content_tasks']['campaign_id'] ?? null,
+                    'task_id' => $linked['task_id'] ?? null,
+                    'media_link_id' => $linked['id'] ?? null,
+                    'source' => 'api',
+                ];
+
+                if (!$isTestOnly && $comments > 0 && count($commentTargets) < 4) {
+                    $commentTargets[$vid] = [
+                        'url' => 'https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&maxResults=4&videoId='
+                            . rawurlencode($vid) . '&key=' . rawurlencode($apiKey),
+                        'timeout' => 8,
+                        'title' => mfp_social_substr((string) ($snip['title'] ?? ''), 0, 120),
+                    ];
+                }
+            }
+        }
+    }
+
+    if (!empty($commentTargets)) {
+        $commentReqs = [];
+        foreach ($commentTargets as $vid => $meta) {
+            $commentReqs[$vid] = ['url' => $meta['url'], 'timeout' => $meta['timeout']];
+        }
+        $commentResults = mfp_curl_multi($commentReqs);
+        foreach ($commentResults as $vid => [$cmSt, $cmRes]) {
+            if ($cmSt !== 200 || empty($cmRes['items']) || !is_array($cmRes['items'])) continue;
+            $postTitle = $commentTargets[$vid]['title'] ?? '';
+            foreach ($cmRes['items'] as $thread) {
+                $top = $thread['snippet']['topLevelComment']['snippet'] ?? null;
+                $cid = (string) ($thread['id'] ?? '');
+                if (!is_array($top) || $cid === '') continue;
+                $text = trim(strip_tags((string) ($top['textDisplay'] ?? '')));
+                if ($text === '') continue;
+                $mentions[] = [
+                    'platform' => 'youtube',
+                    'external_comment_id' => $cid,
+                    'author_handle' => (string) ($top['authorDisplayName'] ?? 'YouTube Viewer'),
+                    'post_title' => $postTitle,
+                    'post_url' => 'https://www.youtube.com/watch?v=' . $vid,
+                    'comment_text' => mfp_social_substr($text, 0, 280),
+                    'sentiment' => mfp_social_classify_sentiment($text),
+                    'commented_at' => (string) ($top['publishedAt'] ?? gmdate('c')),
+                ];
+            }
+        }
+    }
+
+    return [
+        'connection' => [
+            'platform' => 'youtube',
+            'display_name' => $channelTitle,
+            'handle' => $handle,
+            'status' => 'connected',
+            'followers_count' => $followers,
+            'config' => array_merge($cfg, ['channel_id' => $channelId]),
+            'last_synced_at' => gmdate('c'),
+            'last_error' => null,
+        ],
+        'metrics' => $metrics,
+        'mentions' => $mentions,
+        'summary' => "Synced " . count($metrics) . " YouTube videos ({$followers} subscribers)",
+    ];
+}
+
+function mfp_social_extract_ig_username(string $raw): string {
+    $trimmed = trim($raw);
+    if ($trimmed === '') return '';
+    if (preg_match('/instagram\.com\/([A-Za-z0-9._]+)/i', $trimmed, $m)) {
+        $cand = $m[1];
+        if (!in_array(strtolower($cand), ['p', 'reel', 'reels', 'stories', 'explore'], true)) {
+            return ltrim($cand, '@');
+        }
+    }
+    return ltrim($trimmed, '@');
+}
+
+function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, array $serverDefaults = []): array {
+    $token = trim((string) ($sec['access_token'] ?? ''));
+    $cfg = is_array($conn['config'] ?? null) ? $conn['config'] : [];
+    $igUserId = trim((string) ($cfg['ig_user_id'] ?? ''));
+    $targetUsername = mfp_social_extract_ig_username((string) ($conn['handle'] ?? ''));
+
+    $defaultToken = trim((string) ($serverDefaults['ig_token'] ?? ''));
+    $defaultIgUserId = trim((string) ($serverDefaults['ig_user_id'] ?? ''));
+
+    // Mode 1: Direct Graph API (OAuth / workspace own IG Business Token + IG User ID)
+    // Mode 2: Server Business Discovery (@username only using server token + default IG Business ID)
+    $useDiscovery = false;
+    if ($token === '' || $igUserId === '') {
+        if ($defaultToken !== '' && $defaultIgUserId !== '' && $targetUsername !== '') {
+            $token = $defaultToken;
+            $igUserId = $defaultIgUserId;
+            $useDiscovery = true;
+        } else {
+            throw new RuntimeException(
+                'Masukkan @username (bila mode server aktif) atau gunakan Connect with Instagram / Token + IG Business ID.'
+            );
+        }
+    }
+
+    $linkByUrl = [];
+    foreach ($taskLinks as $tl) {
+        $u = rtrim(strtolower((string) ($tl['url'] ?? '')), '/');
+        if ($u !== '') $linkByUrl[$u] = $tl;
+    }
+
+    if (!$useDiscovery) {
+        $profileUrl = 'https://graph.facebook.com/v21.0/' . rawurlencode($igUserId)
+            . '?fields=username,name,followers_count,media_count&access_token=' . rawurlencode($token);
+        [$pSt, $pRes] = mfp_curl('GET', $profileUrl, []);
+        if ($pSt !== 200 || !is_array($pRes) || !empty($pRes['error'])) {
+            $errMsg = $pRes['error']['message'] ?? 'Gagal terhubung ke Meta Graph API.';
+            throw new RuntimeException((string) $errMsg);
+        }
+
+        $ownUsername = strtolower((string) ($pRes['username'] ?? ''));
+        if ($targetUsername !== '' && $ownUsername !== '' && strtolower($targetUsername) !== $ownUsername) {
+            $useDiscovery = true;
+        }
+    }
+
+    if ($useDiscovery) {
+        if (!preg_match('/^[A-Za-z0-9._]{1,40}$/', $targetUsername)) {
+            throw new RuntimeException('Format @username Instagram tidak valid.');
+        }
+        $bdFields = 'business_discovery.username(' . $targetUsername . '){username,name,followers_count,media_count,media.limit(20){id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,thumbnail_url,media_url}}';
+        $bdUrl = 'https://graph.facebook.com/v21.0/' . rawurlencode($igUserId)
+            . '?fields=' . rawurlencode($bdFields)
+            . '&access_token=' . rawurlencode($token);
+        [$bSt, $bRes] = mfp_curl('GET', $bdUrl, []);
+        if ($bSt !== 200 || !is_array($bRes) || !empty($bRes['error']) || empty($bRes['business_discovery'])) {
+            $errMsg = $bRes['error']['message'] ?? "Akun @{$targetUsername} bukan Instagram Business/Creator publik atau tidak ditemukan.";
+            throw new RuntimeException((string) $errMsg);
+        }
+
+        $bd = $bRes['business_discovery'];
+        $username = (string) ($bd['username'] ?? $targetUsername);
+        $displayName = (string) ($bd['name'] ?? ('@' . $username));
+        $followers = (int) ($bd['followers_count'] ?? $conn['followers_count'] ?? 0);
+        $items = is_array($bd['media']['data'] ?? null) ? $bd['media']['data'] : [];
+
+        $metrics = [];
+        foreach ($items as $item) {
+            $mid = (string) ($item['id'] ?? '');
+            if ($mid === '') continue;
+            $likes = (int) ($item['like_count'] ?? 0);
+            $comments = (int) ($item['comments_count'] ?? 0);
+            $er = $followers > 0 ? round((($likes + $comments) / $followers) * 100, 2) : 0.0;
+            $permalink = (string) ($item['permalink'] ?? '');
+            $linked = $linkByUrl[rtrim(strtolower($permalink), '/')] ?? null;
+            $mType = strtoupper((string) ($item['media_product_type'] ?? $item['media_type'] ?? 'IMAGE'));
+            $format = str_contains($mType, 'REEL') ? 'Reels' : (str_contains($mType, 'CAROUSEL') ? 'Carousel' : ($mType === 'VIDEO' ? 'Video' : 'Feed Post'));
+            $caption = trim((string) ($item['caption'] ?? ''));
+            $title = $caption !== '' ? mfp_social_substr(strtok($caption, "\n") ?: $caption, 0, 120) : "Instagram {$format}";
+
+            $metrics[] = [
+                'platform' => 'instagram',
+                'external_post_id' => $mid,
+                'post_url' => $permalink,
+                'title' => $title,
+                'format' => $format,
+                'thumbnail_url' => $item['thumbnail_url'] ?? $item['media_url'] ?? null,
+                'published_at' => (string) ($item['timestamp'] ?? gmdate('c')),
+                'views' => 0,
+                'reach' => 0,
+                'likes' => $likes,
+                'comments' => $comments,
+                'shares' => 0,
+                'saves' => 0,
+                'clicks' => 0,
+                'engagement_rate' => $er,
+                'campaign_id' => $linked['content_tasks']['campaign_id'] ?? null,
+                'task_id' => $linked['task_id'] ?? null,
+                'media_link_id' => $linked['id'] ?? null,
+                'source' => 'api',
+            ];
+        }
+
+        return [
+            'connection' => [
+                'platform' => 'instagram',
+                'display_name' => $displayName,
+                'handle' => '@' . ltrim($username, '@'),
+                'status' => 'connected',
+                'followers_count' => $followers,
+                'config' => array_merge($cfg, ['mode' => 'discovery']),
+                'last_synced_at' => gmdate('c'),
+                'last_error' => null,
+            ],
+            'metrics' => $metrics,
+            'mentions' => [],
+            'summary' => "Synced " . count($metrics) . " Instagram posts (@" . ltrim($username, '@') . " • Discovery)",
+        ];
+    }
+
+    $username = (string) ($pRes['username'] ?? $conn['handle'] ?? 'instagram');
+    $displayName = (string) ($pRes['name'] ?? ('@' . $username));
+    $followers = (int) ($pRes['followers_count'] ?? $conn['followers_count'] ?? 0);
+
+    $mediaUrl = 'https://graph.facebook.com/v21.0/' . rawurlencode($igUserId)
+        . '/media?fields=id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,thumbnail_url,media_url&limit=20&access_token=' . rawurlencode($token);
+    [$mSt, $mRes] = mfp_curl('GET', $mediaUrl, []);
+    if ($mSt !== 200 || !is_array($mRes)) {
+        throw new RuntimeException('Gagal membaca daftar media Instagram.');
+    }
+
+    $metrics = [];
+    $mentions = [];
+    $items = is_array($mRes['data'] ?? null) ? $mRes['data'] : [];
+    $insightReqs = [];
+    $commentReqs = [];
+    foreach ($items as $idx => $item) {
+        $mid = (string) ($item['id'] ?? '');
+        if ($mid === '') continue;
+        if ($idx < 12) {
+            $insightReqs[$mid] = [
+                'url' => 'https://graph.facebook.com/v21.0/' . rawurlencode($mid)
+                    . '/insights?metric=reach,saved,shares&access_token=' . rawurlencode($token),
+                'timeout' => 8,
+            ];
+        }
+        if ($idx < 4 && (int) ($item['comments_count'] ?? 0) > 0) {
+            $commentReqs[$mid] = [
+                'url' => 'https://graph.facebook.com/v21.0/' . rawurlencode($mid)
+                    . '/comments?fields=id,text,timestamp,username&limit=4&access_token=' . rawurlencode($token),
+                'timeout' => 8,
+            ];
+        }
+    }
+
+    $insightResults = !empty($insightReqs) ? mfp_curl_multi($insightReqs) : [];
+    $commentResults = !empty($commentReqs) ? mfp_curl_multi($commentReqs) : [];
+
+    foreach ($items as $item) {
+        $mid = (string) ($item['id'] ?? '');
+        if ($mid === '') continue;
+        $likes = (int) ($item['like_count'] ?? 0);
+        $comments = (int) ($item['comments_count'] ?? 0);
+        $reach = 0;
+        $saves = 0;
+        $shares = 0;
+
+        if (isset($insightResults[$mid])) {
+            [$iSt, $iRes] = $insightResults[$mid];
+            if ($iSt === 200 && !empty($iRes['data']) && is_array($iRes['data'])) {
+                foreach ($iRes['data'] as $metric) {
+                    $mName = (string) ($metric['name'] ?? '');
+                    $mVal = (int) ($metric['values'][0]['value'] ?? 0);
+                    if ($mName === 'reach') $reach = $mVal;
+                    if ($mName === 'saved') $saves = $mVal;
+                    if ($mName === 'shares') $shares = $mVal;
+                }
+            }
+        }
+
+        $views = $reach;
+        $denom = $reach > 0 ? $reach : $followers;
+        $er = $denom > 0 ? round((($likes + $comments + $saves + $shares) / $denom) * 100, 2) : 0.0;
+        $permalink = (string) ($item['permalink'] ?? '');
+        $linked = $linkByUrl[rtrim(strtolower($permalink), '/')] ?? null;
+        $mType = strtoupper((string) ($item['media_product_type'] ?? $item['media_type'] ?? 'IMAGE'));
+        $format = str_contains($mType, 'REEL') ? 'Reels' : (str_contains($mType, 'CAROUSEL') ? 'Carousel' : ($mType === 'VIDEO' ? 'Video' : 'Feed Post'));
+        $caption = trim((string) ($item['caption'] ?? ''));
+        $title = $caption !== '' ? mfp_social_substr(strtok($caption, "\n") ?: $caption, 0, 120) : "Instagram {$format}";
+
+        $metrics[] = [
+            'platform' => 'instagram',
+            'external_post_id' => $mid,
+            'post_url' => $permalink,
+            'title' => $title,
+            'format' => $format,
+            'thumbnail_url' => $item['thumbnail_url'] ?? $item['media_url'] ?? null,
+            'published_at' => (string) ($item['timestamp'] ?? gmdate('c')),
+            'views' => $views,
+            'reach' => $reach,
+            'likes' => $likes,
+            'comments' => $comments,
+            'shares' => $shares,
+            'saves' => $saves,
+            'clicks' => 0,
+            'engagement_rate' => $er,
+            'campaign_id' => $linked['content_tasks']['campaign_id'] ?? null,
+            'task_id' => $linked['task_id'] ?? null,
+            'media_link_id' => $linked['id'] ?? null,
+            'source' => 'api',
+        ];
+
+        if (isset($commentResults[$mid])) {
+            [$cSt, $cRes] = $commentResults[$mid];
+            if ($cSt === 200 && !empty($cRes['data']) && is_array($cRes['data'])) {
+                foreach ($cRes['data'] as $cm) {
+                    $cid = (string) ($cm['id'] ?? '');
+                    $cTxt = trim((string) ($cm['text'] ?? ''));
+                    if ($cid === '' || $cTxt === '') continue;
+                    $mentions[] = [
+                        'platform' => 'instagram',
+                        'external_comment_id' => $cid,
+                        'author_handle' => '@' . ltrim((string) ($cm['username'] ?? 'user'), '@'),
+                        'post_title' => $title,
+                        'post_url' => $permalink,
+                        'comment_text' => mfp_social_substr($cTxt, 0, 280),
+                        'sentiment' => mfp_social_classify_sentiment($cTxt),
+                        'commented_at' => (string) ($cm['timestamp'] ?? gmdate('c')),
+                    ];
+                }
+            }
+        }
+    }
+
+    return [
+        'connection' => [
+            'platform' => 'instagram',
+            'display_name' => $displayName,
+            'handle' => '@' . ltrim($username, '@'),
+            'status' => 'connected',
+            'followers_count' => $followers,
+            'config' => array_merge($cfg, ['ig_user_id' => $igUserId, 'mode' => 'graph']),
+            'last_synced_at' => gmdate('c'),
+            'last_error' => null,
+        ],
+        'metrics' => $metrics,
+        'mentions' => $mentions,
+        'summary' => "Synced " . count($metrics) . " Instagram posts (@" . ltrim($username, '@') . ")",
+    ];
+}
+
+function mfp_social_sync_tiktok(array $conn, array $sec, array $taskLinks): array {
+    $token = trim((string) ($sec['access_token'] ?? ''));
+    if ($token === '') {
+        throw new RuntimeException('TikTok Access Token belum diisi (gunakan Import TikTok CSV untuk sinkronisasi tanpa OAuth).');
+    }
+
+    [$uSt, $uRes] = mfp_curl('GET', 'https://open.tiktokapis.com/v2/user/info/?fields=display_name,username,follower_count', [
+        'Authorization: Bearer ' . $token,
+    ]);
+    if ($uSt !== 200 || !is_array($uRes) || !empty($uRes['error']['code']) && $uRes['error']['code'] !== 'ok') {
+        $msg = $uRes['error']['message'] ?? 'TikTok token tidak valid atau expired.';
+        throw new RuntimeException((string) $msg);
+    }
+
+    $uData = $uRes['data']['user'] ?? [];
+    $username = (string) ($uData['username'] ?? $conn['handle'] ?? 'tiktok');
+    $followers = (int) ($uData['follower_count'] ?? $conn['followers_count'] ?? 0);
+
+    [$vSt, $vRes] = mfp_curl('POST', 'https://open.tiktokapis.com/v2/video/list/?fields=id,title,video_description,share_url,create_time,cover_image_url,view_count,like_count,comment_count,share_count', [
+        'Authorization: Bearer ' . $token,
+        'Content-Type: application/json',
+    ], json_encode(['max_count' => 20]));
+
+    $linkByUrl = [];
+    foreach ($taskLinks as $tl) {
+        $u = rtrim(strtolower((string) ($tl['url'] ?? '')), '/');
+        if ($u !== '') $linkByUrl[$u] = $tl;
+    }
+
+    $metrics = [];
+    $videos = $vRes['data']['videos'] ?? [];
+    if ($vSt === 200 && is_array($videos)) {
+        foreach ($videos as $v) {
+            $vid = (string) ($v['id'] ?? '');
+            if ($vid === '') continue;
+            $views = (int) ($v['view_count'] ?? 0);
+            $likes = (int) ($v['like_count'] ?? 0);
+            $comments = (int) ($v['comment_count'] ?? 0);
+            $shares = (int) ($v['share_count'] ?? 0);
+            $er = $views > 0 ? round((($likes + $comments + $shares) / $views) * 100, 2) : 0.0;
+            $url = (string) ($v['share_url'] ?? '');
+            $linked = $linkByUrl[rtrim(strtolower($url), '/')] ?? null;
+            $title = trim((string) ($v['title'] ?? $v['video_description'] ?? 'TikTok Video'));
+
+            $metrics[] = [
+                'platform' => 'tiktok',
+                'external_post_id' => $vid,
+                'post_url' => $url,
+                'title' => mfp_social_substr($title !== '' ? $title : 'TikTok Video', 0, 140),
+                'format' => 'Short Video',
+                'thumbnail_url' => $v['cover_image_url'] ?? null,
+                'published_at' => !empty($v['create_time']) ? gmdate('c', (int) $v['create_time']) : gmdate('c'),
+                'views' => $views,
+                'reach' => $views,
+                'likes' => $likes,
+                'comments' => $comments,
+                'shares' => $shares,
+                'saves' => 0,
+                'clicks' => 0,
+                'engagement_rate' => $er,
+                'campaign_id' => $linked['content_tasks']['campaign_id'] ?? null,
+                'task_id' => $linked['task_id'] ?? null,
+                'media_link_id' => $linked['id'] ?? null,
+                'source' => 'api',
+            ];
+        }
+    }
+
+    return [
+        'connection' => [
+            'platform' => 'tiktok',
+            'display_name' => (string) ($uData['display_name'] ?? 'TikTok Creator'),
+            'handle' => '@' . ltrim($username, '@'),
+            'status' => 'connected',
+            'followers_count' => $followers,
+            'config' => is_array($conn['config'] ?? null) ? $conn['config'] : [],
+            'last_synced_at' => gmdate('c'),
+            'last_error' => null,
+        ],
+        'metrics' => $metrics,
+        'mentions' => [],
+        'summary' => "Synced " . count($metrics) . " TikTok videos",
+    ];
+}
+
+function mfp_social_sync_website(
+    array $conn,
+    string $storeDir,
+    string $wsKey,
+    string $workspaceId,
+    string $siteToken,
+    bool $isTestOnly = false
+): array {
+    $cfg = is_array($conn['config'] ?? null) ? $conn['config'] : [];
+    $rawSiteUrl = trim((string) ($cfg['site_url'] ?? ($conn['handle'] ?? '')));
+    $siteUrl = mfp_social_validate_external_url($rawSiteUrl);
+    if ($siteUrl === null) {
+        throw new RuntimeException('Masukkan URL website yang valid (contoh: https://namadomain.com).');
+    }
+
+    $probe = mfp_social_probe_website($siteUrl, $siteToken, true);
+    $liveStats = mfp_social_read_live_web_stats($storeDir, $wsKey);
+    if (!$probe['script_detected'] && ($liveStats['total_pageviews'] > 0 || !empty($liveStats['last_hit_at']))) {
+        $probe['script_detected'] = true;
+    }
+
+    $parsedHost = (string) (parse_url($siteUrl, PHP_URL_HOST) ?? $siteUrl);
+    $displayName = trim((string) ($conn['display_name'] ?? ''));
+    if ($displayName === '' || strtolower($displayName) === 'website') {
+        $displayName = $probe['page_title'] !== '' ? $probe['page_title'] : $parsedHost;
+    }
+
+    if (!$isTestOnly) {
+        mfp_social_write_site_reg($storeDir, $siteToken, $workspaceId, $siteUrl, $displayName);
+        mfp_social_write_live_web_probe($storeDir, $wsKey, $probe);
+    }
+
+    $uniqueVisitors = $liveStats['unique_visitors'];
+    $activeVisitors = $liveStats['active_visitors'];
+    $totalPageviews = $liveStats['total_pageviews'];
+    $rawPaths = is_array($liveStats['paths'] ?? null) ? $liveStats['paths'] : [];
+    uasort($rawPaths, static fn($a, $b) => ((int) ($b['views'] ?? 0)) <=> ((int) ($a['views'] ?? 0)));
+    $topPaths = array_slice($rawPaths, 0, 25, true);
+
+    $metrics = [];
+    foreach ($topPaths as $pathKey => $entry) {
+        if (!is_array($entry)) continue;
+        $views = max(0, (int) ($entry['views'] ?? 0));
+        if ($views <= 0) continue;
+        $cleanPath = (string) ($entry['clean_path'] ?? $pathKey);
+        $pathVisitors = count(is_array($entry['visitor_hashes'] ?? null) ? $entry['visitor_hashes'] : []);
+        $reach = max($pathVisitors, 1);
+        $shareRate = $uniqueVisitors > 0 ? round(min(100, ($reach / $uniqueVisitors) * 100), 2) : 0.0;
+        $pageTitle = trim((string) ($entry['title'] ?? ''));
+        $utmSource = trim((string) ($entry['utm_source'] ?? ''));
+        $metrics[] = [
+            'platform' => 'website',
+            'external_post_id' => 'web_' . md5((string) $pathKey),
+            'post_url' => $siteUrl . (str_starts_with((string) $pathKey, '/') ? (string) $pathKey : '/' . (string) $pathKey),
+            'title' => $pageTitle !== '' && $pageTitle !== $cleanPath ? ($cleanPath . ' — ' . $pageTitle) : $cleanPath,
+            'format' => $utmSource !== '' ? ('UTM: ' . $utmSource) : 'Web Page',
+            'published_at' => (string) ($entry['last_hit_at'] ?? gmdate('c')),
+            'views' => $views,
+            'reach' => $reach,
+            'likes' => 0,
+            'comments' => 0,
+            'shares' => 0,
+            'saves' => 0,
+            'clicks' => $views,
+            'engagement_rate' => $shareRate,
+            'source' => 'api',
+        ];
+    }
+
+    if (empty($metrics) && $probe['online']) {
+        $metrics[] = [
+            'platform' => 'website',
+            'external_post_id' => 'web_' . md5('/'),
+            'post_url' => $siteUrl . '/',
+            'title' => '/ — ' . ($probe['page_title'] !== '' ? $probe['page_title'] : $parsedHost),
+            'format' => 'Homepage Monitor',
+            'published_at' => gmdate('c'),
+            'views' => $totalPageviews,
+            'reach' => $uniqueVisitors,
+            'likes' => 0,
+            'comments' => 0,
+            'shares' => 0,
+            'saves' => 0,
+            'clicks' => $totalPageviews,
+            'engagement_rate' => 0,
+            'source' => 'api',
+        ];
+    }
+
+    $cfg['site_url'] = $siteUrl;
+    $cfg['site_token'] = $siteToken;
+    $cfg['tracker_script'] = mfp_social_tracker_script($siteToken);
+    $cfg['probe'] = $probe;
+
+    $statusStr = $probe['online']
+        ? "Online (HTTP {$probe['http_status']} • {$probe['latency_ms']}ms) • {$activeVisitors} active / {$uniqueVisitors} visitors / {$totalPageviews} views"
+        : ("Down (" . ($probe['error'] ?? ('HTTP ' . $probe['http_status'])) . ")");
+
+    return [
+        'connection' => [
+            'platform' => 'website',
+            'display_name' => $displayName,
+            'handle' => $parsedHost,
+            'status' => $probe['online'] ? 'connected' : 'error',
+            'followers_count' => $uniqueVisitors,
+            'config' => $cfg,
+            'last_synced_at' => gmdate('c'),
+            'last_error' => $probe['online'] ? null : ($probe['error'] ?? ('HTTP ' . $probe['http_status'])),
+        ],
+        'metrics' => $metrics,
+        'mentions' => [],
+        'summary' => $statusStr,
+    ];
+}
+
+/**
+ * Persist connection, metrics & mentions to local snapshot AND only delta-changed rows to Supabase
+ * with Prefer: return=minimal so background/manual syncs consume minimal Supabase egress.
+ */
+function mfp_social_persist_bundle(array $opts): array {
+    $dbReady = (bool) ($opts['db_ready'] ?? false);
+    $supabaseBase = (string) ($opts['supabase_base'] ?? '');
+    $jsonAdminHeaders = (array) ($opts['json_admin_headers'] ?? []);
+    $workspaceId = (string) ($opts['workspace_id'] ?? '');
+    $snapshotFile = (string) ($opts['snapshot_file'] ?? '');
+    $conn = $opts['connection'] ?? null;
+    $metrics = is_array($opts['metrics'] ?? null) ? $opts['metrics'] : [];
+    $mentions = is_array($opts['mentions'] ?? null) ? $opts['mentions'] : [];
+    $logEntry = is_array($opts['log_entry'] ?? null) ? $opts['log_entry'] : null;
+    $deltaOnly = (bool) ($opts['delta_only'] ?? true);
+    $pushConnToDb = (bool) ($opts['push_conn_to_db'] ?? true);
+    $pushLogToDb = (bool) ($opts['push_log_to_db'] ?? true);
+
+    $snap = mfp_social_read_json($snapshotFile, ['connections' => [], 'metrics' => [], 'mentions' => [], 'logs' => []]);
+    $dbRowsSent = 0;
+
+    if (is_array($conn)) {
+        $conn['workspace_id'] = $workspaceId;
+        $found = false;
+        foreach ($snap['connections'] as $i => $existing) {
+            if (($existing['platform'] ?? '') === $conn['platform']) {
+                $snap['connections'][$i] = array_merge($existing, $conn, ['updated_at' => gmdate('c')]);
+                $found = true;
+                break;
+            }
+        }
+        if (!$found) {
+            $conn['id'] = $conn['id'] ?? bin2hex(random_bytes(8));
+            $conn['created_at'] = gmdate('c');
+            $conn['updated_at'] = gmdate('c');
+            $snap['connections'][] = $conn;
+        }
+
+        if ($dbReady && $pushConnToDb && $supabaseBase !== '' && !empty($jsonAdminHeaders)) {
+            $allowedKeys = ['workspace_id', 'platform', 'display_name', 'handle', 'status', 'followers_count', 'config', 'last_synced_at', 'last_error', 'created_by'];
+            $dbConn = [];
+            foreach ($allowedKeys as $ak) {
+                if (array_key_exists($ak, $conn)) {
+                    $dbConn[$ak] = $conn[$ak];
+                }
+            }
+            $dbConn['platform'] = mfp_social_to_db_platform((string) ($conn['platform'] ?? ''));
+            $dbConn['updated_at'] = gmdate('c');
+            $headers = array_merge($jsonAdminHeaders, ['Prefer: resolution=merge-duplicates,return=minimal']);
+            [$dbSt, $dbRes] = mfp_curl('POST', $supabaseBase . '/rest/v1/social_connections?on_conflict=workspace_id,platform', $headers, json_encode($dbConn));
+            if ($dbSt >= 400) {
+                $dbMsg = is_array($dbRes) ? ($dbRes['message'] ?? json_encode($dbRes)) : 'HTTP ' . $dbSt;
+                throw new RuntimeException('Gagal menyimpan koneksi ke Supabase: ' . $dbMsg);
+            }
+            $dbRowsSent += 1;
+        }
+    }
+
+    if (!empty($metrics)) {
+        $byKey = [];
+        foreach ($snap['metrics'] as $existing) {
+            $key = ($existing['platform'] ?? '') . '::' . ($existing['external_post_id'] ?? '');
+            $byKey[$key] = $existing;
+        }
+
+        $changedDbRows = [];
+        foreach ($metrics as $row) {
+            $row['workspace_id'] = $workspaceId;
+            $row['synced_at'] = gmdate('c');
+            $key = ($row['platform'] ?? '') . '::' . ($row['external_post_id'] ?? '');
+            $prev = $byKey[$key] ?? null;
+            $row['id'] = $prev['id'] ?? bin2hex(random_bytes(8));
+
+            $isChanged = !$prev
+                || (int) ($prev['views'] ?? -1) !== (int) ($row['views'] ?? 0)
+                || (int) ($prev['reach'] ?? -1) !== (int) ($row['reach'] ?? 0)
+                || (int) ($prev['likes'] ?? -1) !== (int) ($row['likes'] ?? 0)
+                || (int) ($prev['comments'] ?? -1) !== (int) ($row['comments'] ?? 0)
+                || (int) ($prev['shares'] ?? -1) !== (int) ($row['shares'] ?? 0)
+                || (int) ($prev['saves'] ?? -1) !== (int) ($row['saves'] ?? 0)
+                || (int) ($prev['clicks'] ?? -1) !== (int) ($row['clicks'] ?? 0)
+                || (string) ($prev['title'] ?? '') !== (string) ($row['title'] ?? '')
+                || (string) ($prev['task_id'] ?? '') !== (string) ($row['task_id'] ?? '');
+
+            $byKey[$key] = array_merge($prev ?? [], $row);
+            if (!$deltaOnly || $isChanged) {
+                $dbRow = $row;
+                unset($dbRow['id']);
+                $dbRow['platform'] = mfp_social_to_db_platform((string) ($row['platform'] ?? ''));
+                $changedDbRows[] = $dbRow;
+            }
+        }
+
+        $list = array_values($byKey);
+        usort($list, static fn($a, $b) => strcmp((string) ($b['published_at'] ?? ''), (string) ($a['published_at'] ?? '')));
+        $snap['metrics'] = array_slice($list, 0, 1000);
+
+        if ($dbReady && !empty($changedDbRows) && $supabaseBase !== '' && !empty($jsonAdminHeaders)) {
+            $headers = array_merge($jsonAdminHeaders, ['Prefer: resolution=merge-duplicates,return=minimal']);
+            foreach (array_chunk($changedDbRows, 100) as $batch) {
+                [$dbSt, $dbRes] = mfp_curl('POST', $supabaseBase . '/rest/v1/social_post_metrics?on_conflict=workspace_id,platform,external_post_id', $headers, json_encode($batch));
+                if ($dbSt >= 400) {
+                    $dbMsg = is_array($dbRes) ? ($dbRes['message'] ?? json_encode($dbRes)) : 'HTTP ' . $dbSt;
+                    throw new RuntimeException('Gagal menyimpan metrik ke Supabase: ' . $dbMsg);
+                }
+                $dbRowsSent += count($batch);
+            }
+        }
+    }
+
+    if (!empty($mentions)) {
+        $byKey = [];
+        foreach ($snap['mentions'] as $existing) {
+            $key = ($existing['platform'] ?? '') . '::' . ($existing['external_comment_id'] ?? '');
+            $byKey[$key] = $existing;
+        }
+        $newDbMentions = [];
+        foreach ($mentions as $row) {
+            $row['workspace_id'] = $workspaceId;
+            $key = ($row['platform'] ?? '') . '::' . ($row['external_comment_id'] ?? '');
+            $prev = $byKey[$key] ?? null;
+            $row['id'] = $prev['id'] ?? bin2hex(random_bytes(8));
+            $byKey[$key] = array_merge($prev ?? [], $row);
+            if (!$deltaOnly || !$prev) {
+                $dbRow = $row;
+                unset($dbRow['id']);
+                $dbRow['platform'] = mfp_social_to_db_platform((string) ($row['platform'] ?? ''));
+                $newDbMentions[] = $dbRow;
+            }
+        }
+        $list = array_values($byKey);
+        usort($list, static fn($a, $b) => strcmp((string) ($b['commented_at'] ?? ''), (string) ($a['commented_at'] ?? '')));
+        $snap['mentions'] = array_slice($list, 0, 80);
+
+        if ($dbReady && !empty($newDbMentions) && $supabaseBase !== '' && !empty($jsonAdminHeaders)) {
+            $headers = array_merge($jsonAdminHeaders, ['Prefer: resolution=merge-duplicates,return=minimal']);
+            mfp_curl('POST', $supabaseBase . '/rest/v1/social_mentions?on_conflict=workspace_id,platform,external_comment_id', $headers, json_encode($newDbMentions));
+            $dbRowsSent += count($newDbMentions);
+        }
+    }
+
+    if ($logEntry !== null) {
+        $logEntry['workspace_id'] = $workspaceId;
+        $logEntry['created_at'] = $logEntry['created_at'] ?? gmdate('c');
+        $localEntry = $logEntry;
+        $localEntry['id'] = bin2hex(random_bytes(8));
+        array_unshift($snap['logs'], $localEntry);
+        $snap['logs'] = array_slice($snap['logs'], 0, 30);
+
+        if ($dbReady && $pushLogToDb && $supabaseBase !== '' && !empty($jsonAdminHeaders)) {
+            $dbEntry = $logEntry;
+            $dbEntry['platform'] = mfp_social_to_db_platform((string) ($logEntry['platform'] ?? ''));
+            $headers = array_merge($jsonAdminHeaders, ['Prefer: return=minimal']);
+            mfp_curl('POST', $supabaseBase . '/rest/v1/social_sync_logs', $headers, json_encode($dbEntry));
+        }
+    }
+
+    mfp_social_write_json($snapshotFile, $snap);
+    return ['db_rows_sent' => $dbRowsSent];
+}

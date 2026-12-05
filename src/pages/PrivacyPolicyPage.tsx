@@ -7,20 +7,20 @@ export function PrivacyPolicyPage() {
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900 flex flex-col font-sans">
       <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 py-4 px-6 md:px-12 flex items-center justify-between sticky top-0 z-10">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white font-bold">
+          <div className="w-8 h-8 bg-[#7C6AF2] rounded-lg flex items-center justify-center text-white font-bold">
             <ShieldCheck size={20} />
           </div>
           <span className="text-xl font-bold text-slate-900 dark:text-white">Mediaflow Pro</span>
         </div>
-        <Link to="/" className="text-sm font-semibold text-slate-600 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 transition-colors">
+        <Link to="/" className="text-sm font-semibold text-slate-600 hover:text-[#7C6AF2] dark:text-slate-400 dark:hover:text-[#7C6AF2] transition-colors">
           Back to Home
         </Link>
       </header>
 
       <main className="flex-1 max-w-4xl mx-auto w-full px-6 py-12 md:py-20">
-        <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-700 p-8 md:p-12 prose dark:prose-invert prose-indigo max-w-none">
-          <h1 className="text-3xl md:text-4xl font-black text-slate-900 dark:text-white mb-6">Privacy Policy</h1>
-          <p className="text-slate-500 font-medium mb-10">Last updated: {new Date().toLocaleDateString()}</p>
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-[#EAECEF] dark:border-slate-800 p-8 md:p-12 prose dark:prose-invert max-w-none">
+          <h1 className="text-[26px] sm:text-[32px] font-bold tracking-[-0.02em] text-[#14151A] dark:text-white mb-3">Privacy Policy</h1>
+          <p className="text-[#666D7C] text-[13px] font-medium mb-10">Last updated: {new Date().toLocaleDateString()}</p>
           
           <div className="space-y-8 text-slate-700 dark:text-slate-300 leading-relaxed">
             <section>

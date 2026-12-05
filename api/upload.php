@@ -54,6 +54,22 @@ function mfp_public_storage_directory(string $relativePath, bool $create): ?stri
     return $resolved;
 }
 
+function mfp_public_host(array $config): string {
+    $configured = (string) ($config['private']['APP_PUBLIC_HOST'] ?? '');
+    if ($configured === '' && !empty($config['runtime']['CPANEL_UPLOAD_URL'])) {
+        $parsedHost = parse_url((string) $config['runtime']['CPANEL_UPLOAD_URL'], PHP_URL_HOST);
+        if (is_string($parsedHost)) $configured = $parsedHost;
+    }
+    if ($configured === '') {
+        $configured = (string) ($config['runtime']['VERIFIED_DOMAIN'] ?? $_SERVER['SERVER_NAME'] ?? '');
+    }
+    $configured = strtolower(trim($configured));
+    if (!preg_match('/^[a-z0-9.-]+(?::[0-9]{1,5})?$/', $configured)) {
+        mfp_json(500, ['error' => 'Invalid public host configuration']);
+    }
+    return $configured;
+}
+
 if ($action === 'list') {
     mfp_rate_limit($workspaceId . ':' . $user['id'], 'list-files', 60);
     $resourcePath = trim((string) ($json['resource_path'] ?? $_POST['resource_path'] ?? ''), '/');
@@ -63,7 +79,8 @@ if ($action === 'list') {
 
     $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
     $basePath = rtrim(str_replace($_SERVER['DOCUMENT_ROOT'], '', dirname(__DIR__)), '/');
-    $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . $basePath . '/storage/' . $relativeDirectory . '/';
+    $publicHost = mfp_public_host($config);
+    $baseUrl = $scheme . '://' . $publicHost . $basePath . '/storage/' . $relativeDirectory . '/';
     $files = [];
     foreach (new DirectoryIterator($directory) as $entry) {
         if (!$entry->isFile() || $entry->isDot() || str_starts_with($entry->getFilename(), '.')) continue;
@@ -105,7 +122,6 @@ $allowed = [
     // Images
     'jpg' => ['image/jpeg'], 'jpeg' => ['image/jpeg'], 'png' => ['image/png'], 'gif' => ['image/gif'], 'webp' => ['image/webp'],
     'ico' => ['image/x-icon', 'image/vnd.microsoft.icon', 'application/octet-stream'],
-    'svg' => ['image/svg+xml', 'text/plain', 'text/xml', 'application/xml', 'image/svg'],
     'psd' => ['image/vnd.adobe.photoshop', 'application/octet-stream', 'application/x-photoshop'],
     'ai'  => ['application/postscript', 'application/pdf', 'application/octet-stream'],
 
@@ -147,12 +163,9 @@ if (!array_key_exists($extension, $allowed)) {
 }
 
 $tmp = $file['tmp_name'];
-$mime = function_exists('finfo_open') ? finfo_file(finfo_open(FILEINFO_MIME_TYPE), $tmp) : '';
+$mime = function_exists('finfo_open') ? (string) finfo_file(finfo_open(FILEINFO_MIME_TYPE), $tmp) : '';
 if ($mime !== '' && !in_array($mime, $allowed[$extension], true)) {
-    // If octet-stream fallback is present in allowed list, allow it
-    if (!in_array('application/octet-stream', $allowed[$extension], true)) {
-        mfp_json(400, ['error' => 'Invalid file content']);
-    }
+    mfp_json(400, ['error' => 'Invalid file content']);
 }
 
 $head = (string) file_get_contents($tmp, false, null, 0, 64);
@@ -162,7 +175,7 @@ if (($extension === 'pdf' && !str_starts_with($head, '%PDF-'))
     || (in_array($extension, ['doc', 'xls', 'ppt'], true) && !str_starts_with($head, "\xD0\xCF\x11\xE0"))
     || ($extension === 'webm' && !str_starts_with($head, "\x1A\x45\xDF\xA3"))
     || ($extension === 'mp4' && strpos(substr($head, 4), 'ftyp') === false)) {
-    // Basic magic header verification; skip hard reject if octet-stream generic binary
+    mfp_json(400, ['error' => 'Invalid file signature']);
 }
 
 if (in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true) && @getimagesize($tmp) === false) {
@@ -242,7 +255,8 @@ if (!@chmod($target, 0644)) {
 
 $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
 $basePath = rtrim(str_replace($_SERVER['DOCUMENT_ROOT'], '', dirname(__DIR__)), '/');
-$mainUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . $basePath . '/storage/' . $relative;
+$publicHost = mfp_public_host($config);
+$mainUrl = $scheme . '://' . $publicHost . $basePath . '/storage/' . $relative;
 
 $thumbUrl = null;
 if (in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)) {
@@ -252,7 +266,7 @@ if (in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)) {
         $thumbFilename = 'thumb_' . pathinfo($target, PATHINFO_FILENAME) . '.webp';
         $thumbTarget = $thumbDirectory . DIRECTORY_SEPARATOR . $thumbFilename;
         if (mfp_create_image_thumbnail($target, $thumbTarget, 320)) {
-            $thumbUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . $basePath . '/storage/' . $thumbFolderRelative . '/' . $thumbFilename;
+            $thumbUrl = $scheme . '://' . $publicHost . $basePath . '/storage/' . $thumbFolderRelative . '/' . $thumbFilename;
         }
     }
 }

@@ -56,8 +56,8 @@ export function MediaReviewModal({ mediaLink, onClose }: MediaReviewModalProps) 
   }, [currentWorkspace?.id]);
 
   useEffect(() => {
-    // Generate initial embed URL
-    const url = localMediaLink.embed_url || getEmbedUrl(localMediaLink.url, localMediaLink.platform);
+    // Generate initial embed URL (normalize dynamically so updated embed rules take effect on existing links)
+    const url = getEmbedUrl(localMediaLink.url, localMediaLink.platform) || localMediaLink.embed_url || null;
     setPlayerUrl(url);
     
     // Load Comments
@@ -242,7 +242,7 @@ export function MediaReviewModal({ mediaLink, onClose }: MediaReviewModalProps) 
            newParts.push(text.slice(currentIndex, match.index));
         }
         newParts.push(
-          <span key={`mention-${match.index}`} className="font-semibold text-indigo-600 dark:text-indigo-400">
+          <span key={`mention-${match.index}`} className="font-semibold text-[#7C6AF2] dark:text-[#7C6AF2]">
             {match[0]}
           </span>
         );
@@ -257,68 +257,71 @@ export function MediaReviewModal({ mediaLink, onClose }: MediaReviewModalProps) 
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/90 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-slate-900 w-full h-full sm:h-[90vh] sm:max-h-[900px] sm:w-[95vw] sm:max-w-7xl sm:rounded-3xl shadow-2xl flex flex-col md:flex-row overflow-hidden border border-slate-700">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/85 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="bg-[#14151A] w-full h-full sm:h-[90vh] sm:max-h-[900px] sm:w-[95vw] sm:max-w-7xl sm:rounded-2xl shadow-2xl flex flex-col md:flex-row overflow-hidden border border-[#262933]">
         
         {/* Left Panel: Media Player */}
-        <div className="h-[35vh] md:h-auto md:flex-1 bg-black flex flex-col relative border-b md:border-b-0 md:border-r border-slate-700 shrink-0">
+        <div className="h-[38vh] md:h-auto md:flex-1 bg-black flex flex-col relative border-b md:border-b-0 md:border-r border-[#262933] shrink-0">
           
-          <div className="absolute top-4 left-4 z-10 max-w-[calc(100%-80px)]">
-            {isEditingLink ? (
-              <div className="flex items-center gap-2 bg-slate-900/90 p-2 rounded-lg backdrop-blur-md border border-slate-700">
-                <input
-                  type="url"
-                  value={editLinkUrl}
-                  onChange={(e) => setEditLinkUrl(e.target.value)}
-                  className="bg-slate-800 text-white text-sm px-3 py-1.5 rounded-md outline-none border border-slate-600 min-w-[200px]"
-                  placeholder="Paste new URL..."
-                />
-                <button type="button"
-                  onClick={handleReplaceLink}
-                  disabled={isSavingLink}
-                  className="p-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md transition-colors disabled:opacity-50"
-                >
-                  {isSavingLink ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                </button>
-                <button type="button"
-                  onClick={() => setIsEditingLink(false)}
-                  className="p-1.5 bg-slate-700 hover:bg-slate-600 text-white rounded-md transition-colors"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            ) : (
-              <>
-                <h2 className="text-white font-bold text-lg drop-shadow-md truncate">{localMediaLink.title || 'Media Review'}</h2>
-                <div className="flex items-center gap-3 mt-1">
-                  <p className="text-slate-300 text-xs drop-shadow-md capitalize">{localMediaLink.platform.replace('_', ' ')} Link</p>
-                  <a href={localMediaLink.url} target="_blank" rel="noreferrer" className="text-[10px] bg-slate-800/80 hover:bg-slate-700 text-white px-2 py-0.5 rounded transition-colors flex items-center gap-1 backdrop-blur-sm border border-slate-700">
-                    Open in new tab
-                  </a>
+          <div className="px-4 py-2.5 bg-[#14151A]/95 border-b border-[#262933] flex items-center justify-between gap-2 shrink-0 z-10">
+            <div className="min-w-0 flex-1">
+              {isEditingLink ? (
+                <div className="flex items-center gap-2 bg-slate-900/90 p-1.5 rounded-lg border border-slate-700 w-full">
+                  <input
+                    type="url"
+                    value={editLinkUrl}
+                    onChange={(e) => setEditLinkUrl(e.target.value)}
+                    className="bg-slate-800 text-white text-sm px-3 py-1.5 rounded-md outline-none border border-slate-600 flex-1 min-w-0"
+                    placeholder="Paste new URL..."
+                  />
                   <button type="button"
-                    onClick={() => setIsEditingLink(true)}
-                    className="text-[10px] bg-slate-800/80 hover:bg-slate-700 text-slate-300 px-2 py-0.5 rounded transition-colors flex items-center gap-1 backdrop-blur-sm border border-slate-700"
+                    onClick={handleReplaceLink}
+                    disabled={isSavingLink}
+                    className="p-1.5 bg-[#18181B] hover:bg-[#27272A] text-white rounded-md transition-colors disabled:opacity-50 shrink-0"
                   >
-                    <Edit2 size={10} /> Replace
+                    {isSavingLink ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                  </button>
+                  <button type="button"
+                    onClick={() => setIsEditingLink(false)}
+                    className="p-1.5 bg-slate-700 hover:bg-slate-600 text-white rounded-md transition-colors shrink-0"
+                  >
+                    <X size={16} />
                   </button>
                 </div>
-              </>
-            )}
+              ) : (
+                <>
+                  <h2 className="text-white font-bold text-base sm:text-lg truncate">{localMediaLink.title || 'Media Review'}</h2>
+                  <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                    <p className="text-slate-300 text-xs capitalize">{localMediaLink.platform.replace('_', ' ')} Link</p>
+                    <a href={localMediaLink.url} target="_blank" rel="noreferrer" className="text-[10px] bg-slate-800/80 hover:bg-slate-700 text-white px-2 py-0.5 rounded transition-colors flex items-center gap-1 border border-slate-700">
+                      Open in new tab
+                    </a>
+                    <button type="button"
+                      onClick={() => setIsEditingLink(true)}
+                      className="text-[10px] bg-slate-800/80 hover:bg-slate-700 text-slate-300 px-2 py-0.5 rounded transition-colors flex items-center gap-1 border border-slate-700"
+                    >
+                      <Edit2 size={10} /> Replace
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <button type="button" 
+              onClick={onClose}
+              className="md:hidden shrink-0 w-9 h-9 bg-slate-800/80 hover:bg-slate-700 text-white rounded-full flex items-center justify-center transition-colors"
+              aria-label="Close media review"
+            >
+              <X size={18} />
+            </button>
           </div>
 
-          <button type="button" 
-            onClick={onClose}
-            className="md:hidden absolute top-4 right-4 z-10 w-10 h-10 bg-slate-800/80 hover:bg-slate-700 text-white rounded-full flex items-center justify-center transition-colors"
-          >
-            <X size={20} />
-          </button>
-
-          <div className="flex-1 flex items-center justify-center p-4 relative group">
+          <div className="flex-1 min-h-0 flex items-center justify-center p-2.5 sm:p-4 relative group">
             {playerUrl ? (
               <iframe 
                 key={playerUrl}
                 src={playerUrl} 
-                className="w-full h-full max-h-full rounded-xl shadow-2xl"
+                className={`w-full h-full max-h-full rounded-xl shadow-2xl ${localMediaLink.platform === 'google_drive' ? 'bg-white' : ''}`}
                 allow="autoplay; fullscreen; picture-in-picture"
                 allowFullScreen
               />
@@ -326,7 +329,7 @@ export function MediaReviewModal({ mediaLink, onClose }: MediaReviewModalProps) 
               <div className="text-center text-slate-500">
                 <Play className="w-16 h-16 mx-auto mb-4 opacity-50" />
                 <p>Preview not available for this platform.</p>
-                <a href={mediaLink.url} target="_blank" rel="noreferrer" className="text-indigo-400 hover:underline mt-2 inline-block">
+                <a href={mediaLink.url} target="_blank" rel="noreferrer" className="text-[#7C6AF2] hover:underline mt-2 inline-block">
                   Open in new tab
                 </a>
               </div>
@@ -340,7 +343,7 @@ export function MediaReviewModal({ mediaLink, onClose }: MediaReviewModalProps) 
           {/* Header */}
           <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-700 flex justify-between items-center bg-slate-50 dark:bg-slate-900">
             <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <MessageSquare size={18} className="text-indigo-600" />
+              <MessageSquare size={18} className="text-[#7C6AF2]" />
               Timestamp Comments
             </h3>
             <button type="button" 
@@ -364,13 +367,13 @@ export function MediaReviewModal({ mediaLink, onClose }: MediaReviewModalProps) 
               comments.map(comment => (
                 <div key={comment.id} className={`flex gap-3 p-3 rounded-xl border ${
                   comment.status === 'resolved' ? 'bg-slate-100 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 opacity-60' 
-                  : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 shadow-sm'
+                  : 'bg-white dark:bg-slate-800 border-[#EAECEF] dark:border-slate-700'
                 }`}>
-                  <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center shrink-0 overflow-hidden">
+                  <div className="w-8 h-8 rounded-full bg-[#ECE8FD] dark:bg-indigo-900/30 flex items-center justify-center shrink-0 overflow-hidden">
                     {comment.profiles?.avatar_url ? (
                       <img src={comment.profiles.avatar_url} alt="" className="w-full h-full object-cover" />
                     ) : (
-                      <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                      <span className="text-xs font-bold text-[#7C6AF2] dark:text-[#7C6AF2]">
                         {comment.profiles?.full_name?.charAt(0) || 'U'}
                       </span>
                     )}
@@ -384,7 +387,7 @@ export function MediaReviewModal({ mediaLink, onClose }: MediaReviewModalProps) 
                         {comment.timestamp_label && (
                           <button type="button" 
                             onClick={() => comment.timestamp_seconds !== undefined && handleTimestampClick(comment.timestamp_seconds)}
-                            className="text-xs font-mono font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 px-1.5 py-0.5 rounded hover:bg-indigo-200 dark:hover:bg-indigo-900 transition-colors flex items-center gap-1"
+                            className="text-xs font-mono font-bold bg-[#ECE8FD] text-[#7C6AF2] dark:bg-indigo-900/40 dark:text-indigo-300 px-1.5 py-0.5 rounded hover:bg-[#E5DEFC] transition-colors flex items-center gap-1 cursor-pointer"
                           >
                             <Clock size={10} /> {comment.timestamp_label}
                           </button>
@@ -416,44 +419,44 @@ export function MediaReviewModal({ mediaLink, onClose }: MediaReviewModalProps) 
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Comment Input */}
-          <div className="p-4 bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700">
-            <form onSubmit={handleAddComment} className="flex flex-col gap-3">
-              <div className="flex gap-2">
-                <div className="relative w-24 shrink-0">
-                  <div className="absolute inset-y-0 left-3 flex items-center pointer-events-none">
-                    <Clock size={14} className="text-slate-400" />
+              {/* Comment Input */}
+              <div className="p-4 bg-white dark:bg-slate-900 border-t border-[#EAECEF] dark:border-slate-800 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                <form onSubmit={handleAddComment} className="flex flex-col gap-2.5">
+                  <div className="flex gap-2">
+                    <div className="relative w-24 shrink-0">
+                      <div className="absolute inset-y-0 left-3 flex items-center pointer-events-none">
+                        <Clock size={14} className="text-[#949BA8]" />
+                      </div>
+                      <input
+                      type="text"
+                      value={timestampStr}
+                      onChange={handleTimestampChange}
+                      placeholder="00:00"
+                      className="w-full min-h-10 pl-8 pr-2 py-2 bg-[#F4F5F7] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-[10px] text-sm outline-none focus:border-[#7C6AF2] font-mono"
+                      maxLength={8}
+                    />
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="Add timestamped feedback..."
+                      value={newComment}
+                      onChange={(e) => setNewComment(e.target.value)}
+                      className="flex-1 min-w-0 min-h-10 px-3.5 py-2 bg-[#F4F5F7] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-[10px] text-sm outline-none focus:border-[#7C6AF2]"
+                    />
                   </div>
-                  <input
-                  type="text"
-                  value={timestampStr}
-                  onChange={handleTimestampChange}
-                  placeholder="00:00"
-                  className="w-full pl-8 pr-2 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500 font-mono"
-                  maxLength={8}
-                />
-                </div>
-                <input
-                  type="text"
-                  placeholder="Add a comment or feedback..."
-                  value={newComment}
-                  onChange={(e) => setNewComment(e.target.value)}
-                  className="flex-1 px-4 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500"
-                />
+                  <div className="flex justify-between items-center gap-3">
+                    <span className="text-[11px] text-[#949BA8]">Format: MM:SS or HH:MM:SS</span>
+                    <button
+                      type="submit"
+                      disabled={isSubmitting || !newComment.trim()}
+                      className="min-h-10 px-4 py-2 bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] disabled:opacity-50 text-white rounded-[10px] text-[13px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send size={14} />} 
+                      Post Feedback
+                    </button>
+                  </div>
+                </form>
               </div>
-              <div className="flex justify-between items-center">
-                <span className="text-xs text-slate-400">Time is optional. Format: MM:SS or HH:MM:SS</span>
-                <button
-                  type="submit"
-                  disabled={isSubmitting || !newComment.trim()}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-sm font-bold flex items-center gap-2 transition-colors"
-                >
-                  {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send size={16} />} 
-                  Post
-                </button>
-              </div>
-            </form>
-          </div>
 
         </div>
 

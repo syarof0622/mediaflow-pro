@@ -1,3 +1,5 @@
+import { CustomSelect } from '../components/ui/CustomSelect';
+import { PageSizeOption, PaginationBar, slicePaginated } from '../components/ui/PaginationBar';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -16,14 +18,16 @@ import { profileService } from '../services/profileService';
 import { PublicationGoal, Project, UserProfile } from '../types';
 import { showToast } from '../lib/toast';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
-import { PageGridSkeleton } from '../components/layout/LoadingSkeleton';
+import { GoalsSkeleton } from '../components/layout/PageSkeletons';
+import { CampaignBentoMetrics } from '../components/ui/CampaignBentoMetrics';
+import { PageHeader, PAGE_HEADER_BADGE_CLASS } from '../components/layout/PageShell';
 
 // ---------- status color helpers ----------
 const statusConfig: Record<string, { bg: string; text: string; border: string; dot: string }> = {
   'Not Started': { bg: 'bg-slate-50 dark:bg-slate-800', text: 'text-slate-600 dark:text-slate-400', border: 'border-slate-200 dark:border-slate-700', dot: 'bg-slate-400' },
   'On Track':    { bg: 'bg-emerald-50 dark:bg-emerald-950/20', text: 'text-emerald-700 dark:text-emerald-400', border: 'border-emerald-200 dark:border-emerald-800', dot: 'bg-emerald-500' },
-  'At Risk':     { bg: 'bg-amber-50 dark:bg-amber-950/20', text: 'text-amber-700 dark:text-amber-400', border: 'border-amber-200 dark:border-amber-800', dot: 'bg-amber-500' },
-  'Completed':   { bg: 'bg-indigo-50 dark:bg-indigo-950/20', text: 'text-indigo-700 dark:text-indigo-400', border: 'border-indigo-200 dark:border-indigo-800', dot: 'bg-indigo-500' },
+  'At Risk':     { bg: 'bg-[#FFEDD5] dark:bg-amber-950/20', text: 'text-[#EA580C] dark:text-amber-400', border: 'border-[#FED7AA] dark:border-amber-800', dot: 'bg-[#F59E0B]' },
+  'Completed':   { bg: 'bg-[#F4F1FE] dark:bg-indigo-950/20', text: 'text-[#7C6AF2] dark:text-[#7C6AF2]', border: 'border-[#E5DEFC] dark:border-indigo-800', dot: 'bg-[#7C6AF2]' },
   'Missed':      { bg: 'bg-rose-50 dark:bg-rose-950/20', text: 'text-rose-700 dark:text-rose-400', border: 'border-rose-200 dark:border-rose-800', dot: 'bg-rose-500' },
 };
 
@@ -41,8 +45,8 @@ const progressBarColor = (pct: number, status: string) => {
   if (status === 'Completed') return 'bg-emerald-500';
   if (status === 'Missed') return 'bg-rose-500';
   if (pct >= 75) return 'bg-emerald-500';
-  if (pct >= 40) return 'bg-amber-500';
-  return 'bg-indigo-600';
+  if (pct >= 40) return 'bg-[#F59E0B]';
+  return 'bg-[#7C6AF2]';
 };
 
 export function GoalsPage() {
@@ -72,6 +76,10 @@ export function GoalsPage() {
   // Inline progress editing
   const [editingProgressId, setEditingProgressId] = useState<string | null>(null);
   const [editProgressValue, setEditProgressValue] = useState(0);
+  const [viewMode, setViewMode] = useState<'board' | 'list' | 'scorecard'>('board');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [goalsPage, setGoalsPage] = useState(1);
+  const [goalsPageSize, setGoalsPageSize] = useState<PageSizeOption>(10);
 
   // Form Fields
   const [title, setTitle] = useState('');
@@ -305,7 +313,7 @@ export function GoalsPage() {
 
   // ---------- Render ----------
   if (isLoading) {
-    return <PageGridSkeleton cards={6} showFilters label="Loading Publication Goals..." />;
+    return <GoalsSkeleton />;
   }
 
   if (error) {
@@ -314,7 +322,7 @@ export function GoalsPage() {
         <AlertCircle className="w-12 h-12 text-rose-500 mb-4" />
         <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Error Loading Data</h3>
         <p className="text-slate-500 max-w-sm mb-6">{error}</p>
-        <button type="button" onClick={loadData} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold transition-colors">
+        <button type="button" onClick={loadData} className="px-5 py-2.5 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl font-semibold transition-colors">
           Retry
         </button>
       </div>
@@ -324,61 +332,295 @@ export function GoalsPage() {
   const safeGoals = Array.isArray(goals) ? goals : [];
 
   return (
-    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden relative">
-      {/* Header */}
-      <div className="page-command-bar flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
-        <div className="page-command-title">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
-              <Target size={18} className="text-white" />
-            </div>
-            Publication Goals
-          </h1>
-          <p className="text-slate-500 dark:text-slate-400 text-xs mt-1.5 ml-[46px]">
-            Track media output, campaign targets, approval speed, and publication performance.
-          </p>
-        </div>
-        <div className="page-command-actions flex items-center gap-2 flex-shrink-0 w-full sm:w-auto justify-between sm:justify-start">
-          <button type="button" 
-            onClick={handleOpenCreate}
-            className="flex-1 sm:flex-none justify-center px-5 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 active:bg-indigo-800 transition-all flex items-center gap-2 shadow-sm shadow-indigo-600/15"
-          >
-            <Plus size={16} /> New Goal
-          </button>
-        </div>
+    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-[#F8F9FB] sm:bg-white dark:bg-slate-950 overflow-hidden relative">
+      {/* Crisp .pen Header */}
+      <div className="page-command-bar flex-shrink-0 px-4 sm:px-7 pt-4 sm:pt-6 pb-3 z-10 relative">
+        <PageHeader
+          title="Publication Goals"
+          badge={<span className={PAGE_HEADER_BADGE_CLASS}>{summaryCards.total}</span>}
+          subtitle="Track measurable content output, campaign velocity, and team KPIs."
+          actionsClassName="page-command-actions flex items-center gap-2 flex-shrink-0 w-full sm:w-auto"
+          actions={
+            <button type="button" 
+              onClick={handleOpenCreate}
+              className="flex-1 sm:flex-none min-h-11 sm:min-h-9 justify-center px-4 py-2 bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] text-white rounded-[10px] text-[13px] font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus size={15} /> New Goal
+            </button>
+          }
+        />
       </div>
 
-      {/* Goals Body */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 pb-24">
-        {/* Summary Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-          <SummaryCard label="Total Goals" value={summaryCards.total} icon={<Target size={16} />} color="slate" />
-          <SummaryCard label="On Track" value={summaryCards.onTrack} icon={<TrendingUp size={16} />} color="emerald" />
-          <SummaryCard label="At Risk" value={summaryCards.atRisk} icon={<AlertCircle size={16} />} color="amber" />
-          <SummaryCard label="Completed" value={summaryCards.completed} icon={<CheckCircle2 size={16} />} color="indigo" />
+      {/* Goals Body matching p3Tcmn */}
+      <div className="flex-1 overflow-y-auto px-4 sm:px-7 pt-2 sm:pt-3 space-y-5 pb-28 sm:pb-10">
+        {/* .pen Top Bento Analytics Strip */}
+        <CampaignBentoMetrics
+          statusTitle="Goal status"
+          statusIcon={Target}
+          statusMetrics={[
+            { label: 'On track', value: summaryCards.onTrack },
+            { label: 'At risk', value: summaryCards.atRisk },
+            { label: 'Completed', value: summaryCards.completed },
+          ]}
+          miniCards={[
+            {
+              title: 'Avg progress',
+              icon: TrendingUp,
+              value: safeGoals.length > 0 ? `${Math.round(safeGoals.reduce((sum, g) => sum + getProgress(g), 0) / safeGoals.length)}%` : '0%',
+              deltaText: `${summaryCards.onTrack} on track`,
+              deltaPositive: true,
+              bars: [35, 48, 55, 62, 68, 72, 75, 78],
+              barColor: '#16A34A',
+            },
+            {
+              title: 'Active OKRs',
+              icon: Activity,
+              value: summaryCards.total,
+              deltaText: `${summaryCards.completed} achieved`,
+              deltaPositive: true,
+              bars: [30, 50, 42, 65, 58, 72, 68, 80],
+              barColor: '#7C6AF2',
+            },
+          ]}
+          chartTitle="Goal velocity"
+          chartSubtitle="Quarterly target attainment pace"
+          chartIcon={BarChart3}
+          primarySeries={safeGoals.slice(0, 7).map(g => getProgress(g))}
+          secondarySeries={safeGoals.slice(0, 7).map(() => 100)}
+          seriesLabels={safeGoals.slice(0, 7).map((g, i) => g.title.slice(0, 10) || `G${i + 1}`)}
+          primaryLabel="Progress"
+          secondaryLabel="Target"
+          unitSuffix="%"
+          onEditStatus={handleOpenCreate}
+          onOpenStatus={() => setViewMode('scorecard')}
+        />
+
+        {/* View Switcher & Status Filter Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex items-center bg-[#F4F5F7] dark:bg-slate-800 p-1 rounded-xl">
+            {([
+              { id: 'list', label: 'List' },
+              { id: 'board', label: 'Board' },
+              { id: 'scorecard', label: 'Scorecard' },
+            ] as const).map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setViewMode(tab.id)}
+                className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-colors cursor-pointer ${
+                  viewMode === tab.id
+                    ? 'bg-white dark:bg-slate-900 text-[#14151A] dark:text-white shadow-xs'
+                    : 'text-[#666D7C] dark:text-slate-400 hover:text-[#14151A]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <CustomSelect
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="min-h-9 px-3 py-1.5 bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-xl text-[12.5px] font-medium text-[#14151A] dark:text-slate-200 outline-none"
+          >
+            <option value="all">All Statuses</option>
+            {GOAL_STATUSES.map(st => (
+              <option key={st} value={st}>{st}</option>
+            ))}
+          </CustomSelect>
         </div>
 
         {safeGoals.length === 0 ? (
           <div className="flex items-center justify-center py-12 px-4">
-            <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 sm:p-10 text-center shadow-sm">
-              <div className="w-20 h-20 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 rounded-2xl flex items-center justify-center mx-auto mb-6">
-                <Target size={36} />
+            <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl p-8 sm:p-10 text-center">
+              <div className="w-16 h-16 bg-[#F4F1FE] dark:bg-indigo-950/40 text-[#7C6AF2] rounded-2xl flex items-center justify-center mx-auto mb-5">
+                <Target size={30} />
               </div>
-              <h3 className="text-xl font-bold mb-2 text-slate-900 dark:text-white">No Publication Goals Yet</h3>
-              <p className="text-slate-500 dark:text-slate-400 text-sm mb-8 leading-relaxed">
-                Define measurable targets like content output, campaign completion, or approval speed to track your media team's performance.
+              <h3 className="text-lg font-bold mb-1.5 text-[#14151A] dark:text-white">No Publication Goals Yet</h3>
+              <p className="text-[#666D7C] text-[13px] mb-6 leading-relaxed">
+                Define measurable targets like content output, campaign completion, or approval speed to track your media team&apos;s performance.
               </p>
               <button type="button" 
                 onClick={handleOpenCreate} 
-                className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold transition-all hover:shadow-lg hover:shadow-indigo-600/20 active:scale-95"
+                className="px-5 py-2.5 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer"
               >
                 Create First Goal
               </button>
             </div>
           </div>
+        ) : viewMode === 'board' ? (
+          /* 4-Column Board matching p3Tcmn */
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
+            {[
+              { id: 'Not Started', label: 'Needs Review', dot: 'bg-[#949BA8]' },
+              { id: 'On Track', label: 'On Track', dot: 'bg-[#7C6AF2]' },
+              { id: 'At Risk', label: 'At Risk', dot: 'bg-[#F59E0B]' },
+              { id: 'Completed', label: 'Completed', dot: 'bg-[#16A34A]' },
+            ].map(col => {
+              const colGoals = safeGoals.filter(g => {
+                if (statusFilter !== 'all' && g.status !== statusFilter) return false;
+                if (col.id === 'At Risk') return g.status === 'At Risk' || g.status === 'Missed';
+                return g.status === col.id;
+              });
+              return (
+                <div key={col.id} className="bg-[#F8F9FB] dark:bg-slate-900/60 border border-[#EAECEF] dark:border-slate-800 rounded-2xl p-3 space-y-2.5">
+                  <div className="flex items-center justify-between px-1.5 py-1">
+                    <div className="flex items-center gap-2 text-[12.5px] font-bold text-[#14151A] dark:text-white">
+                      <span className={`w-2 h-2 rounded-full ${col.dot}`} />
+                      <span>{col.label}</span>
+                      <span className="text-[11px] font-semibold text-[#666D7C] bg-white dark:bg-slate-800 px-1.5 py-0.5 rounded-full border border-[#EAECEF] dark:border-slate-700 tabular-nums">
+                        {colGoals.length}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="space-y-2.5">
+                    {colGoals.length === 0 ? (
+                      <div className="py-8 text-center text-[11px] text-[#949BA8] bg-white/60 dark:bg-slate-900 rounded-xl border border-dashed border-[#EAECEF]">
+                        No goals in {col.label}
+                      </div>
+                    ) : colGoals.map(goal => {
+                      const pct = getProgress(goal);
+                      return (
+                        <div
+                          key={goal.id}
+                          onClick={() => handleOpenDetail(goal)}
+                          className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-xl p-3.5 cursor-pointer hover:border-[#D4D6DC] transition-colors group"
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <span className="text-[10.5px] font-semibold text-[#666D7C] uppercase tracking-wider truncate">
+                              {goal.goal_type || 'OKR'}
+                            </span>
+                            <span className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                              goal.status === 'Completed' ? 'bg-[#DCFCE7] text-[#16A34A]' :
+                              goal.status === 'At Risk' ? 'bg-[#FFEDD5] text-[#EA580C]' :
+                              goal.status === 'Missed' ? 'bg-[#FEE2E2] text-[#DC2626]' :
+                              'bg-[#F4F1FE] text-[#7C6AF2]'
+                            }`}>{pct}%</span>
+                          </div>
+                          <h4 className="text-[13.5px] font-bold text-[#14151A] dark:text-white line-clamp-2 mb-1">{goal.title}</h4>
+                          <p className="text-[11px] text-[#666D7C] truncate mb-2.5">
+                            {goal.current_value ?? 0} / {goal.target_value ?? 0} {goal.unit || 'items'} • {getCampaignName(goal.campaign_id)}
+                          </p>
+                          <div className="w-full h-1.5 bg-[#F4F5F7] dark:bg-slate-800 rounded-full overflow-hidden">
+                            <div className={`h-full rounded-full ${progressBarColor(pct, goal.status)}`} style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : viewMode === 'list' ? (
+          /* Structured Compact List Table View */
+          <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#FAFAFB] dark:bg-slate-900/60 border-b border-[#EAECEF] dark:border-slate-800 text-[11px] font-semibold text-[#666D7C] uppercase tracking-wider">
+                  <tr>
+                    <th className="px-4 sm:px-5 py-3">Goal</th>
+                    <th className="px-3 py-3">Campaign</th>
+                    <th className="px-3 py-3">Status</th>
+                    <th className="px-3 py-3">Progress</th>
+                    <th className="px-3 py-3">Owner</th>
+                    <th className="px-3 py-3">Due Date</th>
+                    <th className="px-4 sm:px-5 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EAECEF] dark:divide-slate-800">
+                  {slicePaginated(
+                    safeGoals.filter(g => statusFilter === 'all' || g.status === statusFilter),
+                    goalsPage,
+                    goalsPageSize,
+                  ).map((goal) => {
+                    const pct = getProgress(goal);
+                    const sc = statusConfig[goal.status] || statusConfig['Not Started'];
+                    return (
+                      <tr
+                        key={goal.id}
+                        onClick={() => handleOpenDetail(goal)}
+                        className="hover:bg-[#FAFAFB] dark:hover:bg-slate-800/30 cursor-pointer transition-colors"
+                      >
+                        <td className="px-4 sm:px-5 py-3.5 max-w-[260px]">
+                          <p className="text-[13px] font-semibold text-[#14151A] dark:text-white truncate">{goal.title}</p>
+                          <p className="text-[10.5px] font-semibold text-[#949BA8] uppercase tracking-wider mt-0.5 flex items-center gap-1">
+                            {goalTypeIcons[goal.goal_type] || <Target size={11} />}
+                            <span>{goal.goal_type || 'General'}</span>
+                          </p>
+                        </td>
+                        <td className="px-3 py-3.5 text-[#7C6AF2] font-medium truncate max-w-[160px]">
+                          {getCampaignName(goal.campaign_id)}
+                        </td>
+                        <td className="px-3 py-3.5 whitespace-nowrap">
+                          <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${sc.bg} ${sc.text}`}>
+                            <span className={`w-1.5 h-1.5 rounded-full ${sc.dot}`} />
+                            {goal.status}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3.5 min-w-[160px]">
+                          <div className="flex items-center justify-between text-[11px] font-semibold mb-1 tabular-nums">
+                            <span className="text-[#666D7C]">{goal.current_value ?? 0} / {goal.target_value ?? 0} {goal.unit || ''}</span>
+                            <span className="text-[#14151A] dark:text-white">{pct}%</span>
+                          </div>
+                          <div className="w-full h-1.5 bg-[#F4F5F7] dark:bg-slate-800 rounded-full overflow-hidden">
+                            <div className={`h-full rounded-full ${progressBarColor(pct, goal.status)}`} style={{ width: `${pct}%` }} />
+                          </div>
+                        </td>
+                        <td className="px-3 py-3.5 text-[#666D7C] whitespace-nowrap">{getOwnerName(goal.owner_id)}</td>
+                        <td className="px-3 py-3.5 text-[#666D7C] whitespace-nowrap tabular-nums">{goal.due_date || '—'}</td>
+                        <td className="px-4 sm:px-5 py-3.5 text-right whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                          <div className="inline-flex items-center gap-1">
+                            {((goal.campaign_id && goal.goal_type === 'Content Output') || goal.goal_type === 'Engagement Target') && (
+                              <button
+                                type="button"
+                                onClick={() => handleAutoRecalculate(goal)}
+                                title={goal.goal_type === 'Engagement Target' ? 'Sync Reach from Social Monitoring' : 'Sync from published tasks'}
+                                className="p-1.5 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 rounded-lg text-[#666D7C] hover:text-[#7C6AF2] cursor-pointer"
+                              >
+                                <RefreshCw size={13} />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(goal)}
+                              title="Edit goal"
+                              className="p-1.5 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 rounded-lg text-[#666D7C] hover:text-[#14151A] cursor-pointer"
+                            >
+                              <Edit2 size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteClick(goal.id)}
+                              title="Delete goal"
+                              className="p-1.5 hover:bg-[#FEE2E2] rounded-lg text-[#666D7C] hover:text-[#DC2626] cursor-pointer"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="px-4 sm:px-5 pb-3.5">
+              <PaginationBar
+                totalItems={safeGoals.filter(g => statusFilter === 'all' || g.status === statusFilter).length}
+                currentPage={goalsPage}
+                pageSize={goalsPageSize}
+                onPageChange={setGoalsPage}
+                onPageSizeChange={setGoalsPageSize}
+                pageSizeOptions={[10, 25, 50, 'all']}
+                itemLabel="goal"
+              />
+            </div>
+          </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-            {safeGoals.map((goal) => {
+          /* Scorecard Grid View */
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {safeGoals.filter(g => statusFilter === 'all' || g.status === statusFilter).map((goal) => {
               const pct = getProgress(goal);
               const sc = statusConfig[goal.status] || statusConfig['Not Started'];
               const isEditingProgress = editingProgressId === goal.id;
@@ -386,46 +628,35 @@ export function GoalsPage() {
               return (
                 <div 
                   key={goal.id}
-                  className="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60 rounded-2xl shadow-sm hover:shadow-md transition-all relative overflow-hidden group cursor-pointer"
+                  className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl hover:border-[#D4D6DC] transition-colors relative overflow-hidden group cursor-pointer"
                   onClick={() => handleOpenDetail(goal)}
                 >
-                  {/* Top accent */}
-                  <div className={`absolute top-0 left-0 right-0 h-1 ${
-                    goal.status === 'Completed' ? 'bg-emerald-500' :
-                    goal.status === 'On Track' ? 'bg-indigo-500' :
-                    goal.status === 'At Risk' ? 'bg-amber-500' :
-                    goal.status === 'Missed' ? 'bg-rose-500' :
-                    'bg-slate-300'
-                  }`} />
-
                   <div className="p-5">
                     {/* Header Row */}
                     <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center gap-2">
-                        <span className={`inline-flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full ${sc.bg} ${sc.text} border ${sc.border}`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${sc.dot}`} />
-                          {goal.status}
-                        </span>
-                      </div>
+                      <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${sc.bg} ${sc.text}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${sc.dot}`} />
+                        {goal.status}
+                      </span>
                       <div className="flex items-center gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
                         {goal.campaign_id && goal.goal_type === 'Content Output' && (
                           <button type="button" 
                             onClick={() => handleAutoRecalculate(goal)}
                             title="Sync from published tasks"
-                            className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-slate-400 hover:text-indigo-600 transition-colors"
+                            className="p-1.5 hover:bg-[#F4F5F7] rounded-lg text-[#666D7C] hover:text-[#7C6AF2] transition-colors cursor-pointer"
                           >
                             <RefreshCw size={13} />
                           </button>
                         )}
                         <button type="button" 
                           onClick={() => handleOpenEdit(goal)}
-                          className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                          className="p-1.5 hover:bg-[#F4F5F7] rounded-lg text-[#666D7C] hover:text-[#14151A] transition-colors cursor-pointer"
                         >
                           <Edit2 size={13} />
                         </button>
                         <button type="button" 
                           onClick={() => handleDeleteClick(goal.id)}
-                          className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-slate-400 hover:text-rose-600 transition-colors"
+                          className="p-1.5 hover:bg-[#FEE2E2] rounded-lg text-[#666D7C] hover:text-[#DC2626] transition-colors cursor-pointer"
                         >
                           <Trash2 size={13} />
                         </button>
@@ -433,38 +664,38 @@ export function GoalsPage() {
                     </div>
 
                     {/* Goal Type Badge */}
-                    <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
-                      {goalTypeIcons[goal.goal_type] || <Target size={14} />}
+                    <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-[#949BA8] uppercase tracking-wider mb-1.5">
+                      {goalTypeIcons[goal.goal_type] || <Target size={13} />}
                       <span>{goal.goal_type || 'General'}</span>
                     </div>
 
                     {/* Title */}
-                    <h3 className="text-[15px] font-bold text-slate-900 dark:text-white line-clamp-2 mb-1.5 leading-snug">
+                    <h3 className="text-[15.5px] font-bold text-[#14151A] dark:text-white line-clamp-2 mb-1.5 leading-snug">
                       {goal.title}
                     </h3>
 
                     {/* Campaign Link */}
-                    <div className="flex items-center gap-1.5 text-xs text-indigo-500 font-medium mb-4">
+                    <div className="flex items-center gap-1.5 text-xs text-[#7C6AF2] font-medium mb-4">
                       <Compass size={12} />
                       <span className="truncate">{getCampaignName(goal.campaign_id)}</span>
                     </div>
 
                     {/* Metrics Row */}
-                    <div className="grid grid-cols-3 gap-2.5 mb-4" onClick={e => e.stopPropagation()}>
-                      <div className="bg-slate-50 dark:bg-slate-900/50 p-2.5 rounded-xl text-center border border-slate-100/60 dark:border-slate-700/40">
-                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Current</p>
+                    <div className="grid grid-cols-3 gap-2 mb-4" onClick={e => e.stopPropagation()}>
+                      <div className="bg-[#F8F9FB] dark:bg-slate-800/60 p-2.5 rounded-xl text-center border border-[#EAECEF] dark:border-slate-700/40">
+                        <p className="text-[9.5px] font-bold text-[#949BA8] uppercase tracking-wider mb-0.5">Current</p>
                         {isEditingProgress ? (
                           <input 
                             type="number"
                             value={editProgressValue}
                             onChange={e => setEditProgressValue(Number(e.target.value))}
-                            className="w-full text-center text-sm font-extrabold bg-white dark:bg-slate-800 border border-indigo-300 rounded-lg py-0.5 text-indigo-600 outline-none"
+                            className="w-full text-center text-sm font-bold bg-white dark:bg-slate-800 border border-[#7C6AF2] rounded-lg py-0.5 text-[#7C6AF2] outline-none"
                             autoFocus
                             onKeyDown={e => { if (e.key === 'Enter') handleSaveProgress(goal); if (e.key === 'Escape') setEditingProgressId(null); }}
                           />
                         ) : (
                           <p 
-                            className="text-sm font-extrabold text-slate-800 dark:text-white cursor-pointer hover:text-indigo-600 transition-colors"
+                            className="text-sm font-bold text-[#14151A] dark:text-white cursor-pointer hover:text-[#7C6AF2] transition-colors tabular-nums"
                             onClick={() => handleStartProgressEdit(goal)}
                             title="Click to update progress"
                           >
@@ -472,13 +703,13 @@ export function GoalsPage() {
                           </p>
                         )}
                       </div>
-                      <div className="bg-slate-50 dark:bg-slate-900/50 p-2.5 rounded-xl text-center border border-slate-100/60 dark:border-slate-700/40">
-                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Target</p>
-                        <p className="text-sm font-extrabold text-slate-800 dark:text-white">{goal.target_value ?? 0}</p>
+                      <div className="bg-[#F8F9FB] dark:bg-slate-800/60 p-2.5 rounded-xl text-center border border-[#EAECEF] dark:border-slate-700/40">
+                        <p className="text-[9.5px] font-bold text-[#949BA8] uppercase tracking-wider mb-0.5">Target</p>
+                        <p className="text-sm font-bold text-[#14151A] dark:text-white tabular-nums">{goal.target_value ?? 0}</p>
                       </div>
-                      <div className="bg-slate-50 dark:bg-slate-900/50 p-2.5 rounded-xl text-center border border-slate-100/60 dark:border-slate-700/40">
-                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Unit</p>
-                        <p className="text-sm font-extrabold text-slate-500 truncate">{goal.unit || '—'}</p>
+                      <div className="bg-[#F8F9FB] dark:bg-slate-800/60 p-2.5 rounded-xl text-center border border-[#EAECEF] dark:border-slate-700/40">
+                        <p className="text-[9.5px] font-bold text-[#949BA8] uppercase tracking-wider mb-0.5">Unit</p>
+                        <p className="text-xs font-semibold text-[#666D7C] truncate pt-0.5">{goal.unit || '—'}</p>
                       </div>
                     </div>
 
@@ -487,13 +718,13 @@ export function GoalsPage() {
                       <div className="flex gap-2 mb-3" onClick={e => e.stopPropagation()}>
                         <button type="button" 
                           onClick={() => handleSaveProgress(goal)}
-                          className="flex-1 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors"
+                          className="flex-1 py-1.5 bg-[#18181B] hover:bg-[#27272A] text-white rounded-lg text-xs font-semibold transition-colors"
                         >
                           Save Progress
                         </button>
                         <button type="button" 
                           onClick={() => setEditingProgressId(null)}
-                          className="px-3 py-1.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 text-slate-600 dark:text-slate-300 rounded-lg text-xs font-semibold transition-colors"
+                          className="px-3 py-1.5 bg-[#F4F5F7] text-[#666D7C] rounded-lg text-xs font-semibold transition-colors"
                         >
                           Cancel
                         </button>
@@ -502,11 +733,11 @@ export function GoalsPage() {
 
                     {/* Progress Bar */}
                     <div className="space-y-1.5 mb-4">
-                      <div className="flex items-center justify-between text-xs font-bold">
-                        <span className="text-slate-400">Progress</span>
-                        <span className="text-slate-700 dark:text-slate-300">{pct}%</span>
+                      <div className="flex items-center justify-between text-xs font-semibold">
+                        <span className="text-[#666D7C]">Progress</span>
+                        <span className="text-[#14151A] dark:text-slate-300 tabular-nums">{pct}%</span>
                       </div>
-                      <div className="w-full h-2 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
+                      <div className="w-full h-1.5 bg-[#F4F5F7] dark:bg-slate-800 rounded-full overflow-hidden">
                         <div 
                           className={`h-full transition-all duration-500 rounded-full ${progressBarColor(pct, goal.status)}`}
                           style={{ width: `${pct}%` }}
@@ -515,7 +746,7 @@ export function GoalsPage() {
                     </div>
 
                     {/* Footer */}
-                    <div className="flex items-center justify-between text-[10px] font-semibold text-slate-400 dark:text-slate-500 pt-3 border-t border-slate-50 dark:border-slate-700/50">
+                    <div className="flex items-center justify-between text-[11px] font-medium text-[#949BA8] pt-3 border-t border-[#EAECEF] dark:border-slate-800">
                       <span className="flex items-center gap-1">
                         <Calendar size={11} />
                         {goal.due_date || 'No due date'}
@@ -555,7 +786,7 @@ export function GoalsPage() {
                   type="text" 
                   value={title} 
                   onChange={e => setTitle(e.target.value)} 
-                  className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 text-slate-900 dark:text-white transition-all"
+                  className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]/25 focus:border-[#7C6AF2] text-slate-900 dark:text-white transition-all"
                   required
                   placeholder="e.g. Publish 120 Instagram contents this quarter"
                 />
@@ -567,7 +798,7 @@ export function GoalsPage() {
                   value={description} 
                   onChange={e => setDescription(e.target.value)} 
                   rows={2}
-                  className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 text-slate-900 dark:text-white transition-all"
+                  className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]/25 focus:border-[#7C6AF2] text-slate-900 dark:text-white transition-all"
                   placeholder="Describe what this goal aims to achieve..."
                 />
               </div>
@@ -575,40 +806,40 @@ export function GoalsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Goal Type</label>
-                  <select 
+                  <CustomSelect 
                     value={goalType} 
                     onChange={e => setGoalType(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 text-slate-900 dark:text-white transition-all"
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]/25 focus:border-[#7C6AF2] text-slate-900 dark:text-white transition-all"
                   >
                     {GOAL_TYPES.map(gt => (
                       <option key={gt} value={gt}>{gt}</option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Linked Campaign</label>
-                  <select 
+                  <CustomSelect 
                     value={campaignId} 
                     onChange={e => setCampaignId(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 text-slate-900 dark:text-white transition-all"
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]/25 focus:border-[#7C6AF2] text-slate-900 dark:text-white transition-all"
                   >
                     <option value="">None (Workspace-wide)</option>
                     {(Array.isArray(campaigns) ? campaigns : []).map(c => (
                       <option key={c.id} value={c.id}>{c.name}</option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Current Value</label>
                   <input 
                     type="number" 
                     value={currentValue} 
                     onChange={e => setCurrentValue(Number(e.target.value))}
-                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 text-slate-900 dark:text-white transition-all"
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]/25 focus:border-[#7C6AF2] text-slate-900 dark:text-white transition-all"
                   />
                 </div>
                 <div>
@@ -617,7 +848,7 @@ export function GoalsPage() {
                     type="number" 
                     value={targetValue} 
                     onChange={e => setTargetValue(Number(e.target.value))}
-                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 text-slate-900 dark:text-white transition-all"
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]/25 focus:border-[#7C6AF2] text-slate-900 dark:text-white transition-all"
                     required
                   />
                 </div>
@@ -627,49 +858,49 @@ export function GoalsPage() {
                     type="text" 
                     value={unit} 
                     onChange={e => setUnit(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 text-slate-900 dark:text-white transition-all"
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]/25 focus:border-[#7C6AF2] text-slate-900 dark:text-white transition-all"
                     required
                     placeholder="contents, tasks..."
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Owner</label>
-                  <select 
+                  <CustomSelect 
                     value={ownerId} 
                     onChange={e => setOwnerId(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 text-slate-900 dark:text-white transition-all"
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]/25 focus:border-[#7C6AF2] text-slate-900 dark:text-white transition-all"
                   >
                     <option value="">Unassigned</option>
                     {(Array.isArray(users) ? users : []).map(u => (
                       <option key={u.id} value={u.id}>{u.full_name}</option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Status</label>
-                  <select 
+                  <CustomSelect 
                     value={status} 
                     onChange={e => setStatus(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 text-slate-900 dark:text-white transition-all"
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]/25 focus:border-[#7C6AF2] text-slate-900 dark:text-white transition-all"
                   >
                     {GOAL_STATUSES.map(s => (
                       <option key={s} value={s}>{s}</option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Start Date</label>
                   <input 
                     type="date" 
                     value={startDate} 
                     onChange={e => setStartDate(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 text-slate-900 dark:text-white transition-all"
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]/25 focus:border-[#7C6AF2] text-slate-900 dark:text-white transition-all"
                   />
                 </div>
                 <div>
@@ -678,7 +909,7 @@ export function GoalsPage() {
                     type="date" 
                     value={dueDate} 
                     onChange={e => setDueDate(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 text-slate-900 dark:text-white transition-all"
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-[#7C6AF2]/25 focus:border-[#7C6AF2] text-slate-900 dark:text-white transition-all"
                   />
                 </div>
               </div>
@@ -686,7 +917,7 @@ export function GoalsPage() {
               <button 
                 type="submit"
                 disabled={isSaving}
-                className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold transition-all hover:shadow-lg hover:shadow-indigo-600/20 active:scale-[0.98] disabled:opacity-50 disabled:scale-100 flex items-center justify-center gap-2 mt-2"
+                className="w-full py-3 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl font-semibold transition-all hover:shadow-lg hover:shadow-none active:scale-[0.98] disabled:opacity-50 disabled:scale-100 flex items-center justify-center gap-2 mt-2"
               >
                 {isSaving ? <Loader2 size={16} className="animate-spin" /> : editingGoal ? 'Update Goal' : 'Create Goal'}
               </button>
@@ -708,7 +939,7 @@ export function GoalsPage() {
               <div className="flex items-center gap-2">
                 <button type="button" 
                   onClick={() => handleOpenEdit(selectedGoal)}
-                  className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-slate-400 hover:text-indigo-600 transition-colors"
+                  className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-slate-400 hover:text-[#7C6AF2] transition-colors"
                   title="Edit Goal"
                 >
                   <Edit2 size={16} />
@@ -748,11 +979,11 @@ export function GoalsPage() {
                     {selectedGoal.goal_type}
                   </span>
                 </div>
-                <h2 className="text-xl font-bold text-slate-900 dark:text-white leading-snug">
+                <h2 className="text-[18px] font-bold text-[#14151A] dark:text-white leading-snug">
                   {selectedGoal.title}
                 </h2>
                 {selectedGoal.description && (
-                  <p className="text-slate-500 text-sm mt-2 leading-relaxed">{selectedGoal.description}</p>
+                  <p className="text-[#666D7C] text-[13px] mt-2 leading-relaxed">{selectedGoal.description}</p>
                 )}
               </div>
 
@@ -771,7 +1002,7 @@ export function GoalsPage() {
                 <div className="grid grid-cols-3 gap-3 text-center">
                   <div className="min-w-0">
                     <p className="text-[10px] font-bold text-slate-400 uppercase mb-0.5">Current</p>
-                    <p className="text-lg font-extrabold text-indigo-600 truncate">{selectedGoal.current_value ?? 0}</p>
+                    <p className="text-lg font-extrabold text-[#7C6AF2] truncate">{selectedGoal.current_value ?? 0}</p>
                   </div>
                   <div className="min-w-0">
                     <p className="text-[10px] font-bold text-slate-400 uppercase mb-0.5">Target</p>
@@ -796,16 +1027,16 @@ export function GoalsPage() {
               <div className="pt-3 border-t border-slate-100 dark:border-slate-700 space-y-2">
                 <button type="button" 
                   onClick={() => handleStartProgressEdit(selectedGoal)}
-                  className="w-full py-2.5 bg-indigo-50 dark:bg-indigo-950/20 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-400 rounded-xl text-sm font-semibold transition-colors flex items-center justify-center gap-2 border border-indigo-200/50 dark:border-indigo-800/30"
+                  className="w-full py-2.5 bg-[#F4F1FE] dark:bg-indigo-950/20 hover:bg-[#ECE8FD] text-[#7C6AF2] dark:text-[#7C6AF2] rounded-xl text-sm font-semibold transition-colors flex items-center justify-center gap-2 border border-[#E5DEFC]/50 dark:border-indigo-800/30"
                 >
                   <TrendingUp size={14} /> Update Progress Manually
                 </button>
-                {selectedGoal.campaign_id && selectedGoal.goal_type === 'Content Output' && (
+                {((selectedGoal.campaign_id && selectedGoal.goal_type === 'Content Output') || selectedGoal.goal_type === 'Engagement Target') && (
                   <button type="button" 
                     onClick={() => handleAutoRecalculate(selectedGoal)}
                     className="w-full py-2.5 bg-emerald-50 dark:bg-emerald-950/20 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 rounded-xl text-sm font-semibold transition-colors flex items-center justify-center gap-2 border border-emerald-200/50 dark:border-emerald-800/30"
                   >
-                    <RefreshCw size={14} /> Sync from Published Tasks
+                    <RefreshCw size={14} /> {selectedGoal.goal_type === 'Engagement Target' ? 'Sync Reach from Social Monitoring' : 'Sync from Published Tasks'}
                   </button>
                 )}
               </div>
@@ -832,14 +1063,14 @@ function SummaryCard({ label, value, icon, color }: { label: string; value: numb
   const colorMap: Record<string, string> = {
     slate: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700',
     emerald: 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800',
-    amber: 'bg-amber-50 dark:bg-amber-950/20 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800',
-    indigo: 'bg-indigo-50 dark:bg-indigo-950/20 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800',
+    amber: 'bg-[#FFEDD5] dark:bg-amber-950/20 text-amber-600 dark:text-amber-400 border-[#FED7AA] dark:border-amber-800',
+    indigo: 'bg-[#F4F1FE] dark:bg-indigo-950/20 text-[#7C6AF2] dark:text-[#7C6AF2] border-[#E5DEFC] dark:border-indigo-800',
   };
   const iconBgMap: Record<string, string> = {
     slate: 'bg-slate-200/60 dark:bg-slate-700',
     emerald: 'bg-emerald-100 dark:bg-emerald-900/30',
     amber: 'bg-amber-100 dark:bg-amber-900/30',
-    indigo: 'bg-indigo-100 dark:bg-indigo-900/30',
+    indigo: 'bg-[#ECE8FD] dark:bg-indigo-900/30',
   };
 
   return (

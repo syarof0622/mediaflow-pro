@@ -1,6 +1,7 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { format, parseISO, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, isSameMonth, isSameDay, addMonths, subMonths } from 'date-fns';
-import { ChevronLeft, ChevronRight, Clock, Repeat, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, Repeat } from 'lucide-react';
 
 interface CustomDatePickerProps {
   value: string | null;
@@ -13,28 +14,60 @@ interface CustomDatePickerProps {
 export function CustomDatePickerPopover({ value, onChange, children, align = 'left', onOpenChange }: CustomDatePickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [currentMonth, setCurrentMonth] = useState(value ? parseISO(value) : new Date());
+  const [popoverCoords, setPopoverCoords] = useState<{ top: number; left: number; width: number }>({ top: 0, left: 12, width: 320 });
   const containerRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  const updatePosition = useCallback(() => {
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const popWidth = Math.min(320, vw - 24);
+    const estHeight = 365;
+    let left = align === 'right' ? rect.right - popWidth : rect.left;
+    left = Math.max(12, Math.min(left, vw - popWidth - 12));
+    let top = rect.bottom + 8;
+    if (top + estHeight > vh - 12 && rect.top - estHeight - 8 > 12) {
+      top = rect.top - estHeight - 8;
+    } else if (top + estHeight > vh - 12) {
+      top = Math.max(12, vh - estHeight - 12);
+    }
+    setPopoverCoords({ top, left, width: popWidth });
+  }, [align]);
 
   useEffect(() => {
     if (isOpen && value) {
       setCurrentMonth(parseISO(value));
     }
-  }, [isOpen, value]);
+    if (isOpen) {
+      updatePosition();
+    }
+  }, [isOpen, value, updatePosition]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!popoverRef.current || !popoverRef.current.contains(target))
+      ) {
         setIsOpen(false);
         if (onOpenChange) onOpenChange(false);
       }
     };
     if (isOpen) {
       document.addEventListener('mousedown', handleClickOutside);
+      window.addEventListener('resize', updatePosition);
+      window.addEventListener('scroll', updatePosition, true);
     }
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [isOpen, onOpenChange]);
+  }, [isOpen, onOpenChange, updatePosition]);
 
   const handleDateClick = (day: Date) => {
     // Use local date string format to prevent UTC timezone shifts
@@ -70,8 +103,12 @@ export function CustomDatePickerPopover({ value, onChange, children, align = 'le
         {children}
       </div>
 
-      {isOpen && (
-        <div className={`absolute top-full ${align === 'right' ? 'right-0' : 'left-0'} mt-2 bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 w-80 z-[100] overflow-hidden text-slate-800 dark:text-slate-200`}>
+      {isOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          ref={popoverRef}
+          style={{ top: popoverCoords.top, left: popoverCoords.left, width: popoverCoords.width }}
+          className="fixed bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 z-[150] overflow-hidden text-slate-800 dark:text-slate-200 max-h-[calc(100dvh-24px)] overflow-y-auto"
+        >
 
           <div className="p-4">
             <div className="flex items-center justify-between mb-4">
@@ -115,7 +152,7 @@ export function CustomDatePickerPopover({ value, onChange, children, align = 'le
                     className={`
                       w-8 h-8 mx-auto rounded-full flex items-center justify-center text-sm transition-all
                       ${!isCurrentMonth ? 'text-slate-300 dark:text-slate-600' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}
-                      ${isSelected ? '!bg-indigo-600 text-white font-bold ring-2 ring-indigo-200 dark:ring-indigo-900 shadow-sm' : ''}
+                      ${isSelected ? '!bg-[#7C6AF2] text-white font-bold ring-2 ring-indigo-200 dark:ring-indigo-900 shadow-sm' : ''}
                     `}
                   >
                     {format(day, dateFormat)}
@@ -143,7 +180,8 @@ export function CustomDatePickerPopover({ value, onChange, children, align = 'le
               Clear
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

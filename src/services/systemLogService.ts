@@ -150,11 +150,13 @@ export const systemLogService = {
 
   async recordPageView(workspaceId: string, actorId?: string | null, pathname?: string, pageTitle?: string): Promise<void> {
     if (!workspaceId) return;
-    await this.recordEvent({
-      workspaceId,
-      actorId: actorId || null,
+    // Keep high-frequency route navigation logs local-only to avoid bloating Supabase activity_logs & Egress
+    activityService.logLocalOnlyActivity({
+      workspace_id: workspaceId,
+      actor_id: actorId || null,
+      entity_type: 'system',
+      entity_id: null,
       action: 'page_view',
-      entityType: 'system',
       metadata: {
         path: pathname || window.location.pathname,
         page_title: pageTitle || document.title,

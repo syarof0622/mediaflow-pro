@@ -9,6 +9,7 @@ export interface BrainstormingNode {
     width?: number;
     height?: number;
     imageUrl?: string;
+    imageOriginalUrl?: string;
     imageFit?: 'cover' | 'contain';
     url?: string;
     fontWeight?: 'normal' | 'bold';
@@ -35,6 +36,8 @@ export interface BrainstormingBoard {
   nodes: BrainstormingNode[];
   edges: BrainstormingEdge[];
   created_by?: string;
+  is_public?: boolean;
+  share_mode?: 'teams' | 'public';
   created_at: string;
   updated_at: string;
 

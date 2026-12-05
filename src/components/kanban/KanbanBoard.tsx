@@ -5,12 +5,22 @@ import { SortableContext, verticalListSortingStrategy, useSortable, sortableKeyb
 import { CSS } from '@dnd-kit/utilities';
 import { useAppStore } from '../../store/appStore';
 import { useAuthStore } from '../../store/authStore';
-import { Task, Section, UserProfile } from '../../types';
-import { Plus, MoreHorizontal, Calendar, MessageSquare, Paperclip, AlertTriangle, Loader2, X, AlertCircle, Edit2, Trash2, CheckCircle2, LayoutGrid, GitBranch, ChevronRight } from 'lucide-react';
+import { Task, Section, SectionCategory, UserProfile } from '../../types';
+import { ProjectSubViewSkeleton } from '../layout/LoadingSkeleton';
+import { Plus, MoreHorizontal, Calendar, MessageSquare, Paperclip, AlertTriangle, Loader2, X, AlertCircle, Edit2, Trash2, CheckCircle2, Check, LayoutGrid, GitBranch, Flag, Link2, CornerDownRight } from 'lucide-react';
 import { format, parseISO, isPast, isToday } from 'date-fns';
 import { sectionService } from '../../services/sectionService';
 import { taskService } from '../../services/taskService';
 import { profileService } from '../../services/profileService';
+import { campaignService } from '../../services/campaignService';
+import {
+  SECTION_COLOR_OPTIONS,
+  SECTION_CATEGORY_OPTIONS,
+  resolveSectionColor,
+  resolveSectionCategory,
+  getTaskStatusForSection,
+  isTaskFinished,
+} from '../../utils/sectionUtils';
 import { getInitials } from '../../lib/utils';
 import { showToast } from '../../lib/toast';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
@@ -40,6 +50,9 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
   const [editingSection, setEditingSection] = useState<Section | null>(null);
   const [sectionName, setSectionName] = useState('');
   const [sectionPosition, setSectionPosition] = useState(0);
+  const [sectionColor, setSectionColor] = useState<string>('#949BA8');
+  const [sectionCategory, setSectionCategory] = useState<SectionCategory>('backlog');
+  const [hasCustomColor, setHasCustomColor] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   
   const [sectionToDelete, setSectionToDelete] = useState<Section | null>(null);
@@ -178,10 +191,25 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
     previousTasksRef.current = [...localTasks];
   };
 
+  const openEditSectionModal = (section: Section) => {
+    const resolvedCat = resolveSectionCategory(section);
+    const resolvedCol = resolveSectionColor(section);
+    setEditingSection(section);
+    setSectionName(section.name);
+    setSectionPosition(section.position);
+    setSectionCategory(resolvedCat);
+    setSectionColor(resolvedCol);
+    setHasCustomColor(Boolean(section.color));
+    setSectionModalOpen(true);
+  };
+
   const openAddSection = () => {
     setEditingSection(null);
     setSectionName('');
     setSectionPosition(localSections.length);
+    setSectionCategory('backlog');
+    setSectionColor('#949BA8');
+    setHasCustomColor(false);
     setSectionModalOpen(true);
   };
 
@@ -190,20 +218,36 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
     if (!sectionName.trim()) return;
     setIsSaving(true);
     try {
+      let savedSection: Section;
+      const previousCategory = editingSection ? resolveSectionCategory(editingSection) : null;
+
       if (editingSection) {
-        await sectionService.updateSection(editingSection.id, { name: sectionName, position: sectionPosition });
+        savedSection = await sectionService.updateSection(editingSection.id, {
+          name: sectionName.trim(),
+          position: sectionPosition,
+          color: sectionColor,
+          category: sectionCategory,
+        });
+        if (previousCategory !== sectionCategory || sectionCategory === 'finished') {
+          await sectionService.syncSectionTasksCategory(savedSection);
+        }
         showToast.success('Section updated successfully');
       } else {
-        await sectionService.createSection({
-          name: sectionName,
+        savedSection = await sectionService.createSection({
+          name: sectionName.trim(),
           project_id: projectId,
           workspace_id: workspace?.id,
-          position: sectionPosition
+          position: sectionPosition,
+          color: sectionColor,
+          category: sectionCategory,
         });
         showToast.success('Section created successfully');
       }
       setSectionModalOpen(false);
-      fetchSections();
+      await fetchBoardData();
+      await campaignService.recalculateCampaignProgress(projectId);
+      document.dispatchEvent(new CustomEvent('sections-updated', { detail: { projectId } }));
+      document.dispatchEvent(new CustomEvent('task-updated', { detail: { projectId } }));
     } catch (err) {
       console.error(err);
       showToast.error(`Failed to ${editingSection ? 'update' : 'create'} section`);
@@ -223,19 +267,6 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
       console.error(err);
       showToast.error('Failed to delete section');
     }
-  };
-
-  const statusMap: Record<string, Task['status']> = {
-    'Idea': 'Idea',
-    'Draft': 'Draft',
-    'In Design': 'In Design',
-    'Review': 'In Review',
-    'In Review': 'In Review',
-    'Needs Revision': 'Needs Revision',
-    'Approved': 'Approved',
-    'Scheduled': 'Scheduled',
-    'Published': 'Published',
-    'Shooting': 'In Design'
   };
 
   const handleDragEnd = async (event: DragEndEvent) => {
@@ -260,7 +291,7 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
     const movedTask: Task = {
       ...draggedTask,
       section_id: targetSection.id,
-      status: statusMap[targetSection.name] || 'Draft'
+      status: getTaskStatusForSection(targetSection)
     };
 
     if (overTask && overTask.id !== activeId) {
@@ -307,6 +338,8 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
       setLocalTasks(absolutelyFinalTasks);
       try {
         await taskService.updateTaskPositions(updates);
+        await campaignService.recalculateCampaignProgress(projectId);
+        document.dispatchEvent(new CustomEvent('task-updated', { detail: { projectId } }));
       } catch (e) {
         console.error("Rollback drag drop", e);
         showToast.error('Failed to save order');
@@ -318,11 +351,7 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
   };
 
   if (isLoading) {
-    return (
-      <div className="flex-1 h-full flex items-center justify-center p-6">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-      </div>
-    );
+    return <ProjectSubViewSkeleton mode="board" label="Loading kanban board..." />;
   }
 
   return (
@@ -335,7 +364,7 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
         onDragEnd={!isReadonly ? handleDragEnd : undefined}
         onDragCancel={() => setActiveTask(null)}
       >
-        <div className="flex gap-6 h-full items-start w-max min-w-full px-4 sm:px-6 pt-4 sm:pt-6 pb-10">
+        <div className="flex gap-4 sm:gap-6 h-full items-start w-max min-w-full px-0.5 sm:px-6 pt-3 sm:pt-6 pb-8">
           {localSections.length === 0 ? (
             <div className="flex flex-col items-center justify-center w-full max-w-sm mx-auto mt-20 text-center gap-4">
               <div className="w-16 h-16 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center text-slate-400">
@@ -348,7 +377,7 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
               {!isReadonly && (
                 <button type="button" 
                   onClick={openAddSection} 
-                  className="mt-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold shadow-sm transition-colors flex items-center gap-2"
+                  className="mt-2 px-6 py-2.5 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl font-semibold shadow-sm transition-colors flex items-center gap-2"
                 >
                   <Plus size={18} /> Add First Section
                 </button>
@@ -362,12 +391,7 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
                   section={section} 
                   tasks={projectTasks.filter(t => t.section_id === section.id)}
                   onTaskClick={setSelectedTask}
-                  onEdit={() => {
-                    setEditingSection(section);
-                    setSectionName(section.name);
-                    setSectionPosition(section.position);
-                    setSectionModalOpen(true);
-                  }}
+                  onEdit={() => openEditSectionModal(section)}
                   onDelete={() => setSectionToDelete(section)}
                   users={users}
                   subtaskCounts={subtaskCounts}
@@ -391,14 +415,20 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
         </DragOverlay>
       </DndContext>
 
-      {/* Section Create/Edit Modal */}
+       {/* Section Create/Edit Modal */}
       {isSectionModalOpen && (
          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
-           <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden border border-slate-200 dark:border-slate-800">
+           <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden border border-slate-200 dark:border-slate-800">
              <div className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-slate-800">
-               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                 {editingSection ? 'Rename Section' : 'New Section'}
-               </h2>
+               <div className="flex items-center gap-2.5 min-w-0">
+                 <span
+                   className="w-3 h-3 rounded-full shrink-0 ring-2 ring-offset-2 ring-slate-200 dark:ring-slate-700 dark:ring-offset-slate-900"
+                   style={{ backgroundColor: sectionColor }}
+                 />
+                 <h2 className="text-lg font-bold text-slate-900 dark:text-white truncate">
+                   {editingSection ? 'Edit Section' : 'New Section'}
+                 </h2>
+               </div>
                <button type="button" 
                  disabled={isSaving}
                  onClick={() => setSectionModalOpen(false)} 
@@ -408,33 +438,93 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
                </button>
              </div>
              
-             <form onSubmit={handleSaveSection} className="p-5">
-                 <div className="mb-4">
-                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Section Name</label>
+             <form onSubmit={handleSaveSection} className="p-5 space-y-4">
+                 <div>
+                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Section Name</label>
                    <input 
                      type="text"
                      value={sectionName}
                      onChange={e => setSectionName(e.target.value)}
-                     placeholder="e.g. In Review"
-                     className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-white"
+                     placeholder="e.g. Terpublikasi"
+                     className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#7C6AF2] dark:text-white"
                      required
                      autoFocus
                    />
                  </div>
+
+                 <div>
+                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Dot Color</label>
+                   <div className="flex flex-wrap items-center gap-2.5">
+                     {SECTION_COLOR_OPTIONS.map((opt) => {
+                       const selected = sectionColor.toLowerCase() === opt.value.toLowerCase();
+                       return (
+                         <button
+                           key={opt.value}
+                           type="button"
+                           onClick={() => {
+                             setSectionColor(opt.value);
+                             setHasCustomColor(true);
+                           }}
+                           title={opt.label}
+                           className={`w-7 h-7 rounded-full flex items-center justify-center transition-transform cursor-pointer ${
+                             selected ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900 scale-110' : 'hover:scale-105'
+                           }`}
+                           style={{ backgroundColor: opt.value }}
+                         >
+                           {selected && <Check size={13} className="text-white stroke-[3]" />}
+                         </button>
+                       );
+                     })}
+                   </div>
+                 </div>
+
+                 <div>
+                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Workflow Category</label>
+                   <div className="grid grid-cols-2 gap-2">
+                     {SECTION_CATEGORY_OPTIONS.map((cat) => {
+                       const active = sectionCategory === cat.value;
+                       return (
+                         <button
+                           key={cat.value}
+                           type="button"
+                           onClick={() => {
+                             setSectionCategory(cat.value);
+                             if (!hasCustomColor) {
+                               setSectionColor(cat.defaultColor);
+                             }
+                           }}
+                           className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer ${
+                             active
+                               ? 'border-[#7C6AF2] bg-[#F4F1FE] dark:bg-indigo-950/40 text-[#14151A] dark:text-white shadow-xs'
+                               : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-slate-300'
+                           }`}
+                         >
+                           <div className="flex items-center gap-2">
+                             <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: cat.defaultColor }} />
+                             <span className="text-xs font-bold">{cat.label}</span>
+                           </div>
+                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
+                             {cat.description}
+                           </p>
+                         </button>
+                       );
+                     })}
+                   </div>
+                 </div>
                  
-                 <div className="mb-6">
-                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Position</label>
+                 <div>
+                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Position</label>
                    <input 
                      type="number"
                      min="0"
                      value={sectionPosition}
                      onChange={e => setSectionPosition(parseInt(e.target.value) || 0)}
-                     className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-white"
+                     className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#7C6AF2] dark:text-white"
                      required
                    />
                  </div>
                
-               <div className="flex justify-end gap-3">
+               <div className="flex justify-end gap-3 pt-2">
                  <button 
                    type="button" 
                    disabled={isSaving}
@@ -446,7 +536,7 @@ export function KanbanBoard({ projectId, filterText = '', onTaskUpdate, isReadon
                  <button 
                    type="submit" 
                    disabled={isSaving}
-                   className="px-4 py-2 font-semibold text-sm text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors flex items-center gap-2"
+                   className="px-4 py-2 font-semibold text-sm text-white bg-[#18181B] hover:bg-[#27272A] rounded-lg transition-colors flex items-center gap-2"
                  >
                    {isSaving && <Loader2 size={14} className="animate-spin" />}
                    {editingSection ? 'Save Changes' : 'Create'}
@@ -502,12 +592,26 @@ const KanbanColumn = React.memo(function KanbanColumn({ section, tasks, onTaskCl
     document.dispatchEvent(new CustomEvent('open-create-task', { detail: { projectId: section.project_id, sectionId: section.id } }));
   };
 
+  const dotColor = resolveSectionColor(section);
+  const isFinishedSection = resolveSectionCategory(section) === 'finished';
+
   return (
-    <div className="flex flex-col flex-shrink-0 w-[85vw] sm:w-[320px] bg-slate-100/50 dark:bg-slate-800/40 rounded-3xl max-h-full border border-slate-200/50 dark:border-slate-700/50 overflow-visible">
-      <div className="p-4 flex items-center justify-between">
-        <h3 className="font-bold text-sm tracking-wide flex items-center gap-2 text-slate-800 dark:text-slate-200 uppercase">
-          {section.name}
-          <span className="text-xs font-semibold text-slate-500 bg-slate-200/80 dark:bg-slate-700 px-2 py-0.5 rounded-full">{tasks.length}</span>
+    <div className="flex flex-col flex-shrink-0 w-[85vw] sm:w-[300px] bg-[#FAFAFB] dark:bg-slate-900/40 rounded-2xl max-h-full overflow-visible p-2">
+      <div className="px-2 py-2 flex items-center justify-between">
+        <h3 className="font-semibold text-[13px] tracking-tight flex items-center gap-2 text-[#14151A] dark:text-slate-200 min-w-0">
+          {isReadonly ? (
+            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: dotColor }} />
+          ) : (
+            <button
+              type="button"
+              onClick={onEdit}
+              title="Customize color & category"
+              className="w-2.5 h-2.5 rounded-full shrink-0 hover:scale-125 transition-transform cursor-pointer ring-offset-1 hover:ring-2 hover:ring-slate-300 dark:hover:ring-slate-600"
+              style={{ backgroundColor: dotColor }}
+            />
+          )}
+          <span className="truncate">{section.name}</span>
+          <span className="text-[11px] font-medium text-[#949BA8] tabular-nums shrink-0">{tasks.length}</span>
         </h3>
         {!isReadonly && (
           <div className="flex items-center gap-1 opacity-60 hover:opacity-100 transition-opacity">
@@ -525,7 +629,7 @@ const KanbanColumn = React.memo(function KanbanColumn({ section, tasks, onTaskCl
               </button>
               
               {menuOpen && (
-                <div className="absolute right-0 top-full mt-1 w-40 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 py-1 z-10 text-sm font-medium">
+                <div className="absolute right-0 top-full mt-1 w-44 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 py-1 z-10 text-sm font-medium">
                   <button type="button" 
                     onClick={() => {
                       setMenuOpen(false);
@@ -533,7 +637,7 @@ const KanbanColumn = React.memo(function KanbanColumn({ section, tasks, onTaskCl
                     }} 
                     className="w-full text-left px-3 py-2 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2"
                   >
-                    <Edit2 size={14} /> Rename
+                    <Edit2 size={14} /> Edit Section
                   </button>
                   <button type="button" 
                     onClick={() => {
@@ -554,12 +658,12 @@ const KanbanColumn = React.memo(function KanbanColumn({ section, tasks, onTaskCl
       <div ref={setNodeRef} className="px-3 pb-4 flex-1 overflow-y-auto space-y-3 min-h-[150px] scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-600">
         <SortableContext items={tasks.map(t => t.id)} strategy={verticalListSortingStrategy}>
           {tasks.map(task => (
-            <SortableTaskCard key={task.id} task={task} onClick={() => onTaskClick?.(task.id)} onSubtaskClick={(id) => onTaskClick?.(id)} users={users} subtaskStats={subtaskCounts[task.id]} onTaskUpdate={onTaskUpdate} onSubtaskCreated={onSubtaskCreated} isReadonly={isReadonly} />
+            <SortableTaskCard key={task.id} task={task} isFinishedSection={isFinishedSection} onClick={() => onTaskClick?.(task.id)} onSubtaskClick={(id) => onTaskClick?.(id)} users={users} subtaskStats={subtaskCounts[task.id]} onTaskUpdate={onTaskUpdate} onSubtaskCreated={onSubtaskCreated} isReadonly={isReadonly} />
           ))}
         </SortableContext>
         
         {!isReadonly && tasks.length === 0 && (
-          <button type="button" onClick={handleAddTask} className="w-full py-4 border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-2xl text-slate-400 hover:text-indigo-600 hover:border-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-all flex items-center justify-center gap-2 font-medium text-sm">
+          <button type="button" onClick={handleAddTask} className="w-full py-4 border border-dashed border-[#D4D6DC] dark:border-slate-700 rounded-2xl text-[#949BA8] hover:text-[#7C6AF2] hover:border-[#7C6AF2] hover:bg-[#F4F1FE] dark:hover:bg-indigo-900/20 transition-colors flex items-center justify-center gap-2 font-medium text-sm cursor-pointer">
              <Plus size={16} /> Add Task
           </button>
         )}
@@ -568,7 +672,7 @@ const KanbanColumn = React.memo(function KanbanColumn({ section, tasks, onTaskCl
   );
 });
 
-const SortableTaskCard = React.memo(function SortableTaskCard({ task, onClick, onSubtaskClick, users, subtaskStats, onTaskUpdate, onSubtaskCreated, isReadonly }: { key?: React.Key, task: Task, onClick?: () => void, onSubtaskClick?: (id: string) => void, users: UserProfile[], subtaskStats?: { completed: number; total: number }, onTaskUpdate?: (taskId: string, updates: Partial<Task>) => void, onSubtaskCreated?: (parentTaskId: string) => void, isReadonly?: boolean }) {
+const SortableTaskCard = React.memo(function SortableTaskCard({ task, isFinishedSection, onClick, onSubtaskClick, users, subtaskStats, onTaskUpdate, onSubtaskCreated, isReadonly }: { key?: React.Key, task: Task, isFinishedSection?: boolean, onClick?: () => void, onSubtaskClick?: (id: string) => void, users: UserProfile[], subtaskStats?: { completed: number; total: number }, onTaskUpdate?: (taskId: string, updates: Partial<Task>) => void, onSubtaskCreated?: (parentTaskId: string) => void, isReadonly?: boolean }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
     data: { type: 'Task', task }
@@ -582,12 +686,12 @@ const SortableTaskCard = React.memo(function SortableTaskCard({ task, onClick, o
 
   return (
     <div ref={setNodeRef} style={{ ...style, touchAction: 'manipulation' }} {...(!isReadonly ? { ...attributes, ...listeners } : {})} className="select-none">
-      <TaskCard task={task} onClick={onClick} onSubtaskClick={onSubtaskClick} isDragging={isDragging} users={users} subtaskStats={subtaskStats} onTaskUpdate={onTaskUpdate} onSubtaskCreated={onSubtaskCreated} />
+      <TaskCard task={task} isFinishedSection={isFinishedSection} onClick={onClick} onSubtaskClick={onSubtaskClick} isDragging={isDragging} users={users} subtaskStats={subtaskStats} onTaskUpdate={onTaskUpdate} onSubtaskCreated={onSubtaskCreated} />
     </div>
   );
 });
 
-const TaskCard = React.memo(function TaskCard({ task, onClick, onSubtaskClick, isDragging, isOverlay, users = [], subtaskStats, onTaskUpdate, onSubtaskCreated }: { task: Task, onClick?: () => void, onSubtaskClick?: (id: string) => void, isDragging?: boolean, isOverlay?: boolean, users?: UserProfile[], subtaskStats?: { completed: number; total: number }, onTaskUpdate?: (taskId: string, updates: Partial<Task>) => void, onSubtaskCreated?: (parentTaskId: string) => void }) {
+const TaskCard = React.memo(function TaskCard({ task, isFinishedSection, onClick, onSubtaskClick, isDragging, isOverlay, users = [], subtaskStats, onTaskUpdate, onSubtaskCreated }: { task: Task, isFinishedSection?: boolean, onClick?: () => void, onSubtaskClick?: (id: string) => void, isDragging?: boolean, isOverlay?: boolean, users?: UserProfile[], subtaskStats?: { completed: number; total: number }, onTaskUpdate?: (taskId: string, updates: Partial<Task>) => void, onSubtaskCreated?: (parentTaskId: string) => void }) {
   const isOverdue = task.due_date && isPast(parseISO(task.due_date)) && !isToday(parseISO(task.due_date));
   const currentUser = useAuthStore(state => state.profile);
   
@@ -670,88 +774,94 @@ const TaskCard = React.memo(function TaskCard({ task, onClick, onSubtaskClick, i
     }
   };
 
+  const priority = task.priority || 'Medium';
+  const priorityLabel = priority === 'Medium' ? 'Normal' : priority;
+  const priorityStyles =
+    priority === 'Urgent' || priority === 'High'
+      ? 'bg-[#FEE2E2] dark:bg-rose-900/30 text-[#DC2626] dark:text-rose-400'
+      : priority === 'Low'
+        ? 'bg-[#DCFCE7] dark:bg-emerald-900/30 text-[#16A34A] dark:text-emerald-400'
+        : 'bg-[#FFEDD5] dark:bg-amber-900/30 text-[#EA580C] dark:text-amber-400';
+
+  const assignee = users.find(u => u.id === task.assignee_id);
+
   return (
     <div 
       onClick={onClick}
-      className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-4 rounded-2xl shadow-sm hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-700/50 transition-all cursor-pointer group relative ${isOverlay ? 'scale-105 shadow-xl cursor-grabbing' : 'cursor-grab'}`}
+      className={`bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 p-3.5 rounded-xl hover:border-[#D5D9E2] dark:hover:border-slate-600 transition-colors cursor-pointer group relative ${isOverlay ? 'scale-105 shadow-lg cursor-grabbing' : 'cursor-grab'}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-1 mb-3">
-         {task.priority === 'High' || task.priority === 'Urgent' ? (
-           <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 flex items-center gap-1">
-             <AlertTriangle size={10} /> {task.priority}
-           </span>
-         ) : task.priority === 'Medium' ? (
-           <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400">
-             {task.priority}
-           </span>
-         ) : (
-           <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500">
-             {task.priority}
-           </span>
-         )}
-                  <div className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex items-center justify-center border border-white dark:border-slate-800 shadow-sm">
-             {(() => {
-               const assignee = users.find(u => u.id === task.assignee_id);
-               if (assignee) {
-                 const initials = getInitials(assignee.full_name || assignee.email || 'U');
-                 if (assignee.avatar_url) {
-                   return (
-                     <img 
-                       src={assignee.avatar_url} 
-                       alt={assignee.full_name || 'User'} 
-                       className="w-full h-full object-cover"
-                     />
-                   );
-                 }
-                 return (
-                   <span className="text-[9px] font-bold text-slate-600 dark:text-slate-300">{initials}</span>
-                 );
-               }
-               return (
-                 <span className="text-[9px] font-bold text-slate-400">-</span>
-               );
-             })()}
-          </div>
+      {/* Top Row: Code badge left + Priority flag badge right (.pen r9ZBt) */}
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#949BA8] tracking-wide">
+          <Link2 size={11} className="text-[#949BA8]" />
+          MF-{task.id.slice(0, 3).toUpperCase()}
+        </span>
+        <span className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-md flex items-center gap-1 ${priorityStyles}`}>
+          <Flag size={9} /> {priorityLabel}
+        </span>
       </div>
-      
-      <p className={`text-sm font-semibold leading-snug mb-4 ${task.status === 'Published' ? 'text-slate-400 line-through' : 'text-slate-800 dark:text-slate-100'}`}>
+
+      {/* Title */}
+      <p className={`text-[13.5px] font-semibold leading-snug mb-1.5 ${(isFinishedSection || isTaskFinished(task)) ? 'text-[#949BA8] line-through' : 'text-[#14151A] dark:text-slate-100'}`}>
         {task.title}
       </p>
-      
-      <div className="flex items-center justify-between text-xs text-slate-500 font-medium pt-2 border-t border-slate-100 dark:border-slate-800/60 mt-2">
-        <div className="flex items-center gap-3">
-          {task.due_date && (
-            <div className={`flex items-center gap-1.5 ${isOverdue ? 'text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded' : ''}`}>
-              <Calendar size={14} className={isOverdue ? '' : 'text-slate-400'} />
-              <span className="font-medium">{format(parseISO(task.due_date), 'MMM d')}</span>
-            </div>
-          )}
+
+      {/* Channel / Sub-type cue */}
+      <div className="flex items-center gap-1 text-[11px] text-[#666D7C] dark:text-slate-400 mb-2.5 truncate">
+        <CornerDownRight size={11} className="text-[#949BA8] shrink-0" />
+        <span className="truncate">{task.content_type || task.channel || 'Media deliverable'}</span>
+      </div>
+
+      {/* Due pill */}
+      {task.due_date && (
+        <div className="mb-3">
+          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium ${isOverdue ? 'text-[#DC2626] bg-[#FEE2E2] dark:bg-rose-900/30' : 'text-[#666D7C] bg-[#F4F5F7] dark:bg-slate-800 dark:text-slate-300'}`}>
+            <Calendar size={11} className={isOverdue ? '' : 'text-[#949BA8]'} />
+            <span>Due to: {format(parseISO(task.due_date), 'MMM d, yy')}</span>
+          </span>
         </div>
-        <div className="flex items-center gap-2.5">
-          {(task.comments_count || 0) > 0 && (
-             <div className="flex items-center gap-1 text-slate-500 font-medium">
-               <span>{task.comments_count}</span>
-               <MessageSquare size={14} className="opacity-70" />
-             </div>
-          )}
+      )}
+
+      {/* Footer hairline: Assignee avatar left, comment count + attachments + date right */}
+      <div className="flex items-center justify-between text-[11px] text-[#949BA8] font-medium pt-2.5 border-t border-[#EAECEF] dark:border-slate-800/60">
+        <div className="flex items-center -space-x-1.5">
+          <div className="w-5 h-5 rounded-full bg-[#E0E7FF] dark:bg-slate-800 overflow-hidden flex items-center justify-center border border-white dark:border-slate-900">
+            {assignee ? (
+              assignee.avatar_url ? (
+                <img src={assignee.avatar_url} alt={assignee.full_name || 'User'} className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-[8px] font-bold text-[#7C6AF2]">{getInitials(assignee.full_name || assignee.email || 'U')}</span>
+              )
+            ) : (
+              <span className="text-[8px] font-bold text-[#949BA8]">—</span>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-2.5 text-[#949BA8]">
+          <div className="flex items-center gap-1 font-medium">
+            <MessageSquare size={11} />
+            <span>{task.comments_count || 0}</span>
+          </div>
           {(task.attachments_count || 0) > 0 && (
-             <div className="flex items-center gap-1 text-slate-500 font-medium">
-               <span>{task.attachments_count}</span>
-               <Paperclip size={14} className="opacity-70" />
-             </div>
+            <div className="flex items-center gap-1 font-medium">
+              <Paperclip size={11} />
+              <span>{task.attachments_count}</span>
+            </div>
           )}
           {subtaskStats && subtaskStats.total > 0 && (
             <div 
               onClick={handleToggleExpand}
-              className="flex items-center gap-1 hover:bg-slate-100 dark:hover:bg-slate-700 px-1.5 py-0.5 rounded transition-colors cursor-pointer text-slate-500 font-medium" 
+              className="flex items-center gap-1 hover:bg-[#F4F5F7] dark:hover:bg-slate-700 px-1 py-0.5 rounded transition-colors cursor-pointer font-medium" 
               title="Subtasks"
             >
+              <GitBranch size={11} className="transform -scale-y-100" />
               <span>{subtaskStats.total}</span>
-              <GitBranch size={14} className="opacity-70 transform -scale-y-100" />
-              <div className="text-slate-400">
-                 {isExpanded ? <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m18 15-6-6-6 6"/></svg> : <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>}
-              </div>
             </div>
+          )}
+          {task.due_date && (
+            <span className="text-[10.5px] text-[#949BA8] hidden sm:inline">
+              {format(parseISO(task.due_date), 'MMM d, yy')}
+            </span>
           )}
         </div>
       </div>
@@ -764,7 +874,7 @@ const TaskCard = React.memo(function TaskCard({ task, onClick, onSubtaskClick, i
             <div className="space-y-1.5">
               {subtasks.map(subtask => (
                 <div key={subtask.id} className="flex items-center gap-2 py-1 px-1 hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded group/sub">
-                  <div className="relative flex items-center justify-center shrink-0 w-4 h-4 cursor-pointer text-slate-300 dark:text-slate-600 border border-slate-300 dark:border-slate-600 hover:border-indigo-500 rounded-sm bg-white dark:bg-slate-900" onClick={(e) => handleToggleSubtask(subtask, e)}>
+                  <div className="relative flex items-center justify-center shrink-0 w-4 h-4 cursor-pointer text-slate-300 dark:text-slate-600 border border-slate-300 dark:border-slate-600 hover:border-[#7C6AF2] rounded-sm bg-white dark:bg-slate-900" onClick={(e) => handleToggleSubtask(subtask, e)}>
                     {(subtask.status === 'Published' || subtask.status === 'Approved') && <CheckCircle2 size={16} className="text-emerald-500 absolute scale-125" />}
                   </div>
                   <span 
@@ -791,7 +901,7 @@ const TaskCard = React.memo(function TaskCard({ task, onClick, onSubtaskClick, i
                    disabled={!newSubtaskTitle.trim() || isCreatingSubtask}
                    aria-label="Add subtask"
                    title="Add subtask"
-                   className="text-slate-400 hover:text-indigo-600 disabled:opacity-50 disabled:hover:text-slate-400 shrink-0 transition-colors"
+                   className="text-slate-400 hover:text-[#7C6AF2] disabled:opacity-50 disabled:hover:text-slate-400 shrink-0 transition-colors"
                  >
                    {isCreatingSubtask ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
                  </button>

@@ -165,14 +165,8 @@ export const workspaceAdminService = {
   },
 
   deleteInviteLink: async (inviteId: string) => {
-    if (!isSupabaseConfigured || !supabase) throw new Error('Supabase not configured');
-
-    const { error } = await supabase
-      .from('invite_links')
-      .delete()
-      .eq('id', inviteId);
-
-    if (error) throw error;
+    const { inviteService } = await import('./inviteService');
+    await inviteService.deleteInviteLink(inviteId);
     return true;
   },
 
@@ -199,5 +193,54 @@ export const workspaceAdminService = {
       throw error;
     }
     return data as any;
+  },
+
+  listWorkspaceActivityLogsPage: async (
+    workspaceId: string,
+    page: number = 1,
+    pageSize: number = 15,
+    entityType: string = 'all'
+  ): Promise<{ logs: ActivityLog[]; total: number }> => {
+    if (!isSupabaseConfigured || !supabase) return { logs: [], total: 0 };
+
+    const safePage = Math.max(1, page);
+    const safeSize = Math.max(5, Math.min(100, pageSize));
+    const from = (safePage - 1) * safeSize;
+    const to = from + safeSize - 1;
+
+    let query = supabase
+      .from('activity_logs')
+      .select(
+        `
+        *,
+        profiles (
+          id,
+          full_name,
+          email,
+          avatar_url
+        )
+      `,
+        { count: 'exact' }
+      )
+      .eq('workspace_id', workspaceId)
+      .order('created_at', { ascending: false })
+      .range(from, to);
+
+    if (entityType && entityType !== 'all') {
+      query = query.eq('entity_type', entityType);
+    }
+
+    const { data, count, error } = await query;
+
+    if (error) {
+      if (error.code === '42P01') return { logs: [], total: 0 };
+      throw error;
+    }
+
+    const rows = (data as any[]) || [];
+    return {
+      logs: rows,
+      total: typeof count === 'number' ? count : rows.length,
+    };
   }
 };

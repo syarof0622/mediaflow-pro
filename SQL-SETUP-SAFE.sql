@@ -6813,6 +6813,27 @@ CREATE POLICY "chat_attachments_delete" ON storage.objects
 
 NOTIFY pgrst, 'reload schema';
 
+
+
+
+
+
+
+-- BEGIN MIGRATION 045_add_thumbnail_url_to_media_assets.sql
+ALTER TABLE public.media_assets
+  ADD COLUMN IF NOT EXISTS thumbnail_url TEXT;
+
+COMMENT ON COLUMN public.media_assets.thumbnail_url IS 'URL of the server-generated 320px WebP thumbnail. NULL for non-image files. Original full file is stored in file_url.';
+-- END MIGRATION 045_add_thumbnail_url_to_media_assets.sql
+
+
+
+
+
+
+
+
+
 -- BEGIN MIGRATION 050_comprehensive_remediation.sql
 -- MediaFlow Pro comprehensive remediation (additive / re-runnable)
 -- Fixes private-chat isolation, missing chat RPCs, workspace bootstrap drift,
@@ -6935,7 +6956,6 @@ END;
 $$;
 
 DROP TRIGGER IF EXISTS on_auth_user_updated ON auth.users;
-DROP TRIGGER IF EXISTS on_auth_user_updated ON auth.users;
 CREATE TRIGGER on_auth_user_updated
   AFTER UPDATE OF email, raw_user_meta_data ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_user_update();
@@ -7017,12 +7037,10 @@ REVOKE ALL ON FUNCTION public.can_access_chat_channel(uuid, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.can_access_chat_channel(uuid, uuid) TO authenticated;
 
 DROP POLICY IF EXISTS chat_channels_select ON public.chat_channels;
-DROP POLICY IF EXISTS chat_channels_select ON public.chat_channels;
 CREATE POLICY chat_channels_select ON public.chat_channels
   FOR SELECT TO authenticated
   USING (public.can_access_chat_channel(id, auth.uid()));
 
-DROP POLICY IF EXISTS chat_channels_insert ON public.chat_channels;
 DROP POLICY IF EXISTS chat_channels_insert ON public.chat_channels;
 CREATE POLICY chat_channels_insert ON public.chat_channels
   FOR INSERT TO authenticated
@@ -7037,7 +7055,6 @@ CREATE POLICY chat_channels_insert ON public.chat_channels
     )
   );
 
-DROP POLICY IF EXISTS chat_channels_update ON public.chat_channels;
 DROP POLICY IF EXISTS chat_channels_update ON public.chat_channels;
 CREATE POLICY chat_channels_update ON public.chat_channels
   FOR UPDATE TO authenticated
@@ -7060,7 +7077,6 @@ CREATE POLICY chat_channels_update ON public.chat_channels
     )
   );
 
-DROP POLICY IF EXISTS chat_channels_delete ON public.chat_channels;
 DROP POLICY IF EXISTS chat_channels_delete ON public.chat_channels;
 CREATE POLICY chat_channels_delete ON public.chat_channels
   FOR DELETE TO authenticated
@@ -7099,7 +7115,6 @@ END;
 $$;
 
 DROP TRIGGER IF EXISTS protect_chat_scope ON public.chat_channels;
-DROP TRIGGER IF EXISTS protect_chat_scope ON public.chat_channels;
 CREATE TRIGGER protect_chat_scope
   BEFORE UPDATE ON public.chat_channels
   FOR EACH ROW EXECUTE FUNCTION public.protect_chat_scope_columns();
@@ -7125,18 +7140,15 @@ END;
 $$;
 
 DROP TRIGGER IF EXISTS protect_chat_message_scope ON public.chat_messages;
-DROP TRIGGER IF EXISTS protect_chat_message_scope ON public.chat_messages;
 CREATE TRIGGER protect_chat_message_scope
   BEFORE UPDATE ON public.chat_messages
   FOR EACH ROW EXECUTE FUNCTION public.protect_chat_message_scope_columns();
 
 DROP POLICY IF EXISTS chat_channel_members_select ON public.chat_channel_members;
-DROP POLICY IF EXISTS chat_channel_members_select ON public.chat_channel_members;
 CREATE POLICY chat_channel_members_select ON public.chat_channel_members
   FOR SELECT TO authenticated
   USING (public.can_access_chat_channel(channel_id, auth.uid()));
 
-DROP POLICY IF EXISTS chat_channel_members_insert ON public.chat_channel_members;
 DROP POLICY IF EXISTS chat_channel_members_insert ON public.chat_channel_members;
 CREATE POLICY chat_channel_members_insert ON public.chat_channel_members
   FOR INSERT TO authenticated
@@ -7154,7 +7166,6 @@ CREATE POLICY chat_channel_members_insert ON public.chat_channel_members
   );
 
 DROP POLICY IF EXISTS chat_channel_members_update ON public.chat_channel_members;
-DROP POLICY IF EXISTS chat_channel_members_update ON public.chat_channel_members;
 CREATE POLICY chat_channel_members_update ON public.chat_channel_members
   FOR UPDATE TO authenticated
   USING (
@@ -7167,7 +7178,6 @@ CREATE POLICY chat_channel_members_update ON public.chat_channel_members
     )
   );
 
-DROP POLICY IF EXISTS chat_channel_members_delete ON public.chat_channel_members;
 DROP POLICY IF EXISTS chat_channel_members_delete ON public.chat_channel_members;
 CREATE POLICY chat_channel_members_delete ON public.chat_channel_members
   FOR DELETE TO authenticated
@@ -7183,12 +7193,10 @@ CREATE POLICY chat_channel_members_delete ON public.chat_channel_members
   );
 
 DROP POLICY IF EXISTS chat_messages_select ON public.chat_messages;
-DROP POLICY IF EXISTS chat_messages_select ON public.chat_messages;
 CREATE POLICY chat_messages_select ON public.chat_messages
   FOR SELECT TO authenticated
   USING (public.can_access_chat_channel(channel_id, auth.uid()));
 
-DROP POLICY IF EXISTS chat_messages_insert ON public.chat_messages;
 DROP POLICY IF EXISTS chat_messages_insert ON public.chat_messages;
 CREATE POLICY chat_messages_insert ON public.chat_messages
   FOR INSERT TO authenticated
@@ -7202,13 +7210,11 @@ CREATE POLICY chat_messages_insert ON public.chat_messages
   );
 
 DROP POLICY IF EXISTS chat_messages_update ON public.chat_messages;
-DROP POLICY IF EXISTS chat_messages_update ON public.chat_messages;
 CREATE POLICY chat_messages_update ON public.chat_messages
   FOR UPDATE TO authenticated
   USING (sender_id = auth.uid() AND public.can_access_chat_channel(channel_id, auth.uid()))
   WITH CHECK (sender_id = auth.uid() AND public.can_access_chat_channel(channel_id, auth.uid()));
 
-DROP POLICY IF EXISTS chat_messages_delete ON public.chat_messages;
 DROP POLICY IF EXISTS chat_messages_delete ON public.chat_messages;
 CREATE POLICY chat_messages_delete ON public.chat_messages
   FOR DELETE TO authenticated
@@ -7224,7 +7230,6 @@ CREATE POLICY chat_messages_delete ON public.chat_messages
   );
 
 DROP POLICY IF EXISTS chat_message_reactions_select ON public.chat_message_reactions;
-DROP POLICY IF EXISTS chat_message_reactions_select ON public.chat_message_reactions;
 CREATE POLICY chat_message_reactions_select ON public.chat_message_reactions
   FOR SELECT TO authenticated
   USING (
@@ -7235,7 +7240,6 @@ CREATE POLICY chat_message_reactions_select ON public.chat_message_reactions
     )
   );
 
-DROP POLICY IF EXISTS chat_message_reactions_insert ON public.chat_message_reactions;
 DROP POLICY IF EXISTS chat_message_reactions_insert ON public.chat_message_reactions;
 CREATE POLICY chat_message_reactions_insert ON public.chat_message_reactions
   FOR INSERT TO authenticated
@@ -7512,7 +7516,6 @@ ON CONFLICT (channel_id, user_id) DO NOTHING;
 -- ---------------------------------------------------------------------------
 
 DROP POLICY IF EXISTS "Users can insert system error logs" ON public.system_error_logs;
-DROP POLICY IF EXISTS "Users can insert their own system error logs" ON public.system_error_logs;
 CREATE POLICY "Users can insert their own system error logs" ON public.system_error_logs
   FOR INSERT TO authenticated
   WITH CHECK (
@@ -7521,7 +7524,6 @@ CREATE POLICY "Users can insert their own system error logs" ON public.system_er
   );
 
 DROP POLICY IF EXISTS "Authenticated users can insert tickets" ON public.support_tickets;
-DROP POLICY IF EXISTS "Users can insert their own tickets" ON public.support_tickets;
 CREATE POLICY "Users can insert their own tickets" ON public.support_tickets
   FOR INSERT TO authenticated
   WITH CHECK (
@@ -7703,7 +7705,6 @@ SET public = false
 WHERE id IN ('chat-attachments', 'report-exports');
 
 DROP POLICY IF EXISTS "media_assets_delete" ON storage.objects;
-DROP POLICY IF EXISTS "media_assets_delete" ON storage.objects;
 CREATE POLICY "media_assets_delete" ON storage.objects
   FOR DELETE TO authenticated
   USING (
@@ -7713,7 +7714,6 @@ CREATE POLICY "media_assets_delete" ON storage.objects
   );
 
 DROP POLICY IF EXISTS "private_media_select" ON storage.objects;
-DROP POLICY IF EXISTS "private_media_select" ON storage.objects;
 CREATE POLICY "private_media_select" ON storage.objects
   FOR SELECT TO authenticated
   USING (
@@ -7722,7 +7722,6 @@ CREATE POLICY "private_media_select" ON storage.objects
     AND public.is_workspace_member((string_to_array(name, '/'))[1]::uuid, auth.uid())
   );
 
-DROP POLICY IF EXISTS "private_media_insert" ON storage.objects;
 DROP POLICY IF EXISTS "private_media_insert" ON storage.objects;
 CREATE POLICY "private_media_insert" ON storage.objects
   FOR INSERT TO authenticated
@@ -7737,7 +7736,6 @@ CREATE POLICY "private_media_insert" ON storage.objects
 -- uploads should use chat-attachments (private) or a future dedicated private
 -- media bucket; flipping this legacy bucket in-place would break stored URLs.
 
-DROP POLICY IF EXISTS "chat_attachments_select" ON storage.objects;
 DROP POLICY IF EXISTS "chat_attachments_select" ON storage.objects;
 CREATE POLICY "chat_attachments_select" ON storage.objects
   FOR SELECT TO authenticated
@@ -7765,7 +7763,6 @@ CREATE POLICY "chat_attachments_select" ON storage.objects
   );
 
 DROP POLICY IF EXISTS "chat_attachments_insert" ON storage.objects;
-DROP POLICY IF EXISTS "chat_attachments_insert" ON storage.objects;
 CREATE POLICY "chat_attachments_insert" ON storage.objects
   FOR INSERT TO authenticated
   WITH CHECK (
@@ -7778,7 +7775,6 @@ CREATE POLICY "chat_attachments_insert" ON storage.objects
     AND public.can_access_chat_channel((string_to_array(name, '/'))[2]::uuid, auth.uid())
   );
 
-DROP POLICY IF EXISTS "chat_attachments_delete" ON storage.objects;
 DROP POLICY IF EXISTS "chat_attachments_delete" ON storage.objects;
 CREATE POLICY "chat_attachments_delete" ON storage.objects
   FOR DELETE TO authenticated
@@ -7892,7 +7888,6 @@ END;
 $$;
 
 DROP TRIGGER IF EXISTS trg_ensure_campaign_slug ON public.campaigns;
-DROP TRIGGER IF EXISTS trg_ensure_campaign_slug ON public.campaigns;
 CREATE TRIGGER trg_ensure_campaign_slug
 BEFORE INSERT OR UPDATE OF name, slug ON public.campaigns
 FOR EACH ROW
@@ -7969,9 +7964,410 @@ ALTER TABLE workspaces
   ADD COLUMN IF NOT EXISTS feature_flags JSONB DEFAULT '{}'::jsonb;
 -- END MIGRATION 052_workspace_feature_flags.sql
 
--- BEGIN MIGRATION 045_add_thumbnail_url_to_media_assets.sql
-ALTER TABLE public.media_assets
-  ADD COLUMN IF NOT EXISTS thumbnail_url TEXT;
+-- BEGIN MIGRATION 053_delete_account_and_workspace_rpcs.sql
+-- =========================================================================================
+-- MIGRATION: 053_delete_account_and_workspace_rpcs.sql
+-- PURPOSE: Restore delete_workspace_data & delete_current_account_data with search_path
+-- =========================================================================================
 
-COMMENT ON COLUMN public.media_assets.thumbnail_url IS 'URL of the server-generated 320px WebP thumbnail. NULL for non-image files. Original full file is stored in file_url.';
--- END MIGRATION 045_add_thumbnail_url_to_media_assets.sql
+CREATE OR REPLACE FUNCTION public.delete_workspace_data(target_workspace_id UUID)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, storage
+AS $$
+BEGIN
+  IF auth.uid() IS NULL OR NOT EXISTS (
+    SELECT 1 FROM public.workspace_members
+    WHERE workspace_id = target_workspace_id
+      AND user_id = auth.uid()
+      AND role = 'owner'
+      AND status = 'active'
+  ) THEN
+    RAISE EXCEPTION 'Access denied: Only workspace owners can delete a workspace.';
+  END IF;
+
+  BEGIN
+    DELETE FROM storage.objects
+    WHERE bucket_id IN ('media-assets', 'private-media', 'chat-attachments', 'report-exports')
+      AND (
+        name LIKE target_workspace_id::text || '/%'
+        OR name LIKE 'workspaces/' || target_workspace_id::text || '/%'
+      );
+  EXCEPTION WHEN OTHERS THEN
+    -- Storage API cleanup is handled client-side where direct SQL deletion is restricted.
+    NULL;
+  END;
+
+  DELETE FROM public.workspaces WHERE id = target_workspace_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.delete_workspace_data(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.delete_workspace_data(UUID) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.delete_current_account_data(target_user_uuid UUID)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  owned_workspace_count integer;
+BEGIN
+  IF auth.uid() IS NULL OR auth.uid() <> target_user_uuid THEN
+    RAISE EXCEPTION 'Access denied: you can only delete your own account.';
+  END IF;
+
+  SELECT COUNT(*) INTO owned_workspace_count
+  FROM public.workspaces
+  WHERE owner_id = target_user_uuid;
+
+  IF owned_workspace_count > 0 THEN
+    RAISE EXCEPTION 'Transfer ownership or delete owned workspaces before deleting your account.';
+  END IF;
+
+  DELETE FROM public.profiles WHERE id = target_user_uuid;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.delete_current_account_data(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.delete_current_account_data(UUID) TO authenticated;
+-- END MIGRATION 053_delete_account_and_workspace_rpcs.sql
+
+-- BEGIN MIGRATION 054_security_hardening.sql
+-- =========================================================================================
+-- MIGRATION: 054_security_hardening.sql
+-- PURPOSE: Restrict app_connection_settings SELECT to active workspace owners/admins only
+-- =========================================================================================
+
+ALTER TABLE public.app_connection_settings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Workspace members can read app settings" ON public.app_connection_settings;
+DROP POLICY IF EXISTS "Workspace owners and admins can manage app settings" ON public.app_connection_settings;
+DROP POLICY IF EXISTS "Admins can manage connection settings" ON public.app_connection_settings;
+
+CREATE POLICY "Workspace owners and admins can manage app settings"
+  ON public.app_connection_settings
+  FOR ALL
+  TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1
+      FROM public.workspace_members
+      WHERE workspace_id = app_connection_settings.workspace_id
+        AND user_id = auth.uid()
+        AND role IN ('owner', 'admin')
+        AND status = 'active'
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1
+      FROM public.workspace_members
+      WHERE workspace_id = app_connection_settings.workspace_id
+        AND user_id = auth.uid()
+        AND role IN ('owner', 'admin')
+        AND status = 'active'
+    )
+  );
+-- END MIGRATION 054_security_hardening.sql
+
+
+-- BEGIN MIGRATION 057_social_media_monitoring.sql
+CREATE TABLE IF NOT EXISTS public.social_connections (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id UUID NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
+  platform TEXT NOT NULL CHECK (platform IN ('youtube', 'instagram', 'tiktok', 'umami', 'facebook')),
+  display_name TEXT NOT NULL,
+  handle TEXT,
+  status TEXT NOT NULL DEFAULT 'disconnected' CHECK (status IN ('connected', 'csv_only', 'pending', 'error', 'disconnected')),
+  followers_count INTEGER NOT NULL DEFAULT 0,
+  config JSONB NOT NULL DEFAULT '{}'::jsonb,
+  last_synced_at TIMESTAMPTZ,
+  last_error TEXT,
+  created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(workspace_id, platform)
+);
+
+CREATE TABLE IF NOT EXISTS public.social_post_metrics (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id UUID NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
+  campaign_id UUID REFERENCES public.campaigns(id) ON DELETE SET NULL,
+  task_id UUID REFERENCES public.content_tasks(id) ON DELETE SET NULL,
+  media_link_id UUID REFERENCES public.task_media_links(id) ON DELETE SET NULL,
+  platform TEXT NOT NULL CHECK (platform IN ('youtube', 'instagram', 'tiktok', 'umami', 'facebook')),
+  external_post_id TEXT NOT NULL,
+  post_url TEXT,
+  title TEXT NOT NULL,
+  format TEXT NOT NULL DEFAULT 'Post',
+  thumbnail_url TEXT,
+  published_at TIMESTAMPTZ,
+  views INTEGER NOT NULL DEFAULT 0,
+  reach INTEGER NOT NULL DEFAULT 0,
+  likes INTEGER NOT NULL DEFAULT 0,
+  comments INTEGER NOT NULL DEFAULT 0,
+  shares INTEGER NOT NULL DEFAULT 0,
+  saves INTEGER NOT NULL DEFAULT 0,
+  clicks INTEGER NOT NULL DEFAULT 0,
+  engagement_rate NUMERIC(6, 2) NOT NULL DEFAULT 0,
+  source TEXT NOT NULL DEFAULT 'api' CHECK (source IN ('api', 'csv', 'manual')),
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(workspace_id, platform, external_post_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.social_mentions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id UUID NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
+  platform TEXT NOT NULL CHECK (platform IN ('youtube', 'instagram', 'tiktok', 'umami', 'facebook')),
+  external_comment_id TEXT NOT NULL,
+  author_handle TEXT NOT NULL,
+  post_title TEXT,
+  post_url TEXT,
+  comment_text TEXT NOT NULL,
+  sentiment TEXT NOT NULL DEFAULT 'positive' CHECK (sentiment IN ('positive', 'question', 'needs_action')),
+  linked_task_id UUID REFERENCES public.content_tasks(id) ON DELETE SET NULL,
+  commented_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(workspace_id, platform, external_comment_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.social_sync_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id UUID NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
+  platform TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('success', 'warning', 'error')),
+  summary TEXT NOT NULL,
+  items_synced INTEGER NOT NULL DEFAULT 0,
+  created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_social_post_metrics_workspace_pub ON public.social_post_metrics(workspace_id, published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_social_post_metrics_task ON public.social_post_metrics(task_id);
+CREATE INDEX IF NOT EXISTS idx_social_mentions_workspace_time ON public.social_mentions(workspace_id, commented_at DESC);
+CREATE INDEX IF NOT EXISTS idx_social_sync_logs_workspace_time ON public.social_sync_logs(workspace_id, created_at DESC);
+
+ALTER TABLE public.social_connections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.social_post_metrics ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.social_mentions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.social_sync_logs ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Workspace members read social connections" ON public.social_connections;
+CREATE POLICY "Workspace members read social connections" ON public.social_connections
+  FOR SELECT TO authenticated
+  USING (public.is_workspace_member(workspace_id, auth.uid()));
+
+DROP POLICY IF EXISTS "Workspace editors manage social connections" ON public.social_connections;
+CREATE POLICY "Workspace editors manage social connections" ON public.social_connections
+  FOR ALL TO authenticated
+  USING (public.is_workspace_editor(workspace_id, auth.uid()))
+  WITH CHECK (public.is_workspace_editor(workspace_id, auth.uid()));
+
+DROP POLICY IF EXISTS "Workspace members read social post metrics" ON public.social_post_metrics;
+CREATE POLICY "Workspace members read social post metrics" ON public.social_post_metrics
+  FOR SELECT TO authenticated
+  USING (public.is_workspace_member(workspace_id, auth.uid()));
+
+DROP POLICY IF EXISTS "Workspace editors manage social post metrics" ON public.social_post_metrics;
+CREATE POLICY "Workspace editors manage social post metrics" ON public.social_post_metrics
+  FOR ALL TO authenticated
+  USING (public.is_workspace_editor(workspace_id, auth.uid()))
+  WITH CHECK (public.is_workspace_editor(workspace_id, auth.uid()));
+
+DROP POLICY IF EXISTS "Workspace members read social mentions" ON public.social_mentions;
+CREATE POLICY "Workspace members read social mentions" ON public.social_mentions
+  FOR SELECT TO authenticated
+  USING (public.is_workspace_member(workspace_id, auth.uid()));
+
+DROP POLICY IF EXISTS "Workspace editors manage social mentions" ON public.social_mentions;
+CREATE POLICY "Workspace editors manage social mentions" ON public.social_mentions
+  FOR ALL TO authenticated
+  USING (public.is_workspace_editor(workspace_id, auth.uid()))
+  WITH CHECK (public.is_workspace_editor(workspace_id, auth.uid()));
+
+DROP POLICY IF EXISTS "Workspace members read social sync logs" ON public.social_sync_logs;
+CREATE POLICY "Workspace members read social sync logs" ON public.social_sync_logs
+  FOR SELECT TO authenticated
+  USING (public.is_workspace_member(workspace_id, auth.uid()));
+
+DROP POLICY IF EXISTS "Workspace editors insert social sync logs" ON public.social_sync_logs;
+CREATE POLICY "Workspace editors insert social sync logs" ON public.social_sync_logs
+  FOR INSERT TO authenticated
+  WITH CHECK (public.is_workspace_editor(workspace_id, auth.uid()));
+-- END MIGRATION 057_social_media_monitoring.sql
+
+-- BEGIN MIGRATION 058_chat_notifications_and_profiles_rls.sql
+-- =========================================================================================
+-- MIGRATION: 058_chat_notifications_and_profiles_rls.sql
+-- PURPOSE:
+--   1. Fix teammate profile visibility for all active workspace/chat members regardless of role
+--      (prevents non-admin/editor members from seeing "Unknown User" in chat threads).
+--   2. Provide SECURITY DEFINER list_workspace_directory RPC for DM & mention pickers.
+--   3. Provide SECURITY DEFINER create_chat_notifications RPC for DM, reply, and mention alerts.
+-- =========================================================================================
+
+-- 1. Profile visibility helper (bypasses workspace_members RLS cleanly via SECURITY DEFINER)
+CREATE OR REPLACE FUNCTION public.can_view_profile(target_user_id uuid, viewer_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    target_user_id = viewer_id
+    OR EXISTS (
+      SELECT 1
+      FROM public.workspace_members wm_target
+      JOIN public.workspace_members wm_viewer
+        ON wm_viewer.workspace_id = wm_target.workspace_id
+      WHERE wm_target.user_id = target_user_id
+        AND wm_viewer.user_id = viewer_id
+        AND wm_target.status = 'active'
+        AND wm_viewer.status = 'active'
+    )
+    OR EXISTS (
+      SELECT 1
+      FROM public.chat_channel_members ccm_target
+      JOIN public.chat_channel_members ccm_viewer
+        ON ccm_viewer.channel_id = ccm_target.channel_id
+      WHERE ccm_target.user_id = target_user_id
+        AND ccm_viewer.user_id = viewer_id
+    );
+$$;
+
+REVOKE ALL ON FUNCTION public.can_view_profile(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.can_view_profile(uuid, uuid) TO authenticated;
+
+DROP POLICY IF EXISTS "Users can read profiles in the same workspace" ON public.profiles;
+CREATE POLICY "Users can read profiles in the same workspace" ON public.profiles
+  FOR SELECT TO authenticated
+  USING (public.can_view_profile(id, auth.uid()));
+
+-- 2. Directory RPC so any active workspace member can resolve teammates in Chat/Mentions
+CREATE OR REPLACE FUNCTION public.list_workspace_directory(p_workspace_id uuid)
+RETURNS TABLE (
+  id uuid,
+  full_name text,
+  email text,
+  avatar_url text,
+  role text
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.is_workspace_member(p_workspace_id, auth.uid()) THEN
+    RAISE EXCEPTION 'Workspace access denied';
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    p.id,
+    COALESCE(NULLIF(trim(p.full_name), ''), NULLIF(split_part(p.email, '@', 1), ''), 'Teammate') AS full_name,
+    p.email,
+    p.avatar_url,
+    wm.role::text
+  FROM public.workspace_members wm
+  JOIN public.profiles p ON p.id = wm.user_id
+  WHERE wm.workspace_id = p_workspace_id
+    AND wm.status = 'active'
+  ORDER BY full_name ASC;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.list_workspace_directory(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.list_workspace_directory(uuid) TO authenticated;
+
+-- 3. Reliable notification creation RPC for DM, chat replies, and chat mentions
+CREATE OR REPLACE FUNCTION public.create_chat_notifications(
+  p_workspace_id uuid,
+  p_channel_id uuid,
+  p_notifications jsonb
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_caller uuid := auth.uid();
+  v_item jsonb;
+  v_recipient uuid;
+  v_type text;
+  v_title text;
+  v_body text;
+  v_inserted integer := 0;
+BEGIN
+  IF v_caller IS NULL THEN
+    RAISE EXCEPTION 'Authentication required';
+  END IF;
+
+  IF NOT public.is_workspace_member(p_workspace_id, v_caller)
+     AND NOT public.can_access_chat_channel(p_channel_id, v_caller) THEN
+    RAISE EXCEPTION 'Unauthorized channel notification target';
+  END IF;
+
+  IF p_notifications IS NULL OR jsonb_typeof(p_notifications) <> 'array' THEN
+    RETURN 0;
+  END IF;
+
+  FOR v_item IN SELECT value FROM jsonb_array_elements(p_notifications)
+  LOOP
+    v_recipient := NULLIF(v_item->>'user_id', '')::uuid;
+    IF v_recipient IS NULL OR v_recipient = v_caller THEN
+      CONTINUE;
+    END IF;
+
+    -- Ensure recipient belongs to workspace or channel
+    IF NOT public.is_workspace_member(p_workspace_id, v_recipient)
+       AND NOT EXISTS (
+         SELECT 1 FROM public.chat_channel_members ccm
+         WHERE ccm.channel_id = p_channel_id AND ccm.user_id = v_recipient
+       ) THEN
+      CONTINUE;
+    END IF;
+
+    v_type := COALESCE(NULLIF(v_item->>'type', ''), 'direct_message');
+    IF v_type NOT IN ('direct_message', 'chat_mention', 'chat_reply') THEN
+      v_type := 'direct_message';
+    END IF;
+
+    v_title := COALESCE(NULLIF(v_item->>'title', ''), 'New message');
+    v_body := NULLIF(v_item->>'body', '');
+
+    INSERT INTO public.notifications (
+      workspace_id,
+      user_id,
+      type,
+      title,
+      body,
+      entity_type,
+      entity_id
+    ) VALUES (
+      p_workspace_id,
+      v_recipient,
+      v_type,
+      v_title,
+      v_body,
+      'chat_channel',
+      p_channel_id
+    );
+
+    v_inserted := v_inserted + 1;
+  END LOOP;
+
+  RETURN v_inserted;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.create_chat_notifications(uuid, uuid, jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.create_chat_notifications(uuid, uuid, jsonb) TO authenticated;
+-- END MIGRATION 058_chat_notifications_and_profiles_rls.sql

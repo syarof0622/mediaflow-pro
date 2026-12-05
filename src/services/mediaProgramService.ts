@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { cachedQuery, invalidateQueryCachePrefix } from '../lib/queryCache';
 import { MediaProgram, MediaProgramCampaign } from '../types';
 
 // In-memory/localStorage fallback for demo mode ONLY (Supabase not configured)
@@ -24,14 +25,16 @@ export const mediaProgramService = {
   listPrograms: async (workspaceId: string): Promise<MediaProgram[]> => {
     if (isSupabaseConfigured && supabase) {
       if (!workspaceId || workspaceId === 'w1') return [];
-      const { data, error } = await supabase
-        .from('media_programs')
-        .select('*')
-        .eq('workspace_id', workspaceId)
-        .order('created_at', { ascending: false });
-      
-      if (error) throw new Error(error.message);
-      return data || [];
+      return cachedQuery(`programs:${workspaceId}`, async () => {
+        const { data, error } = await supabase
+          .from('media_programs')
+          .select('*')
+          .eq('workspace_id', workspaceId)
+          .order('created_at', { ascending: false });
+
+        if (error) throw new Error(error.message);
+        return data || [];
+      }, 45_000);
     }
     return getLocalPrograms(workspaceId);
   },
@@ -48,6 +51,7 @@ export const mediaProgramService = {
         .single();
       
       if (error) throw new Error(error.message);
+      invalidateQueryCachePrefix('programs:');
       return data;
     }
     const workspaceId = payload.workspace_id || 'w1';
@@ -80,6 +84,7 @@ export const mediaProgramService = {
         .single();
       
       if (error) throw new Error(error.message);
+      invalidateQueryCachePrefix('programs:');
       return data;
     }
     const local = getLocalPrograms(workspaceId);
@@ -100,6 +105,7 @@ export const mediaProgramService = {
         .eq('id', id);
       
       if (error) throw new Error(error.message);
+      invalidateQueryCachePrefix('programs:');
       return;
     }
     const local = getLocalPrograms(workspaceId);

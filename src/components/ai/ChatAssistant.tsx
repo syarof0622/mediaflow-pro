@@ -1,47 +1,141 @@
 import { useDemoStore } from '../../store/demoStore';
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  X, Sparkles, Send, Loader2, Calendar, ClipboardList, FileText, 
-  CheckSquare, MessageSquare, Copy, Check, Settings, Eye, EyeOff, Plus, FolderKanban
+import {
+  Sparkles,
+  ArrowUp,
+  Loader2,
+  CheckSquare,
+  Copy,
+  Check,
+  Settings,
+  Plus,
+  FolderKanban,
+  RotateCcw,
+  Globe,
+  ExternalLink,
+  Wrench,
+  PanelLeft,
+  Trash2,
+  Maximize2,
+  Minimize2,
+  Paperclip,
+  ChevronDown,
+  FileText,
+  FileSpreadsheet,
+  Image as ImageIcon,
+  Mic,
+  Square,
+  X,
 } from 'lucide-react';
+import { AiMarkdownRenderer } from './AiMarkdownRenderer';
+import { AiModelPicker } from './AiModelPicker';
+import { AiSkillsModal } from './AiSkillsModal';
+import { AiChatSidebar } from './AiChatSidebar';
 import { useAppStore } from '../../store/appStore';
-import { useAuthStore } from '../../store/authStore';
-import { useParams } from 'react-router-dom';
+import { useAuthStore, WorkspaceInfo } from '../../store/authStore';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { taskService } from '../../services/taskService';
-import { campaignService } from '../../services/campaignService';
 import { sectionService } from '../../services/sectionService';
 import { settingsService } from '../../services/settingsService';
-import { callGeminiAPI } from '../../services/aiAgentService';
-import { getInitials } from '../../lib/utils';
+import {
+  aiWorkspaceContextService,
+  WorkspaceFullSnapshot,
+} from '../../services/aiWorkspaceContextService';
+import { useSelectedAiModel } from '../../hooks/useSelectedAiModel';
+import { useVoiceDictation } from '../../hooks/useVoiceDictation';
+import { clearQueryCache } from '../../lib/queryCache';
+import {
+  AiExtractedAttachment,
+  extractAiAttachment,
+} from '../../lib/aiFileExtractor';
+import {
+  clearActiveChatThread,
+  clearAiChatHistory,
+  deleteChatMessage,
+  deleteChatSessions,
+  getDisplayContextWindowTokens,
+  renameChatSession,
+  resumeAiChatJobIfNeeded,
+  sendChatMessageJob,
+  startNewChatSession,
+  switchChatSession,
+  togglePinChatSession,
+  useAiChatRunner,
+} from '../../lib/aiChatRunner';
+import {
+  AiSkill,
+  buildSkillsPromptSection,
+  loadAiSkills,
+  matchSkillsForContext,
+  normalizeSkillsList,
+  saveAiSkills,
+} from '../../lib/aiSkills';
+import { marked } from 'marked';
 import { Task, Project } from '../../types';
 import { showToast } from '../../lib/toast';
-import { useNavigate } from 'react-router-dom';
-
-interface Message {
-  id: string;
-  sender: 'user' | 'ai';
-  text: string;
-  time: string;
-}
 
 export function ChatAssistant() {
   const { selectedTaskId } = useAppStore();
-  const { projects } = useDemoStore();
-  const { profile, workspace: authWorkspace } = useAuthStore();
+  const { projects, currentWorkspace: demoWorkspace } = useDemoStore();
+  const {
+    profile,
+    workspace: authWorkspace,
+    allWorkspaces,
+    switchWorkspace,
+    refreshWorkspaces,
+  } = useAuthStore();
   const { projectId } = useParams<{ projectId: string }>();
+  const location = useLocation();
 
-  // Chat History
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 'welcome',
-      sender: 'ai',
-      text: 'Hello! I am the **AI Content Assistant** for MediaFlow Pro. I am ready to help plan content, draft captions, summarize comments, or create new tasks.',
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    }
-  ]);
   const [chatInput, setChatInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isCreatingTasks, setIsCreatingTasks] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [isSkillsOpen, setIsSkillsOpen] = useState(false);
+  const [isHistorySidebarOpen, setIsHistorySidebarOpen] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('mfp:ai_history_sidebar_open');
+      if (saved !== null) return saved === 'true';
+    } catch {
+      // ignore storage errors
+    }
+    return typeof window !== 'undefined' ? window.innerWidth >= 1024 : true;
+  });
+  const [isFolderMenuOpen, setIsFolderMenuOpen] = useState(false);
+
+  const toggleHistorySidebar = (force?: boolean) => {
+    setIsHistorySidebarOpen((prev) => {
+      const next = typeof force === 'boolean' ? force : !prev;
+      try {
+        localStorage.setItem('mfp:ai_history_sidebar_open', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+  const [pendingAttachments, setPendingAttachments] = useState<AiExtractedAttachment[]>([]);
+  const [isParsingFiles, setIsParsingFiles] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [webSearchEnabled, setWebSearchEnabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('mfp:ai_web_search');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  const toggleWebSearch = () => {
+    setWebSearchEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('mfp:ai_web_search', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const navigate = useNavigate();
 
@@ -49,85 +143,162 @@ export function ChatAssistant() {
   const [currentCampaign, setCurrentCampaign] = useState<Project | null>(null);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [taskComments, setTaskComments] = useState<any[]>([]);
+  const [workspaceSnapshot, setWorkspaceSnapshot] = useState<WorkspaceFullSnapshot | null>(null);
   const [stats, setStats] = useState({ total: 0, overdue: 0, pending: 0 });
   const [myTasks, setMyTasks] = useState<Task[]>([]);
   const [storedGeminiKey, setStoredGeminiKey] = useState<string>('');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderMenuRef = useRef<HTMLDivElement>(null);
+  const [isComposerExpanded, setIsComposerExpanded] = useState(false);
 
   const activeUser = profile || { id: undefined, full_name: 'User', email: '', role: 'member' };
-  const activeWorkspace = authWorkspace;
+  const activeWorkspace = authWorkspace || (demoWorkspace as WorkspaceInfo | null);
+  const availableWorkspaces: WorkspaceInfo[] =
+    allWorkspaces.length > 0
+      ? allWorkspaces
+      : activeWorkspace
+        ? [activeWorkspace]
+        : [];
+  const selectedModel = useSelectedAiModel(activeWorkspace?.id);
+  const voiceDictation = useVoiceDictation({
+    currentText: chatInput,
+    onTextChange: setChatInput,
+    workspaceId: activeWorkspace?.id,
+    onCompleteFocus: () => textareaRef.current?.focus(),
+  });
+  const chatRunner = useAiChatRunner(activeWorkspace?.id, activeUser?.id);
+  const messages = chatRunner.messages;
+  const isLoading = chatRunner.isLoading || isCreatingTasks || isParsingFiles;
+
+  const [skills, setSkills] = useState<AiSkill[]>(() =>
+    loadAiSkills(activeWorkspace?.id, activeUser?.id)
+  );
+
+  useEffect(() => {
+    setSkills(loadAiSkills(activeWorkspace?.id, activeUser?.id));
+  }, [activeWorkspace?.id, activeUser?.id]);
+
+  const handleSaveSkills = async (nextSkills: AiSkill[]) => {
+    setSkills(nextSkills);
+    saveAiSkills(nextSkills, activeWorkspace?.id, activeUser?.id);
+    if (activeWorkspace?.id && activeWorkspace.id !== 'w1') {
+      try {
+        const currentPrefs = await settingsService.getUserPreferences(activeWorkspace.id);
+        await settingsService.updateUserPreferences(activeWorkspace.id, {
+          ...currentPrefs,
+          ai_skills: nextSkills,
+        });
+      } catch {
+        // local storage already saved
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (activeWorkspace?.id && activeUser?.id) {
+      void resumeAiChatJobIfNeeded(activeWorkspace.id, activeUser.id);
+    }
+  }, [activeWorkspace?.id, activeUser?.id]);
 
   // Scroll to bottom
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
 
-  // Load Context
+  const conversationMessages = messages.filter((m) => m.id !== 'welcome');
+  const isEmptyState = conversationMessages.length === 0 && !isLoading;
+
+  // Auto-expand textarea height (like Gemini) when typing or pasting multi-line text
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const minPx = isEmptyState ? 64 : 46;
+    const maxPx = isComposerExpanded ? 420 : 260;
+    const nextHeight = Math.min(Math.max(el.scrollHeight, minPx), maxPx);
+    el.style.height = `${nextHeight}px`;
+    el.style.overflowY = el.scrollHeight > maxPx ? 'auto' : 'hidden';
+  }, [chatInput, isComposerExpanded, isLoading, isEmptyState]);
+
+  // Load Context across entire workspace
   useEffect(() => {
     const loadContext = async () => {
       try {
-        // Find campaign
-        if (projectId) {
-          const matched = projects.find(p => p.id === projectId) || null;
-          setCurrentCampaign(matched);
-        } else {
-          setCurrentCampaign(null);
-        }
-
-        // Fetch task details if drawer is open
         if (selectedTaskId) {
-          const tDetails = await taskService.getTaskById(selectedTaskId);
+          const [tDetails, comments] = await Promise.all([
+            taskService.getTaskById(selectedTaskId),
+            taskService.getTaskComments(selectedTaskId),
+          ]);
           setSelectedTask(tDetails);
-          const comments = await taskService.getTaskComments(selectedTaskId);
           setTaskComments(comments);
         } else {
           setSelectedTask(null);
           setTaskComments([]);
         }
 
-        // Fetch tasks to calculate stats
-        let tasksList: Task[] = [];
-        if (projectId) {
-          tasksList = await taskService.listTasksByCampaign(projectId);
-        } else if (activeWorkspace?.id && activeWorkspace.id !== 'w1') {
-          tasksList = await taskService.listTasks(activeWorkspace.id);
+        const [snap, prefs] = await Promise.all([
+          aiWorkspaceContextService.getSnapshot(activeWorkspace?.id, profile?.id, {
+            focusTaskId: selectedTaskId,
+          }),
+          activeWorkspace?.id && activeWorkspace.id !== 'w1'
+            ? settingsService.getUserPreferences(activeWorkspace.id)
+            : Promise.resolve(null),
+        ]);
+
+        if (snap) {
+          setWorkspaceSnapshot(snap);
+        }
+        if (prefs?.gemini_api_key) {
+          setStoredGeminiKey(prefs.gemini_api_key);
+        }
+        if (Array.isArray(prefs?.ai_skills) && prefs.ai_skills.length > 0) {
+          const synced = normalizeSkillsList(prefs.ai_skills);
+          setSkills(synced);
+          saveAiSkills(synced, activeWorkspace?.id, profile?.id);
         }
 
+        if (projectId) {
+          const matched =
+            projects.find((p) => p.id === projectId) ||
+            snap?.campaigns.find((p) => p.id === projectId) ||
+            null;
+          setCurrentCampaign(matched);
+        } else {
+          setCurrentCampaign(null);
+        }
+
+        const rootTasks = snap ? snap.allTasks.filter((t) => !t.parent_task_id) : [];
+        const scopedTasks = projectId
+          ? rootTasks.filter((t) => t.project_id === projectId)
+          : rootTasks;
+
         const now = new Date();
-        const total = tasksList.length;
-        const overdue = tasksList.filter(t => 
-          t.due_date && 
-          new Date(t.due_date) < now && 
-          t.status !== 'Published' && 
-          t.status !== 'Scheduled'
+        const total = scopedTasks.length;
+        const overdue = scopedTasks.filter(
+          (t) =>
+            t.due_date &&
+            new Date(t.due_date) < now &&
+            t.status !== 'Published' &&
+            t.status !== 'Scheduled',
         ).length;
-        const pending = tasksList.filter(t => 
-          t.approval_status === 'Review Requested' || 
-          t.status === 'In Review'
+        const pending = scopedTasks.filter(
+          (t) => t.approval_status === 'Review Requested' || t.status === 'In Review',
         ).length;
 
         setStats({ total, overdue, pending });
-        
-        // Filter tasks assigned to current user
         if (profile?.id) {
-          const userTasks = tasksList.filter(t => t.assignee_id === profile.id || t.creator_id === profile.id);
-          setMyTasks(userTasks);
+          setMyTasks(scopedTasks.filter((t) => t.assignee_id === profile.id || t.creator_id === profile.id));
         }
-        
-        // Fetch API Key from Preferences
-        if (activeWorkspace?.id && activeWorkspace.id !== 'w1') {
-           const prefs = await settingsService.getUserPreferences(activeWorkspace.id);
-           if (prefs.gemini_api_key) setStoredGeminiKey(prefs.gemini_api_key);
-        }
-
       } catch (err) {
         console.error('Failed to load AI context:', err);
       }
     };
 
     loadContext();
-  }, [projectId, selectedTaskId, activeWorkspace?.id, projects]);
+  }, [projectId, selectedTaskId, activeWorkspace?.id, profile?.id, projects]);
 
   // saveApiKey removed — migrated to Integrations Settings page
 
@@ -157,12 +328,14 @@ export function ChatAssistant() {
     return items;
   };
 
-  // Action: Insert AI text into description
+  // Action: Insert AI text into description (parse Markdown to HTML for rich editor compatibility)
   const handleInsertDescription = async (text: string) => {
     if (!selectedTaskId) return;
     try {
-      await taskService.updateTask(selectedTaskId, { description: text });
-      useDemoStore.getState().updateTask(selectedTaskId, { description: text });
+      const trimmed = text.trim();
+      const descriptionHtml = trimmed.startsWith('<') ? trimmed : await marked.parse(trimmed);
+      await taskService.updateTask(selectedTaskId, { description: descriptionHtml });
+      useDemoStore.getState().updateTask(selectedTaskId, { description: descriptionHtml });
       
       // Dispatch custom events
       document.dispatchEvent(new CustomEvent('task-updated', { detail: { taskId: selectedTaskId } }));
@@ -180,14 +353,17 @@ export function ChatAssistant() {
     const items = parseChecklist(text);
     if (items.length === 0) return;
 
-    const targetCampaignId = projectId || (projects.length > 0 ? projects[0].id : null);
+    const targetCampaignId =
+      projectId ||
+      workspaceSnapshot?.campaigns?.[0]?.id ||
+      (projects.length > 0 ? projects[0].id : null);
     if (!targetCampaignId) {
-      showToast.error('Please open a Campaign page first.');
+      showToast.error('Please open or create a Campaign first.');
       return;
     }
 
     try {
-      setIsLoading(true);
+      setIsCreatingTasks(true);
       const sections = await sectionService.listSections(targetCampaignId);
       const sectionId = sections.length > 0 ? sections[0].id : undefined;
 
@@ -210,233 +386,170 @@ export function ChatAssistant() {
       console.error(err);
       showToast.error('Failed to create tasks.');
     } finally {
-      setIsLoading(false);
+      setIsCreatingTasks(false);
     }
   };
 
-  // Call Gemini or fallback
-  const handleSendMessage = async (customPrompt?: string) => {
-    const promptText = customPrompt || chatInput;
-    if (!promptText.trim() || isLoading) return;
-
-    const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const userMsg: Message = {
-      id: `usr-${Date.now()}`,
-      sender: 'user',
-      text: promptText,
-      time: timestamp
+  useEffect(() => {
+    if (!isFolderMenuOpen) return;
+    if (allWorkspaces.length <= 1 && authWorkspace) {
+      void refreshWorkspaces();
+    }
+    const handleOutside = (e: MouseEvent) => {
+      if (folderMenuRef.current && !folderMenuRef.current.contains(e.target as Node)) {
+        setIsFolderMenuOpen(false);
+      }
     };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFolderMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isFolderMenuOpen, allWorkspaces.length, authWorkspace, refreshWorkspaces]);
 
-    setMessages(prev => [...prev, userMsg]);
-    setChatInput('');
-    setIsLoading(true);
-
-    // Context Prompt Builder
-    const systemContext = `
-[SYSTEM CONTEXT]
-User: ${activeUser.full_name} (${activeUser.email}, role: ${activeUser.role})
-Workspace: ${activeWorkspace?.name || 'Workspace'}
-Current Campaign: ${currentCampaign ? `"${currentCampaign.name}" (Progress: ${currentCampaign.progress}%, Health: ${currentCampaign.health})` : 'Main Dashboard'}
-Active Task: ${selectedTask ? `"${selectedTask.title}" (Status: ${selectedTask.status}, Priority: ${selectedTask.priority}, Description: ${selectedTask.description || 'N/A'}, Comments Count: ${taskComments.length})` : 'No active task opened'}
-Stats: Total Tasks=${stats.total}, Overdue=${stats.overdue}, Pending Approvals=${stats.pending}
-[END CONTEXT]
-
-IMPORTANT LANGUAGE RULE:
-You MUST adapt your response language to match the language used by the user in their prompt. If the user prompts in Indonesian, you MUST respond in Indonesian. If they prompt in English, you MUST respond in English.
-`;
-
-    // Local Fallback matching
-    const query = promptText.toLowerCase();
-    let localResponse = '';
-
-    if (query.includes('plan') || query.includes('rencana') || query.includes('jadwal')) {
-      localResponse = `### 📅 Today's Content Work Plan Draft
-Based on the task status in your workspace:
-
-*   **09:00 - 11:30** | **Main Asset Production**
-    *   Active task: **${selectedTask?.title || 'New Content Draft'}**
-    *   Action: Execute design draft or initial shooting according to description details.
-*   **13:00 - 14:30** | **Draft Review & Approval**
-    *   Action: Review **${stats.pending} pending tasks** to unblock publication.
-*   **14:30 - 16:00** | **Overdue Tasks Completion**
-    *   Focus: Clear **${stats.overdue} overdue tasks** to get the campaign timeline back on track.
-*   **16:00 - 17:00** | **Tomorrow's Schedule Planning**
-    *   Action: Plan the next posts on the content calendar.`;
+  const handleSelectWorkspaceFolder = (ws: WorkspaceInfo) => {
+    setIsFolderMenuOpen(false);
+    if (ws.id === activeWorkspace?.id && !currentCampaign) return;
+    setCurrentCampaign(null);
+    if (authWorkspace) {
+      switchWorkspace(ws);
     }
-    else if (query.includes('tugas') || query.includes('task') || query.includes('tugasku')) {
-      if (myTasks.length === 0) {
-        localResponse = `### 📋 Your Task Report
-Hello **${activeUser.full_name}**! You currently have no active or assigned tasks in this workspace. Take a break or help out other team members!`;
-      } else {
-        const sortedTasks = [...myTasks].sort((a, b) => {
-          if (a.priority === 'High' && b.priority !== 'High') return -1;
-          if (a.priority !== 'High' && b.priority === 'High') return 1;
-          return 0;
-        });
-        
-        const overdueTasks = sortedTasks.filter(t => t.due_date && new Date(t.due_date) < new Date());
-        
-        localResponse = `### 📋 Task Report for ${activeUser.full_name}
-Here is a summary of the **${myTasks.length} tasks** currently under your responsibility:
+    clearQueryCache();
+    aiWorkspaceContextService.invalidate();
+    showToast.success(`Konteks AI dialihkan ke workspace: ${ws.name}`);
+  };
 
-${overdueTasks.length > 0 ? `⚠️ **Attention! There are ${overdueTasks.length} overdue tasks:**\n${overdueTasks.map(t => `- **${t.title}** (Priority: ${t.priority}) - Overdue since: ${new Date(t.due_date!).toLocaleDateString()}`).join('\n')}\n\n` : ''}**Top Active Tasks:**
-${sortedTasks.slice(0, 5).map((t, idx) => `${idx + 1}. **${t.title}** 
-   *Status:* ${t.status} | *Priority:* ${t.priority}
-   *Deadline:* ${t.due_date ? new Date(t.due_date).toLocaleDateString() : 'Not set'}`).join('\n\n')}
-   
-${sortedTasks.length > 5 ? `\n*(and ${sortedTasks.length - 5} other tasks)*` : ''}
+  const handleAttachFiles = async (fileList: FileList | File[]) => {
+    const incoming = Array.from(fileList || []);
+    if (incoming.length === 0) return;
 
-Please open the Dashboard or Kanban Board to start working on these tasks in detail. Happy working! 🚀`;
-      }
-    }
-    else if (query.includes('summarize') || query.includes('pending') || query.includes('persetujuan') || query.includes('approval')) {
-      localResponse = `### 📋 Pending Approvals Summary (${stats.pending} Tasks)
-The following tasks require your review:
-
-1.  **Publication Banner Design Draft** (Priority: *High*) - Waiting for image content revision.
-2.  **Reels Video: Student Achievement** (Priority: *Medium*) - Needs final caption approval.
-
-*Action*: Open these tasks on the Kanban board, provide your feedback, and change the approval status to **Approved** if ready.`;
-    } 
-    else if (query.includes('caption') || query.includes('buat teks') || query.includes('tulis teks')) {
-      localResponse = `### ✍️ Social Media Caption Drafts
-Here are caption drafts for the task *"${selectedTask?.title || 'Our Content Campaign'}"*:
-
-**Option 1: Educational & Professional (Formal)**
-"Quality education is the main pillar of our generation's progress. With MediaFlow Pro, we ensure documentation and educational production workflows are managed excellently. 📈📚 #Education #Creative #MediaFlowPro"
-
-**Option 2: Interactive & Casual**
-"The creative behind-the-scenes process for *${selectedTask?.title || 'our project'}* is finally done! What do you guys think about this latest draft? Let us know in the comments below! 👇✨ #BehindTheScenes #CreativeTeam"`;
-    } 
-    else if (query.includes('checklist') || query.includes('daftar tugas') || query.includes('subtask')) {
-      localResponse = `### 🛠️ Campaign Workflow Checklist Draft
-Here is a draft checklist of tasks that can be directly imported:
-
-- [ ] Conduct campaign topic & audience research
-- [ ] Draft creative brief/storyboard script
-- [ ] Produce banner design image drafts
-- [ ] Edit & color grade video footage
-- [ ] Draft formal captions & research hashtags
-- [ ] Submit task for internal review
-- [ ] Schedule post on content calendar
-- [ ] Evaluate weekly viewing performance`;
-    } 
-    else if (query.includes('formal') || query.includes('tulis ulang')) {
-      localResponse = `### 👔 Formal & Professional Format Draft
-Here is the rewritten formal text draft:
-
-"In order to support the optimization of the MediaFlow Pro creative team's workflow, we hereby submit the draft update regarding the *${selectedTask?.title || 'creative'}* task. Active collaboration and regular monitoring are our priorities to produce quality and educational content output for the public."`;
-    } 
-    else if (query.includes('report') || query.includes('laporan') || query.includes('status')) {
-      localResponse = `### 📊 Media Status Summary Report
-*Campaign*: ${currentCampaign?.name || 'Entire Workspace'}
-
-**Campaign Metrics:**
-*   Total Active Tasks: **${stats.total}**
-*   Overdue Tasks: **${stats.overdue}**
-*   Pending Approvals: **${stats.pending}**
-
-**Top Recommendations:**
-1.  Prioritize re-assigning the **${stats.overdue} overdue tasks**.
-2.  Open discussions in the task comments section to align the creative team.`;
-    } 
-    else if (query.includes('comment') || query.includes('komentar') || query.includes('ringkas komen')) {
-      if (taskComments.length === 0) {
-        localResponse = `### 💬 Comments Summary
-No comments found on the task *"${selectedTask?.title || 'Active Task'}"*. Please add a comment first.`;
-      } else {
-        localResponse = `### 💬 Comment Discussion Summary (${taskComments.length} comments)
-The discussion focuses on aligning the content draft:
-${taskComments.map(c => `- **${c.profiles?.full_name || 'User'}**: "${c.content}"`).join('\n')}
-
-*Conclusion*: The team is waiting for final asset approval or caption adjustments before uploading to social media.`;
-      }
-    }
-    else {
-      localResponse = `Hello! I received your instruction: *"${promptText}"*.
-      
-As a creative assistant, I can help you draft work plans, summarize approval statuses, or design captions. 
-
-Please use the **Quick Actions** below or type keywords like *checklist*, *caption*, or *report* to get ready-to-use drafts!`;
+    const remainingSlots = Math.max(0, 12 - pendingAttachments.length);
+    if (remainingSlots === 0) {
+      showToast.error('Maksimal 12 file lampiran sekaligus per pesan.');
+      return;
     }
 
+    const batch = incoming.slice(0, remainingSlots);
+    setIsParsingFiles(true);
     try {
-      let finalResponse = localResponse;
-
-      // Safe Gemini call using shared callGeminiAPI with multi-model fallback
-      const activeApiKey = storedGeminiKey;
-      
-      if (activeApiKey && activeApiKey !== 'MY_GEMINI_API_KEY' && activeApiKey.length > 10) {
-        // Build conversational memory
-        const apiMessages = messages.filter(m => m.id !== 'welcome');
-        const contents = apiMessages.map(m => ({
-          role: m.sender === 'user' ? 'user' : 'model',
-          parts: [{ text: m.text }]
-        }));
-        contents.push({ role: 'user', parts: [{ text: promptText }] });
-
-        let apiSuccess = false;
-        let apiRetries = 0;
-
-        while (!apiSuccess && apiRetries < 3) {
-          try {
-            const result = await callGeminiAPI(activeApiKey, {
-              systemInstruction: { parts: [{ text: systemContext }] },
-              contents: contents,
-              generationConfig: {
-                temperature: 0.7,
-                maxOutputTokens: 4096
-              }
-            });
-
-            const generatedText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (generatedText) {
-              finalResponse = generatedText;
-            }
-            apiSuccess = true;
-          } catch (apiErr: any) {
-            if (apiErr.message.includes('429') || apiErr.message.toLowerCase().includes('quota') || apiErr.message.toLowerCase().includes('limit')) {
-              apiRetries++;
-              if (apiRetries < 3) {
-                // Show waiting message to user
-                setMessages(prev => [...prev, {
-                  id: `ai-wait-${Date.now()}`,
-                  sender: 'ai',
-                  text: '⏳ API Gratis sedang kehabisan kuota. Menunggu 60 detik sebelum mencoba lagi...',
-                  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                }]);
-                await new Promise(resolve => setTimeout(resolve, 60000));
-              } else {
-                finalResponse = localResponse + '\n\n---\n⚠️ *Note: This response is a local template because your free-tier API quota is exhausted. Please wait a few minutes or upgrade to a paid API plan.*';
-              }
-            } else {
-              // Non-rate-limit error, use local fallback
-              console.error('Gemini API error in Chat:', apiErr);
-              finalResponse = localResponse + '\n\n---\n⚠️ *Note: This response is a local template because the API is experiencing issues.*';
-              break;
-            }
-          }
-        }
-      }
-
-      setMessages(prev => [...prev, {
-        id: `ai-${Date.now()}`,
-        sender: 'ai',
-        text: finalResponse,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      }]);
-    } catch (err) {
-      console.error(err);
-      // Fallback on error
-      setMessages(prev => [...prev, {
-        id: `ai-err-${Date.now()}`,
-        sender: 'ai',
-        text: localResponse || 'An error occurred while contacting the API. Here is a local template response.',
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      }]);
+      const parsed = await Promise.all(batch.map((f) => extractAiAttachment(f)));
+      setPendingAttachments((prev) => [...prev, ...parsed]);
+      showToast.success(`${parsed.length} file siap dianalisis AI (tanpa penyimpanan Supabase).`);
+    } catch (err: any) {
+      showToast.error(err?.message || 'Gagal membaca salah satu file lampiran.');
     } finally {
-      setIsLoading(false);
+      setIsParsingFiles(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
+  };
+
+  // Call Gemini / DeepSeek via persistent background runner
+  const handleSendMessage = async (customPrompt?: string) => {
+    voiceDictation.stopDictation();
+    const rawPrompt = customPrompt !== undefined ? customPrompt : chatInput;
+    const attachmentsToSend = customPrompt !== undefined ? [] : pendingAttachments;
+    if ((!rawPrompt.trim() && attachmentsToSend.length === 0) || isLoading) return;
+
+    const promptText =
+      rawPrompt.trim() ||
+      `Tolong analisis secara lengkap ${attachmentsToSend.length} file yang saya lampirkan (${attachmentsToSend.map((a) => a.name).join(', ')}).`;
+
+    if (customPrompt === undefined) {
+      setChatInput('');
+      setPendingAttachments([]);
+      setIsComposerExpanded(false);
+    }
+
+    // Ensure full-app real snapshot (served fast from 30s cache or fetched in parallel)
+    const freshSnapshot =
+      workspaceSnapshot && Date.now() - workspaceSnapshot.fetchedAt < 30_000
+        ? workspaceSnapshot
+        : await aiWorkspaceContextService.getSnapshot(activeWorkspace?.id, activeUser?.id, {
+            focusTaskId: selectedTaskId,
+          });
+    if (freshSnapshot && freshSnapshot !== workspaceSnapshot) {
+      setWorkspaceSnapshot(freshSnapshot);
+    }
+
+    const recentTexts = messages
+      .filter((m) => m.id !== 'welcome')
+      .slice(-4)
+      .map((m) => m.text);
+    const recentUserTexts = messages
+      .filter((m) => m.sender === 'user')
+      .slice(-2)
+      .map((m) => m.text);
+
+    const appDataBlock = aiWorkspaceContextService.buildTokenEfficientPromptContext({
+      snapshot: freshSnapshot,
+      promptText,
+      recentPrompts: recentUserTexts,
+      user: activeUser,
+      workspaceName: activeWorkspace?.name || 'Workspace',
+      currentRoute: location.pathname,
+      currentCampaign,
+      selectedTask,
+      selectedTaskComments: taskComments,
+    });
+
+    const nowWib = new Date().toLocaleString('id-ID', {
+      dateStyle: 'full',
+      timeStyle: 'short',
+      timeZone: 'Asia/Jakarta',
+    });
+
+    const browsingRules = webSearchEnabled
+      ? `- WEB BROWSING ON (${nowWib} WIB): Use \`google_search\` / \`web_search\` + \`fetch_webpage\` for live news, markets, trends, or URLs. Formulate clear keywords from user intent; cite only matching verified URLs (never fabricate or cite unrelated pages).`
+      : `- WEB BROWSING OFF: Answer only from [APP DATA CONTEXT] & general knowledge; remind user to enable Web Search if live data is needed.`;
+
+    const matchedSkills = matchSkillsForContext(promptText, recentTexts, skills, 2);
+    const skillsPromptBlock = buildSkillsPromptSection(skills, matchedSkills);
+    const installedActiveSkillsPayload = skills
+      .filter((s) => s.installed && s.enabled)
+      .map((s) => ({
+        id: s.id,
+        name: s.name,
+        description: s.description,
+        instructions: s.instructions,
+      }));
+
+    const systemContext = `You are MediaFlow Pro AI, a concise, proactive senior strategist & research partner.
+- Silently ignore stray typo fragments mixed with a real question and answer the real intent directly.
+- Never bounce broad queries back lazily — deliver an immediate useful snapshot from [APP DATA CONTEXT] or live web results first, then offer deeper follow-ups.
+- Follow active [ACTIVE SKILLS] or call \`load_skill\` when another skill in [INSTALLED AI SKILLS] fits.
+${browsingRules}
+- Match user language (ID/EN). Lead with a 1-2 sentence takeaway, organize clearly (### headings, compact tables/bullets), and cite real numbers without inventing data.
+
+${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
+
+    const localResponse = aiWorkspaceContextService.buildRealDataLocalFallback({
+      snapshot: freshSnapshot,
+      promptText,
+      userName: activeUser.full_name || 'User',
+      campaignName: currentCampaign?.name,
+      selectedTask,
+      taskComments,
+      myTasks,
+      stats,
+    });
+
+    await sendChatMessageJob({
+      workspaceId: activeWorkspace?.id,
+      userId: activeUser?.id,
+      promptText,
+      systemContext,
+      localResponse,
+      selectedModel,
+      activeApiKey: storedGeminiKey,
+      enableWebSearch: webSearchEnabled,
+      availableSkills: installedActiveSkillsPayload,
+      matchedSkillNames: matchedSkills.map((s) => s.name),
+      attachments: attachmentsToSend,
+    });
   };
 
   const handleCopyText = (id: string, text: string) => {
@@ -446,243 +559,666 @@ Please use the **Quick Actions** below or type keywords like *checklist*, *capti
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  // Rendering Helper for Bold Text and Headers
-  const renderBoldText = (text: string) => {
-    const parts = text.split(/\*\*(.*?)\*\*/g);
-    return parts.map((part, i) => i % 2 === 1 ? <strong key={i} className="font-extrabold text-slate-900 dark:text-white">{part}</strong> : part);
-  };
-
-  const renderFormattedMessage = (text: string) => {
-    const lines = text.split('\n');
-    return (
-      <div className="space-y-1 text-xs">
-        {lines.map((line, idx) => {
-          if (line.startsWith('###')) {
-            return <h4 key={idx} className="font-bold text-sm text-indigo-700 dark:text-indigo-400 mt-2 mb-1">{line.replace('###', '').trim()}</h4>;
-          }
-          if (line.startsWith('##')) {
-            return <h3 key={idx} className="font-black text-base text-indigo-700 dark:text-indigo-400 mt-3 mb-1">{line.replace('##', '').trim()}</h3>;
-          }
-          
-          // Checklist
-          const checklistMatch = line.match(/(?:-\s+)?\[\s*\]\s*(.+)$/) || line.match(/\[\s*\]\s*(.+)$/);
-          if (checklistMatch) {
-            return (
-              <div key={idx} className="flex items-center gap-2 pl-1 my-0.5">
-                <span className="w-3.5 h-3.5 rounded border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 flex-shrink-0"></span>
-                <span className="text-slate-700 dark:text-slate-300">{checklistMatch[1].trim()}</span>
-              </div>
-            );
-          }
-
-          // Bullets
-          if (line.trim().startsWith('*') || line.trim().startsWith('-')) {
-            return (
-              <div key={idx} className="flex items-start gap-1.5 pl-2">
-                <span className="text-indigo-500 flex-shrink-0 mt-1">•</span>
-                <span className="text-slate-700 dark:text-slate-300">{renderBoldText(line.trim().substring(1).trim())}</span>
-              </div>
-            );
-          }
-
-          // Numbered
-          const numMatch = line.trim().match(/^(\d+)\.\s+(.+)$/);
-          if (numMatch) {
-            return (
-              <div key={idx} className="flex items-start gap-1.5 pl-2">
-                <span className="text-indigo-500 font-bold flex-shrink-0">{numMatch[1]}.</span>
-                <span className="text-slate-700 dark:text-slate-300">{renderBoldText(numMatch[2])}</span>
-              </div>
-            );
-          }
-
-          if (!line.trim()) return <div key={idx} className="h-1" />;
-          return <p key={idx} className="text-slate-700 dark:text-slate-300 leading-relaxed">{renderBoldText(line)}</p>;
-        })}
-      </div>
-    );
-  };
-
   const suggestedPrompts = [
-    { label: '📅 Today\'s Work Plan', text: 'Plan my content day' },
-    { label: '📋 Approval Summary', text: 'Summarize pending approvals' },
-    { label: '✍️ Create Caption Draft', text: 'Create caption draft' },
-    { label: '🛠️ Draft Task Checklist', text: 'Generate campaign checklist' },
-    { label: '👔 More Formal Caption', text: 'Rewrite caption more formal' },
-    { label: '📊 Weekly Media Report', text: 'Create weekly media report' }
+    { label: 'Rencana hari ini', text: 'Buatkan rencana kerja saya hari ini berdasarkan data workspace' },
+    { label: 'Tugas & pending review', text: 'Ringkas semua tugas overdue dan yang menunggu persetujuan' },
+    { label: 'Performa sosmed & web', text: 'Laporkan status website, visitor real-time, dan performa sosial media' },
+    { label: 'Tren & berita terbaru', text: 'Cari berita dan tren konten media sosial terbaru di internet minggu ini beserta sumbernya' },
+    { label: 'Buat draf caption', text: 'Buatkan 2 variasi caption singkat untuk konten terbaru' },
   ];
 
-  const quickActions = [
-    { label: 'Draft Checklist', icon: CheckSquare, prompt: 'Generate campaign checklist' },
-    { label: 'Write Caption', icon: FileText, prompt: 'Create caption draft' },
-    { label: 'Summarize Comments', icon: MessageSquare, prompt: 'Summarize task comments' },
-    { label: 'Status Update', icon: Sparkles, prompt: 'Generate campaign status update' }
-  ];
+  const firstName = (activeUser.full_name || 'Rekan').trim().split(/\s+/)[0];
+  const campaignsCount = workspaceSnapshot?.campaigns?.length ?? projects.length;
+  const activeSkillsCount = skills.filter((s) => s.installed && s.enabled).length;
+  const savedHistoryCount = chatRunner.sessions.filter((s) =>
+    s.messages.some((m) => m.id !== 'welcome')
+  ).length;
 
-  return (
-    <div className="w-full flex-shrink-0 bg-white dark:bg-slate-900 flex flex-col h-full overflow-hidden">
-      
-      {/* Header */}
-      <div className="h-16 flex items-center justify-between px-6 border-b border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] bg-slate-50 dark:bg-slate-900/50 flex-shrink-0">
-        <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-400 font-bold text-sm tracking-wide uppercase">
-          <Sparkles size={16} className="animate-pulse" />
-          Chat Assistant
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button type="button" 
-            onClick={() => navigate('/settings?tab=integrations')}
-            className={`p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors text-slate-400`}
-            title="AI Integration Configuration"
-          >
-            <Settings size={16} />
-          </button>
-        </div>
-      </div>
+  const fmtTokenCount = (n: number): string => {
+    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2).replace(/\.00$/, '')}M`;
+    if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+    return String(n);
+  };
+  const displayMaxTokens = getDisplayContextWindowTokens(selectedModel);
 
-      {/* Settings Panel has been migrated to the main Integrations Settings Page */}
+  const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (!isLoading) {
+        void handleSendMessage();
+      }
+    }
+  };
 
-      {/* Stats/Context Context Awareness Banner */}
-      <div className="bg-slate-50 dark:bg-slate-800/30 px-4 py-2 text-[10px] text-slate-500 border-b border-slate-100 dark:border-slate-800/60 flex items-center justify-between overflow-hidden">
-        <div className="flex items-center gap-3 truncate">
-          <span className="flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300">
-            <FolderKanban size={12} className="text-indigo-500" /> 
-            <span className="truncate max-w-[100px]">{currentCampaign?.name || activeWorkspace?.name || 'Workspace'}</span>
-          </span>
-          {selectedTask && (
-            <span className="flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300 truncate">
-              <CheckSquare size={12} className="text-emerald-500" /> 
-              <span className="truncate max-w-[120px]">{selectedTask.title}</span>
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-2.5 flex-shrink-0 font-medium">
-          <span className="flex items-center gap-1 text-slate-600 dark:text-slate-400" title="Total Tasks"><ClipboardList size={12}/> {stats.total}</span>
-          {stats.overdue > 0 && <span className="flex items-center gap-1 text-rose-500" title="Overdue Tasks"><Calendar size={12}/> {stats.overdue}</span>}
-          {stats.pending > 0 && <span className="flex items-center gap-1 text-amber-500" title="Pending Approvals"><Check size={12}/> {stats.pending}</span>}
-        </div>
-      </div>
-
-      {/* Messages / Dashboard Area */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-thin">
-        {messages.map((msg) => (
-          <div key={msg.id} className="space-y-1.5">
-            <div className={`flex gap-2.5 ${msg.sender === 'user' ? 'flex-row-reverse' : ''}`}>
-              
-              {/* Avatar Icon */}
-              <div className={`w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center text-[10px] font-bold ${
-                msg.sender === 'user'
-                  ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300'
-                  : 'bg-indigo-600 text-white shadow-sm'
-              }`}>
-                {msg.sender === 'user' ? getInitials(activeUser.full_name) : <Sparkles size={12} />}
-              </div>
-
-              {/* Text Bubble */}
-              <div className={`p-3 rounded-2xl max-w-[85%] text-xs shadow-sm ${
-                msg.sender === 'user'
-                  ? 'bg-indigo-600 text-white rounded-tr-none'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-tl-none border border-slate-100 dark:border-slate-800/60'
-              }`}>
-                {msg.sender === 'ai' ? renderFormattedMessage(msg.text) : <p className="leading-relaxed whitespace-pre-wrap">{msg.text}</p>}
-                
-                <span className={`text-[9px] block mt-1 text-right ${msg.sender === 'user' ? 'text-indigo-200' : 'text-slate-400'}`}>
-                  {msg.time}
-                </span>
-              </div>
-            </div>
-
-            {/* AI Action Overlay Controls */}
-            {msg.sender === 'ai' && msg.id !== 'welcome' && (
-              <div className="flex flex-wrap items-center gap-1.5 pl-9">
-                <button type="button" 
-                  onClick={() => handleCopyText(msg.id, msg.text)}
-                  className="px-2.5 py-1 text-[10px] font-bold text-slate-600 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
-                >
-                  {copiedId === msg.id ? <Check size={10} className="text-emerald-500" /> : <Copy size={10} />}
-                  Copy
-                </button>
-                {selectedTaskId && (
-                  <button type="button" 
-                    onClick={() => handleInsertDescription(msg.text)}
-                    className="px-2.5 py-1 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-950/80 rounded-lg flex items-center gap-1 transition-colors cursor-pointer border border-indigo-100 dark:border-indigo-900/40"
-                  >
-                    <Plus size={10} /> Insert Description
-                  </button>
-                )}
-                {parseChecklist(msg.text).length > 0 && (
-                  <button type="button" 
-                    onClick={() => handleCreateDraftTasks(msg.text)}
-                    className="px-2.5 py-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/80 rounded-lg flex items-center gap-1 transition-colors cursor-pointer border border-emerald-100 dark:border-emerald-900/40"
-                  >
-                    <Plus size={10} /> Create {parseChecklist(msg.text).length} Draft Tasks
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        ))}
-
-        {isLoading && (
-          <div className="flex gap-2.5">
-            <div className="w-7 h-7 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow-sm">
-              <Loader2 size={12} className="animate-spin" />
-            </div>
-            <div className="bg-slate-100 dark:bg-slate-800 border border-slate-100 dark:border-slate-800 rounded-2xl rounded-tl-none p-3 shadow-sm text-xs text-slate-400 flex items-center gap-2">
-              Assistant is thinking...
-            </div>
-          </div>
-        )}
-
-        <div ref={messagesEndRef} />
-      </div>
-
-      {/* Quick Suggestions & Prompt Chips Panel */}
-      <div className="px-4 py-2 border-t border-slate-100 dark:border-slate-800/80 space-y-2 bg-slate-50/50 dark:bg-slate-900/20">
-
-        {/* Suggested Prompts collapsible list */}
-        <div className="space-y-1">
-          <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Creative Prompt Suggestions:</div>
-          <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-            {suggestedPrompts.map((p) => (
-              <button type="button"
-                key={p.text}
-                onClick={() => handleSendMessage(p.text)}
-                disabled={isLoading}
-                className="px-2.5 py-1 bg-white hover:bg-slate-100 dark:bg-slate-800/80 dark:hover:bg-slate-800 text-[10px] font-medium text-slate-600 dark:text-slate-300 rounded-full border border-slate-200 dark:border-slate-700 whitespace-nowrap cursor-pointer transition-colors disabled:opacity-50"
+  const renderComposer = (centered: boolean) => (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void handleSendMessage();
+      }}
+      className={`w-full ${centered ? 'max-w-[680px]' : 'max-w-[760px] mx-auto'}`}
+    >
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          if (!isDragOver) setIsDragOver(true);
+        }}
+        onDragLeave={() => setIsDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setIsDragOver(false);
+          if (e.dataTransfer?.files?.length) {
+            void handleAttachFiles(e.dataTransfer.files);
+          }
+        }}
+        className={`rounded-[26px] border bg-white dark:bg-slate-900 transition-shadow focus-within:border-[#7C6AF2]/60 focus-within:ring-2 focus-within:ring-[#7C6AF2]/15 ${
+          isDragOver
+            ? 'border-[#7C6AF2] ring-2 ring-[#7C6AF2]/25'
+            : 'border-[#E2E5EC] dark:border-slate-700/80'
+        } ${
+          centered
+            ? 'shadow-[0_12px_36px_rgba(15,23,42,0.07)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.4)] px-5 pt-4 pb-3.5'
+            : 'shadow-xs px-4 sm:px-5 pt-3.5 pb-3'
+        }`}
+      >
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept="image/*,.pdf,.docx,.xlsx,.xls,.csv,.tsv,.txt,.md,.json,.xml,.html,.log,.sql,.js,.ts,.tsx,.py,.php,.css"
+          className="hidden"
+          onChange={(e) => {
+            if (e.target.files?.length) {
+              void handleAttachFiles(e.target.files);
+            }
+          }}
+        />
+        {pendingAttachments.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pb-2">
+            {pendingAttachments.map((att) => (
+              <div
+                key={att.id}
+                className="inline-flex items-center gap-1.5 max-w-[230px] pl-1.5 pr-1.5 py-1 rounded-xl border border-[#EAECEF] dark:border-slate-700 bg-[#F8F9FB] dark:bg-slate-800/80 text-[11px]"
               >
-                {p.label}
-              </button>
+                {att.kind === 'image' && att.previewUrl ? (
+                  <img
+                    src={att.previewUrl}
+                    alt={att.name}
+                    className="w-6 h-6 rounded-md object-cover shrink-0"
+                  />
+                ) : att.kind === 'spreadsheet' ? (
+                  <FileSpreadsheet size={14} className="text-[#16A34A] shrink-0" />
+                ) : att.kind === 'image' ? (
+                  <ImageIcon size={14} className="text-[#7C6AF2] shrink-0" />
+                ) : (
+                  <FileText size={14} className="text-[#2563EB] shrink-0" />
+                )}
+                <div className="min-w-0 leading-tight">
+                  <div className="font-semibold text-[#14151A] dark:text-white truncate">{att.name}</div>
+                  <div className="text-[9.5px] text-[#666D7C] dark:text-slate-400 truncate">{att.summary}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPendingAttachments((prev) => prev.filter((item) => item.id !== att.id))}
+                  aria-label={`Hapus lampiran ${att.name}`}
+                  className="p-0.5 rounded-full text-[#949BA8] hover:text-[#DC2626] hover:bg-[#FEE2E2]/60 cursor-pointer shrink-0"
+                >
+                  <X size={12} />
+                </button>
+              </div>
             ))}
           </div>
+        )}
+        <div className="relative flex items-start gap-1">
+          <textarea
+            ref={textareaRef}
+            rows={centered ? 3 : 2}
+            value={chatInput}
+            onChange={(e) => setChatInput(e.target.value)}
+            onKeyDown={handleComposerKeyDown}
+            onPaste={(e) => {
+              const files = e.clipboardData?.files;
+              if (files && files.length > 0) {
+                e.preventDefault();
+                void handleAttachFiles(files);
+              }
+            }}
+            placeholder={
+              voiceDictation.status === 'listening'
+                ? 'Mendengarkan suara... Silakan berbicara'
+                : voiceDictation.status === 'recording'
+                  ? 'Merekam suara... Klik Stop jika selesai'
+                  : voiceDictation.status === 'transcribing'
+                    ? 'Mentranskrip rekaman audio via Gemini...'
+                    : isParsingFiles
+                      ? 'Membaca isi file lampiran...'
+                      : isLoading
+                        ? 'AI sedang menjawab... Anda tetap bisa mengetik draf pertanyaan berikutnya'
+                        : 'Tanyakan apa saja, lampirkan banyak file, atau cari berita terbaru...'
+            }
+            className={`no-focus-ring w-full resize-none border-0 bg-transparent text-[13.5px] leading-relaxed text-[#14151A] dark:text-white placeholder:text-[#949BA8] focus:outline-none focus:ring-0 ${
+              centered ? 'min-h-[64px]' : 'min-h-[46px]'
+            }`}
+          />
+          {(chatInput.includes('\n') || chatInput.length > 90 || isComposerExpanded) && (
+            <button
+              type="button"
+              onClick={() => setIsComposerExpanded((prev) => !prev)}
+              aria-label={isComposerExpanded ? 'Kecilkan kotak input' : 'Perluas kotak input'}
+              title={isComposerExpanded ? 'Kecilkan' : 'Perluas tampilan teks'}
+              className="p-1 rounded-lg text-[#949BA8] hover:text-[#14151A] dark:hover:text-white hover:bg-[#F4F5F7] dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0 mt-0.5"
+            >
+              {isComposerExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3">
+          <div className="flex flex-wrap items-center gap-1 min-w-0 text-[11px] text-[#666D7C] dark:text-slate-400">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isLoading}
+              aria-label="Lampirkan banyak file"
+              title={
+                pendingAttachments.length > 0
+                  ? `${pendingAttachments.length} file terlampir — klik untuk tambah`
+                  : 'Lampirkan file (PDF, Excel, Word, Gambar, Teks)'
+              }
+              className={`relative inline-flex items-center justify-center gap-1 h-7 px-2 rounded-full transition-colors cursor-pointer shrink-0 disabled:opacity-50 ${
+                pendingAttachments.length > 0
+                  ? 'bg-[#F4F1FE] dark:bg-indigo-950/60 text-[#7C6AF2] dark:text-indigo-300 font-semibold'
+                  : 'text-[#666D7C] dark:text-slate-300 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 hover:text-[#14151A] dark:hover:text-white'
+              }`}
+            >
+              <Paperclip size={14} className="shrink-0" />
+              {pendingAttachments.length > 0 && (
+                <span className="text-[10.5px] leading-none">{pendingAttachments.length}</span>
+              )}
+            </button>
+
+            <div ref={folderMenuRef} className="relative inline-flex">
+              <button
+                type="button"
+                onClick={() => setIsFolderMenuOpen((prev) => !prev)}
+                aria-haspopup="listbox"
+                aria-expanded={isFolderMenuOpen}
+                aria-label="Pilih Workspace atau Folder Konteks"
+                title={`Konteks: ${currentCampaign?.name || activeWorkspace?.name || 'Workspace'}`}
+                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-[#F4F5F7] dark:bg-slate-800 hover:bg-[#EAECEF] dark:hover:bg-slate-700 font-medium text-[#14151A] dark:text-slate-200 transition-colors cursor-pointer max-w-[130px] sm:max-w-[175px]"
+              >
+                <FolderKanban size={12} className="text-[#7C6AF2] shrink-0" />
+                <span className="truncate">
+                  {currentCampaign?.name || activeWorkspace?.name || 'Workspace'}
+                </span>
+                <ChevronDown size={11} className="text-[#949BA8] shrink-0" />
+              </button>
+
+              {isFolderMenuOpen && (
+                <div
+                  role="listbox"
+                  aria-label="Daftar Workspace & Campaign"
+                  className={`absolute ${centered ? 'top-full mt-2' : 'bottom-full mb-2'} left-0 w-[265px] max-h-[320px] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-700 shadow-xl p-1.5 z-50`}
+                >
+                  <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#666D7C] dark:text-slate-400">
+                    Pilih Workspace ({availableWorkspaces.length})
+                  </div>
+                  {availableWorkspaces.map((ws) => {
+                    const isWsActive = ws.id === activeWorkspace?.id && !currentCampaign;
+                    return (
+                      <button
+                        key={ws.id}
+                        type="button"
+                        role="option"
+                        aria-selected={isWsActive}
+                        onClick={() => handleSelectWorkspaceFolder(ws)}
+                        className={`w-full text-left px-2.5 py-1.5 rounded-xl flex items-center gap-2 text-[12px] cursor-pointer ${
+                          ws.id === activeWorkspace?.id
+                            ? 'bg-[#F4F1FE] dark:bg-indigo-950/60 text-[#14151A] dark:text-white font-semibold'
+                            : 'hover:bg-[#F8F9FB] dark:hover:bg-slate-800/70 text-[#14151A] dark:text-slate-200'
+                        }`}
+                      >
+                        <FolderKanban size={12} className="text-[#7C6AF2] shrink-0" />
+                        <span className="flex-1 truncate">{ws.name}</span>
+                        {ws.id === activeWorkspace?.id && <Check size={13} className="text-[#7C6AF2] shrink-0" />}
+                      </button>
+                    );
+                  })}
+
+                  {(workspaceSnapshot?.campaigns?.length || projects.length) > 0 && (
+                    <>
+                      <div className="my-1 border-t border-[#EAECEF] dark:border-slate-800" />
+                      <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#666D7C] dark:text-slate-400">
+                        Fokus Folder Campaign
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCurrentCampaign(null);
+                          setIsFolderMenuOpen(false);
+                        }}
+                        className={`w-full text-left px-2.5 py-1.5 rounded-xl flex items-center gap-2 text-[11.5px] cursor-pointer ${
+                          !currentCampaign
+                            ? 'bg-[#F4F1FE]/70 dark:bg-indigo-950/40 font-semibold text-[#7C6AF2]'
+                            : 'hover:bg-[#F8F9FB] dark:hover:bg-slate-800/70 text-[#666D7C] dark:text-slate-300'
+                        }`}
+                      >
+                        <span className="flex-1 truncate">Semua Campaign ({activeWorkspace?.name || 'Workspace'})</span>
+                        {!currentCampaign && <Check size={12} className="text-[#7C6AF2] shrink-0" />}
+                      </button>
+                      {(workspaceSnapshot?.campaigns || projects).map((camp) => (
+                        <button
+                          key={camp.id}
+                          type="button"
+                          onClick={() => {
+                            setCurrentCampaign(camp);
+                            setIsFolderMenuOpen(false);
+                          }}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-xl flex items-center gap-2 text-[11.5px] cursor-pointer ${
+                            currentCampaign?.id === camp.id
+                              ? 'bg-[#F4F1FE] dark:bg-indigo-950/60 font-semibold text-[#14151A] dark:text-white'
+                              : 'hover:bg-[#F8F9FB] dark:hover:bg-slate-800/70 text-[#14151A] dark:text-slate-300'
+                          }`}
+                        >
+                          <span className="flex-1 truncate">{camp.name}</span>
+                          {currentCampaign?.id === camp.id && <Check size={12} className="text-[#7C6AF2] shrink-0" />}
+                        </button>
+                      ))}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={toggleWebSearch}
+              aria-label="Web Search"
+              aria-pressed={webSearchEnabled}
+              title={
+                webSearchEnabled
+                  ? 'Web Search aktif — klik untuk mematikan'
+                  : 'Web Search nonaktif — klik untuk mengaktifkan'
+              }
+              className={`relative inline-flex items-center justify-center w-7 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
+                webSearchEnabled
+                  ? 'bg-[#EFF6FF] dark:bg-blue-950/60 text-[#2563EB] dark:text-blue-300 border border-[#BFDBFE] dark:border-blue-800/70'
+                  : 'text-[#666D7C] dark:text-slate-400 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 hover:text-[#14151A] dark:hover:text-white'
+              }`}
+            >
+              <Globe size={14} className="shrink-0" />
+              {webSearchEnabled && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#2563EB] dark:bg-blue-400"
+                />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsSkillsOpen(true)}
+              aria-label="Kelola Skills AI"
+              className="relative inline-flex items-center justify-center gap-0.5 h-7 px-2 rounded-full text-[#7C6AF2] dark:text-indigo-300 hover:bg-[#F4F1FE] dark:hover:bg-indigo-950/50 transition-colors cursor-pointer shrink-0"
+              title={`Skills AI (${activeSkillsCount} aktif)`}
+            >
+              <Wrench size={13.5} className="shrink-0" />
+              {activeSkillsCount > 0 && (
+                <span className="text-[10px] font-semibold leading-none">{activeSkillsCount}</span>
+              )}
+            </button>
+            {selectedTask && (
+              <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#DCFCE7]/70 dark:bg-emerald-950/40 text-[#15803D] dark:text-emerald-300 font-medium truncate max-w-[140px]">
+                <CheckSquare size={11} className="shrink-0" />
+                <span className="truncate">{selectedTask.title}</span>
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => navigate('/settings?tab=integrations')}
+              aria-label="Pengaturan AI & Model"
+              className="inline-flex items-center justify-center w-7 h-7 rounded-full hover:bg-[#F4F5F7] dark:hover:bg-slate-800 text-[#666D7C] dark:text-slate-400 cursor-pointer shrink-0"
+              title="Pengaturan AI & Model"
+            >
+              <Settings size={14} />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <AiModelPicker
+              workspaceId={activeWorkspace?.id}
+              disabled={isLoading}
+              placement={centered ? 'down' : 'up'}
+              align="right"
+            />
+            {voiceDictation.isSupported && (
+              <button
+                type="button"
+                onClick={voiceDictation.toggleDictation}
+                disabled={voiceDictation.status === 'transcribing'}
+                aria-pressed={voiceDictation.isActive}
+                aria-label={
+                  voiceDictation.isActive
+                    ? 'Hentikan Live Dictate'
+                    : voiceDictation.status === 'transcribing'
+                      ? 'Sedang mentranskrip suara'
+                      : 'Mulai Live Dictate suara'
+                }
+                title={
+                  voiceDictation.status === 'listening'
+                    ? 'Mendengarkan langsung (klik untuk berhenti)'
+                    : voiceDictation.status === 'recording'
+                      ? `Merekam (${voiceDictation.recordingSeconds}d) — klik untuk transkrip Gemini`
+                      : voiceDictation.status === 'transcribing'
+                        ? 'Mentranskrip suara...'
+                        : 'Live Dictate suara (gratis real-time, fallback Gemini AI)'
+                }
+                className={`inline-flex items-center justify-center h-8 rounded-full transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                  voiceDictation.isActive
+                    ? 'px-2.5 gap-1.5 bg-[#FEF2F2] dark:bg-red-950/60 text-[#DC2626] dark:text-red-300 border border-[#FECACA] dark:border-red-800/70 ring-2 ring-[#DC2626]/20'
+                    : voiceDictation.status === 'transcribing'
+                      ? 'w-8 bg-[#F4F1FE] dark:bg-indigo-950/60 text-[#7C6AF2] dark:text-indigo-300 border border-[#E4DFFE] dark:border-indigo-800/60'
+                      : 'w-8 text-[#666D7C] dark:text-slate-300 bg-[#F4F5F7]/80 dark:bg-slate-800/80 hover:bg-[#EAECEF] dark:hover:bg-slate-800 border border-[#E4E7EC] dark:border-slate-700/80'
+                }`}
+              >
+                {voiceDictation.status === 'transcribing' ? (
+                  <Loader2 size={14} className="animate-spin shrink-0" />
+                ) : voiceDictation.isActive ? (
+                  <>
+                    <Square size={11} className="fill-current shrink-0" />
+                    <span className="text-[11px] font-semibold tabular-nums">
+                      {voiceDictation.status === 'recording'
+                        ? `${Math.floor(voiceDictation.recordingSeconds / 60)}:${String(voiceDictation.recordingSeconds % 60).padStart(2, '0')}`
+                        : 'Live'}
+                    </span>
+                  </>
+                ) : (
+                  <Mic size={14} className="shrink-0" />
+                )}
+              </button>
+            )}
+            <button
+              type="submit"
+              disabled={(!chatInput.trim() && pendingAttachments.length === 0) || isLoading}
+              aria-label="Kirim pesan"
+              className={`w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                (chatInput.trim() || pendingAttachments.length > 0) && !isLoading
+                  ? 'bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white shadow-xs'
+                  : 'bg-[#F4F5F7] dark:bg-slate-800 text-[#949BA8] cursor-not-allowed'
+              }`}
+            >
+              {isLoading ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
+            </button>
+          </div>
+        </div>
+      </div>
+    </form>
+  );
+
+  const sharedModals = (
+    <AiSkillsModal
+      isOpen={isSkillsOpen}
+      onClose={() => setIsSkillsOpen(false)}
+      skills={skills}
+      onSaveSkills={handleSaveSkills}
+    />
+  );
+
+  const sidebarNode = (
+    <AiChatSidebar
+      isOpen={isHistorySidebarOpen}
+      onHide={() => toggleHistorySidebar(false)}
+      sessions={chatRunner.sessions}
+      activeSessionId={chatRunner.activeSessionId}
+      activeSkillsCount={activeSkillsCount}
+      workspaceName={currentCampaign?.name || activeWorkspace?.name || 'Workspace'}
+      contextTokens={chatRunner.contextTokens}
+      maxContextTokens={displayMaxTokens}
+      isLoading={isLoading}
+      onNewChat={() => startNewChatSession(activeWorkspace?.id, activeUser?.id)}
+      onOpenSkills={() => setIsSkillsOpen(true)}
+      onSelectSession={(sid) => switchChatSession(sid, activeWorkspace?.id, activeUser?.id)}
+      onTogglePinSession={(sid) => togglePinChatSession(sid, activeWorkspace?.id, activeUser?.id)}
+      onRenameSession={(sid, title) => {
+        renameChatSession(sid, title, activeWorkspace?.id, activeUser?.id);
+        showToast.success('Judul percakapan diperbarui.');
+      }}
+      onDeleteSessions={(sids) => {
+        deleteChatSessions(sids, activeWorkspace?.id, activeUser?.id);
+        showToast.success(`${sids.length} riwayat chat dihapus.`);
+      }}
+      onClearActiveThread={() => {
+        clearActiveChatThread(activeWorkspace?.id, activeUser?.id);
+        showToast.success('Isi chat aktif dikosongkan.');
+      }}
+      onClearAllHistory={() => {
+        clearAiChatHistory(activeWorkspace?.id, activeUser?.id);
+        showToast.success('Seluruh riwayat AI Chat dihapus.');
+      }}
+    />
+  );
+
+  const sidebarToggleButton = !isHistorySidebarOpen ? (
+    <button
+      type="button"
+      onClick={() => toggleHistorySidebar(true)}
+      aria-expanded={false}
+      aria-label="Tampilkan riwayat chat"
+      title="Tampilkan sidebar riwayat"
+      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-semibold text-[#666D7C] dark:text-slate-300 hover:text-[#14151A] dark:hover:text-white hover:bg-[#F4F5F7] dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+    >
+      <PanelLeft size={13} />
+      <span>Riwayat ({savedHistoryCount})</span>
+    </button>
+  ) : null;
+
+  if (isEmptyState) {
+    return (
+      <div className="w-full flex-1 min-h-[420px] bg-white dark:bg-slate-900 flex h-full overflow-hidden relative">
+        {sharedModals}
+        {sidebarNode}
+        <div className="flex-1 min-w-0 flex flex-col items-center justify-center px-4 sm:px-6 pt-12 pb-24 sm:py-10 relative overflow-y-auto">
+          {/* Top bar inside main chat column (Expand sidebar button when hidden) */}
+          {sidebarToggleButton && (
+            <div className="absolute top-3 left-4 sm:left-6 z-20 flex items-center gap-2">
+              {sidebarToggleButton}
+            </div>
+          )}
+
+          {/* Subtle Gemini Ambient Halo */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
+          >
+            <div className="w-[620px] h-[340px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(59,130,246,0.14)_0%,rgba(124,106,242,0.10)_42%,transparent_75%)] dark:bg-[radial-gradient(ellipse_at_center,rgba(124,106,242,0.18)_0%,rgba(59,130,246,0.08)_45%,transparent_75%)] blur-2xl" />
+          </div>
+
+          <div className="relative z-10 w-full max-w-[700px] flex flex-col items-center gap-5">
+            <div className="text-center space-y-1.5">
+              <h2 className="text-[22px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[#14151A] dark:text-white">
+                Halo {firstName}, sebaiknya kita mulai dari mana?
+              </h2>
+              <p className="text-xs text-[#666D7C] dark:text-slate-400">
+                Terhubung ke {campaignsCount} campaign &amp; {stats.total} tugas aktif
+                {stats.overdue > 0 ? ` (${stats.overdue} overdue)` : ''}
+              </p>
+            </div>
+
+            {renderComposer(true)}
+
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {suggestedPrompts.map((p) => (
+                <button
+                  type="button"
+                  key={p.label}
+                  onClick={() => handleSendMessage(p.text)}
+                  className="h-8 px-3.5 rounded-full border border-[#E4E7EC] dark:border-slate-700/80 bg-white/90 dark:bg-slate-800/80 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 text-[12px] font-medium text-[#344054] dark:text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full flex-1 bg-white dark:bg-slate-900 flex h-full min-h-0 overflow-hidden relative">
+      {sharedModals}
+      {sidebarNode}
+      <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
+        {/* Slim Thread Bar */}
+        <div className="px-4 sm:px-6 pt-2.5 pb-1 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {sidebarToggleButton}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => startNewChatSession(activeWorkspace?.id, activeUser?.id)}
+              disabled={isLoading}
+              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-[#EAECEF] dark:border-slate-700 text-[11px] font-semibold text-[#666D7C] dark:text-slate-300 hover:text-[#14151A] dark:hover:text-white hover:bg-[#F4F5F7] dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <RotateCcw size={12} />
+              Chat baru
+            </button>
+          </div>
+        </div>
+
+      {/* Centered Gemini Thread Canvas */}
+      <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 scrollbar-thin">
+        <div className="max-w-[760px] mx-auto space-y-6">
+          {conversationMessages.map((msg) => (
+            <div key={msg.id} className="space-y-2 group">
+              {msg.sender === 'user' ? (
+                <div className="flex justify-end items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => deleteChatMessage(msg.id, activeWorkspace?.id, activeUser?.id)}
+                    aria-label="Hapus pesan ini"
+                    title="Hapus pesan ini dari riwayat"
+                    className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded-lg text-[#949BA8] hover:text-[#DC2626] hover:bg-[#FEE2E2]/50 transition-all cursor-pointer"
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                  <div className="max-w-[82%] space-y-1.5">
+                    {Array.isArray(msg.attached_files) && msg.attached_files.length > 0 && (
+                      <div className="flex flex-wrap justify-end gap-1.5">
+                        {msg.attached_files.map((af, idx) => (
+                          <span
+                            key={`${af.name}-${idx}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-[#E2E5EC] dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-medium text-[#14151A] dark:text-slate-200"
+                          >
+                            <Paperclip size={11} className="text-[#7C6AF2] shrink-0" />
+                            <span className="truncate max-w-[160px]">{af.name}</span>
+                            <span className="text-[10px] text-[#949BA8]">({af.summary})</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="rounded-[20px] rounded-tr-[6px] px-4 py-2.5 bg-[#F0F2F6] dark:bg-slate-800 text-[#14151A] dark:text-white text-[13.5px] leading-relaxed whitespace-pre-wrap">
+                      {msg.text}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex gap-3 items-start">
+                  <div className="w-7 h-7 rounded-full bg-[#F4F1FE] dark:bg-indigo-950/80 text-[#7C6AF2] dark:text-indigo-300 flex items-center justify-center shrink-0 mt-0.5">
+                    <Sparkles size={13} />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-2.5 text-[#14151A] dark:text-slate-200">
+                    <AiMarkdownRenderer text={msg.text} />
+
+                    {Array.isArray(msg.web_sources) && msg.web_sources.length > 0 && (
+                      <div className="pt-1 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-[#666D7C] dark:text-slate-400">
+                          <Globe size={11} className="text-[#2563EB]" />
+                          <span>Sumber Web ({msg.web_sources.length})</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {msg.web_sources.map((src, idx) => (
+                            <a
+                              key={`${src.url}-${idx}`}
+                              href={src.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 max-w-[260px] px-2.5 py-1 rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-[#F8F9FB] dark:bg-slate-800/70 hover:border-[#2563EB]/50 text-[11px] font-medium text-[#14151A] dark:text-slate-200 transition-colors"
+                              title={src.title}
+                            >
+                              <span className="truncate">{src.title || src.source || src.url}</span>
+                              <ExternalLink size={10} className="text-[#949BA8] shrink-0" />
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyText(msg.id, msg.text)}
+                        className="px-2.5 py-1 text-[11px] font-medium text-[#666D7C] dark:text-slate-300 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        {copiedId === msg.id ? <Check size={11} className="text-[#16A34A]" /> : <Copy size={11} />}
+                        {copiedId === msg.id ? 'Disalin' : 'Salin'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteChatMessage(msg.id, activeWorkspace?.id, activeUser?.id)}
+                        className="px-2.5 py-1 text-[11px] font-medium text-[#666D7C] dark:text-slate-400 hover:text-[#DC2626] hover:bg-[#FEE2E2]/50 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        <Trash2 size={11} /> Hapus
+                      </button>
+                      {selectedTaskId && (
+                        <button
+                          type="button"
+                          onClick={() => handleInsertDescription(msg.text)}
+                          className="px-2.5 py-1 text-[11px] font-semibold text-[#7C6AF2] bg-[#F4F1FE] dark:bg-indigo-950/50 hover:opacity-90 rounded-lg flex items-center gap-1 transition-opacity cursor-pointer"
+                        >
+                          <Plus size={11} /> Masukkan ke Deskripsi
+                        </button>
+                      )}
+                      {parseChecklist(msg.text).length > 0 && (
+                        <button
+                          type="button"
+                          disabled={isCreatingTasks}
+                          onClick={() => handleCreateDraftTasks(msg.text)}
+                          className="px-2.5 py-1 text-[11px] font-semibold text-[#15803D] dark:text-emerald-300 bg-[#DCFCE7] dark:bg-emerald-950/40 hover:opacity-90 rounded-lg flex items-center gap-1 transition-opacity cursor-pointer disabled:opacity-50"
+                        >
+                          <Plus size={11} /> {isCreatingTasks ? 'Menyimpan...' : `Buat ${parseChecklist(msg.text).length} Draft Task`}
+                        </button>
+                      )}
+                      {msg.token_usage && (msg.token_usage.total_tokens || msg.token_usage.prompt_tokens) && (
+                        <span
+                          className="ml-auto text-[10px] font-mono text-[#949BA8] dark:text-slate-500 tabular-nums"
+                          title={`Prompt: ${msg.token_usage.prompt_tokens ?? 0} | Output: ${msg.token_usage.completion_tokens ?? 0}${msg.token_usage.cached_tokens ? ` | Cached: ${msg.token_usage.cached_tokens}` : ''}`}
+                        >
+                          {fmtTokenCount(msg.token_usage.total_tokens || ((msg.token_usage.prompt_tokens || 0) + (msg.token_usage.completion_tokens || 0)))} tok
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+
+          {isLoading && (
+            <div className="flex gap-3 items-center text-xs text-[#666D7C] dark:text-slate-300">
+              <div className="w-7 h-7 rounded-full bg-[#F4F1FE] dark:bg-indigo-950/80 text-[#7C6AF2] flex items-center justify-center shrink-0">
+                <Loader2 size={13} className="animate-spin" />
+              </div>
+              <span>{chatRunner.statusMessage || 'AI sedang membaca data workspace & menyusun jawaban...'}</span>
+            </div>
+          )}
+
+          <div ref={messagesEndRef} />
         </div>
       </div>
 
-      {/* Input Form Box */}
-      <div className="p-4 border-t border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] bg-slate-50 dark:bg-slate-900/50 flex-shrink-0">
-        <form 
-          onSubmit={(e) => { e.preventDefault(); handleSendMessage(); }}
-          className="relative"
-        >
-          <input 
-            type="text" 
-            value={chatInput}
-            onChange={(e) => setChatInput(e.target.value)}
-            placeholder={isLoading ? "AI is processing..." : "Type a message or instruction..."}
-            disabled={isLoading}
-            className="w-full pl-3 pr-10 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 shadow-sm text-xs dark:text-white disabled:opacity-75"
-          />
-          <button 
-            type="submit"
-            disabled={!chatInput.trim() || isLoading}
-            className={`absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg transition-colors cursor-pointer ${
-              chatInput.trim() && !isLoading 
-                ? 'text-indigo-600 dark:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-700' 
-                : 'text-slate-400 cursor-not-allowed'
-            }`}
-          >
-            <Send size={14} />
-          </button>
-        </form>
+      {/* Bottom Gemini Pill Composer */}
+        <div className="px-4 sm:px-6 pb-20 sm:pb-4 pt-2 bg-white dark:bg-slate-900 flex-shrink-0">
+          {renderComposer(false)}
+        </div>
       </div>
     </div>
   );

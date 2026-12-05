@@ -4,8 +4,10 @@ import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { MobileBottomNav } from './MobileBottomNav';
 import { UpgradeNoticeProvider } from '../upgrade/UpgradeNoticeProvider';
+import { ErrorBoundary } from '../ErrorBoundary';
+import { lazyWithRetry } from '../../lib/lazyWithRetry';
 const loadTaskDetailDrawer = () => import('../task/TaskDetailDrawer').then(module => ({ default: module.TaskDetailDrawer }));
-const TaskDetailDrawer = React.lazy(loadTaskDetailDrawer);
+const TaskDetailDrawer = lazyWithRetry(loadTaskDetailDrawer);
 import { ToastContainer } from './ToastContainer';
 import { useAppStore } from '../../store/appStore';
 import { GlobalSearchModal } from './GlobalSearchModal';
@@ -13,6 +15,9 @@ import { FloatingTimer } from '../ui/FloatingTimer';
 import { useAuthStore } from '../../store/authStore';
 import { chatService } from '../../services/chatService';
 import { ChatWidget } from '../chat/ChatWidget';
+import { resumeAiBuilderJobIfNeeded, useAiBuilderRunner } from '../../lib/aiBuilderRunner';
+import { resumeAiChatJobIfNeeded, useAiChatRunner } from '../../lib/aiChatRunner';
+import { Sparkles, Loader2 } from 'lucide-react';
 
 export function AppLayout() {
   const { selectedTaskId } = useAppStore();
@@ -21,6 +26,19 @@ export function AppLayout() {
   const navigate = useNavigate();
   const [isChatWidgetOpen, setIsChatWidgetOpen] = React.useState(false);
   const [chatUnreadCount, setChatUnreadCount] = React.useState(0);
+  const aiRunner = useAiBuilderRunner();
+  const aiChatRunner = useAiChatRunner(workspace?.id, profile?.id);
+
+  React.useEffect(() => {
+    if (!workspace?.id || !profile?.id) return;
+    resumeAiBuilderJobIfNeeded(
+      workspace.id,
+      profile.id,
+      profile.full_name || 'User',
+      workspace.name || 'Workspace'
+    );
+    void resumeAiChatJobIfNeeded(workspace.id, profile.id);
+  }, [workspace?.id, profile?.id, profile?.full_name, workspace?.name]);
 
   React.useEffect(() => {
     if (!workspace?.id || !profile?.id) return;
@@ -47,7 +65,7 @@ export function AppLayout() {
 
   // Fetch the drawer after first paint so opening a task is instant, without delaying the initial load.
   React.useEffect(() => {
-    const timer = window.setTimeout(() => { void loadTaskDetailDrawer(); }, 4000);
+    const timer = window.setTimeout(() => { void loadTaskDetailDrawer().catch(() => {}); }, 4000);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -74,7 +92,9 @@ export function AppLayout() {
           
           <main className="mobile-main-content flex-1 flex flex-col overflow-hidden relative outline-none sm:pb-0" tabIndex={-1}>
             <div className="flex-1 flex flex-col min-h-0">
-              <Outlet />
+              <ErrorBoundary resetKey={`${location.pathname}${location.search}`}>
+                <Outlet />
+              </ErrorBoundary>
             </div>
           </main>
         </div>
@@ -88,6 +108,21 @@ export function AppLayout() {
         )}
         <GlobalSearchModal />
         <FloatingTimer />
+        {(aiRunner.isGenerating || aiChatRunner.isLoading) && !location.pathname.startsWith('/ai') && (
+          <button
+            type="button"
+            onClick={() => navigate('/ai')}
+            className="fixed bottom-[calc(4.9rem+env(safe-area-inset-bottom))] sm:bottom-5 left-3 right-3 sm:right-auto sm:left-5 sm:max-w-xs z-[35] inline-flex items-center justify-center sm:justify-start gap-2 px-3.5 py-2 rounded-full bg-[#14151A] dark:bg-slate-800 text-white text-[12px] font-semibold shadow-lg border border-white/10 hover:bg-[#232530] transition-colors cursor-pointer"
+          >
+            <Loader2 size={14} className="animate-spin text-[#8B7CFF]" />
+            <Sparkles size={13} className="text-[#8B7CFF]" />
+            <span>
+              {aiRunner.isGenerating
+                ? `AI Campaign Builder berjalan${aiRunner.progress ? ` (${aiRunner.progress.completed}/${aiRunner.progress.total})` : '...'}`
+                : 'AI Content Assistant memproses...'}
+            </span>
+          </button>
+        )}
         <ChatWidget isOpen={isChatWidgetOpen} onClose={handleCloseChatWidget} onOpenFullPage={() => navigate('/chat')} />
         <ToastContainer />
       </div>

@@ -1,13 +1,13 @@
 # Runbook: deploy MediaFlow Pro ke cPanel via API
 
-Target saat ini: `management.mdrsh.web.id`, docroot `/home/swgndtpz/management.mdrsh.web.id`, host cPanel `https://s11642.sgp1.stableserver.net:2083`.
+Target saat ini: `media.jtrends.web.id`, docroot `/home/swgndtpz/media.jtrends.web.id`, host cPanel `https://s11642.sgp1.stableserver.net:2083`.
 
 Jangan simpan username/token cPanel di repo. Isi lewat environment variable saat menjalankan perintah, dan cabut token setelah selesai.
 
 ```bash
 export CP_HOST="https://s11642.sgp1.stableserver.net:2083"
 export CP_AUTH="USERNAME:TOKEN"          # jangan di-commit
-export CP_DIR="/home/swgndtpz/management.mdrsh.web.id"
+export CP_DIR="/home/swgndtpz/media.jtrends.web.id"
 ```
 
 ## Aturan utama

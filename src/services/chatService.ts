@@ -1,6 +1,12 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { Workspace, CampaignMember, Task } from '../types';
 import { decryptMessage, encryptMessage, generateEncryptionKey } from './encryptionService';
+import {
+  ChatProfileSummary,
+  extractChatMentionTargets,
+  extractNameFromProfile,
+  resolvePrivateChannelPartnerName,
+} from '../lib/chatDisplayHelpers';
 
 export interface ChatChannel {
   id: string;
@@ -94,8 +100,16 @@ function extractChatAttachmentPath(attachment: any): string | null {
 
 async function resolveChatAttachment(message: ChatMessage): Promise<ChatMessage> {
   const attachment = message.metadata?.attachment;
+  if (!attachment) return message;
+  // Skip signing for cPanel / external URLs to save Supabase Storage API calls
+  if (typeof attachment.url === 'string' && !attachment.url.includes('supabase.co') && !attachment.storagePath) {
+    return message;
+  }
   const storagePath = extractChatAttachmentPath(attachment);
-  if (!attachment || !storagePath || !supabase) return message;
+  if (!storagePath || !supabase) return message;
+  if (typeof attachment.url === 'string' && !attachment.url.includes('supabase.co')) {
+    return message;
+  }
 
   const { data, error } = await supabase.storage
     .from('chat-attachments')
@@ -111,7 +125,201 @@ async function resolveChatAttachment(message: ChatMessage): Promise<ChatMessage>
   };
 }
 
+async function fetchWorkspaceDirectoryInternal(workspaceId: string): Promise<ChatProfileSummary[]> {
+  if (!isSupabaseConfigured || !supabase || !workspaceId) return [];
+
+  const { data: rpcData, error: rpcError } = await supabase.rpc('list_workspace_directory', {
+    p_workspace_id: workspaceId,
+  });
+
+  if (!rpcError && Array.isArray(rpcData)) {
+    return rpcData.map((row: any) => ({
+      id: row.id,
+      full_name: row.full_name,
+      email: row.email,
+      avatar_url: row.avatar_url,
+    }));
+  }
+
+  const { data: membersData } = await supabase
+    .from('workspace_members')
+    .select('profiles:user_id(id, full_name, email, avatar_url)')
+    .eq('workspace_id', workspaceId)
+    .eq('status', 'active');
+
+  return (membersData || []).map((m: any) => m.profiles).filter(Boolean);
+}
+
+interface DispatchChatNotificationParams {
+  workspaceId?: string | null;
+  channelId: string;
+  channelName?: string | null;
+  channelType?: string | null;
+  isPrivate?: boolean | null;
+  channelMetadata?: Record<string, any> | null;
+  senderUser: { id?: string | null; email?: string | null; user_metadata?: Record<string, any> } | null;
+  content: string;
+  parentId?: string | null;
+  attachmentName?: string | null;
+}
+
+async function dispatchChatNotifications({
+  workspaceId,
+  channelId,
+  channelName,
+  channelType,
+  isPrivate,
+  channelMetadata,
+  senderUser,
+  content,
+  parentId,
+  attachmentName,
+}: DispatchChatNotificationParams): Promise<void> {
+  if (!supabase || !workspaceId || !senderUser?.id) return;
+
+  try {
+    const trimmed = (content || '').trim();
+    const previewBase = trimmed || (attachmentName ? `Mengirim lampiran: ${attachmentName}` : 'Mengirim pesan baru');
+    const previewBody = previewBase.length > 90 ? `${previewBase.slice(0, 87)}...` : previewBase;
+    const isDmOrPrivate = channelType === 'private' || Boolean(isPrivate);
+
+    const [{ data: senderProfile }, channelMembersRes, directoryProfiles] = await Promise.all([
+      supabase.from('profiles').select('id, full_name, email').eq('id', senderUser.id).maybeSingle(),
+      supabase.from('chat_channel_members').select('user_id, muted, profiles:user_id(id, full_name, email, avatar_url)').eq('channel_id', channelId),
+      fetchWorkspaceDirectoryInternal(workspaceId),
+    ]);
+
+    const senderName =
+      extractNameFromProfile(senderProfile) ||
+      extractNameFromProfile({
+        full_name: senderUser.user_metadata?.full_name,
+        email: senderUser.email,
+      }) ||
+      'Rekan tim';
+
+    const channelMembers = (channelMembersRes.data || []) as Array<{
+      user_id: string;
+      muted?: boolean;
+      profiles?: ChatProfileSummary | null;
+    }>;
+
+    // Merge directory + channel member profiles for mention matching
+    const profileMap = new Map<string, ChatProfileSummary>();
+    for (const p of directoryProfiles) {
+      if (p?.id) profileMap.set(p.id, p);
+    }
+    for (const m of channelMembers) {
+      if (m.user_id && m.profiles && !profileMap.has(m.user_id)) {
+        profileMap.set(m.user_id, m.profiles);
+      }
+    }
+
+    const notificationsToInsert: Array<{
+      workspace_id: string;
+      user_id: string;
+      type: 'chat_mention' | 'chat_reply' | 'direct_message';
+      title: string;
+      body: string;
+      entity_type: 'chat_channel';
+      entity_id: string;
+    }> = [];
+    const notifiedUserIds = new Set<string>([senderUser.id]);
+
+    // 1. @Mentions (highest priority)
+    if (trimmed.includes('@')) {
+      const mentioned = extractChatMentionTargets(trimmed, senderUser.id, Array.from(profileMap.values()));
+      for (const target of mentioned) {
+        if (!target.id || notifiedUserIds.has(target.id)) continue;
+        notifiedUserIds.add(target.id);
+        notificationsToInsert.push({
+          workspace_id: workspaceId,
+          user_id: target.id,
+          type: 'chat_mention',
+          title: isDmOrPrivate ? `${senderName} menyebut Anda` : `${senderName} menyebut Anda di #${channelName || 'chat'}`,
+          body: previewBody,
+          entity_type: 'chat_channel',
+          entity_id: channelId,
+        });
+      }
+    }
+
+    // 2. Thread Reply recipient
+    if (parentId) {
+      const { data: parentMsg } = await supabase
+        .from('chat_messages')
+        .select('sender_id')
+        .eq('id', parentId)
+        .maybeSingle();
+
+      const parentSenderId = parentMsg?.sender_id;
+      if (parentSenderId && !notifiedUserIds.has(parentSenderId)) {
+        notifiedUserIds.add(parentSenderId);
+        notificationsToInsert.push({
+          workspace_id: workspaceId,
+          user_id: parentSenderId,
+          type: 'chat_reply',
+          title: isDmOrPrivate
+            ? `${senderName} membalas pesan Anda`
+            : `${senderName} membalas di #${channelName || 'chat'}`,
+          body: previewBody,
+          entity_type: 'chat_channel',
+          entity_id: channelId,
+        });
+      }
+    }
+
+    // 3. Direct Message / Private Channel recipients
+    if (isDmOrPrivate) {
+      const privateRecipientIds = new Set<string>();
+      for (const m of channelMembers) {
+        if (m.user_id && !m.muted && m.user_id !== senderUser.id) {
+          privateRecipientIds.add(m.user_id);
+        }
+      }
+      if (Array.isArray(channelMetadata?.dm_user_ids)) {
+        for (const id of channelMetadata.dm_user_ids) {
+          if (typeof id === 'string' && id && id !== senderUser.id) {
+            privateRecipientIds.add(id);
+          }
+        }
+      }
+
+      for (const recipientId of privateRecipientIds) {
+        if (notifiedUserIds.has(recipientId)) continue;
+        notifiedUserIds.add(recipientId);
+        notificationsToInsert.push({
+          workspace_id: workspaceId,
+          user_id: recipientId,
+          type: 'direct_message',
+          title: `Pesan baru dari ${senderName}`,
+          body: previewBody,
+          entity_type: 'chat_channel',
+          entity_id: channelId,
+        });
+      }
+    }
+
+    if (notificationsToInsert.length === 0) return;
+
+    const { error: rpcError } = await supabase.rpc('create_chat_notifications', {
+      p_workspace_id: workspaceId,
+      p_channel_id: channelId,
+      p_notifications: notificationsToInsert,
+    });
+
+    if (rpcError) {
+      const { error: insertError } = await supabase.from('notifications').insert(notificationsToInsert);
+      if (insertError) {
+        console.error('Failed to insert chat notifications:', insertError);
+      }
+    }
+  } catch (err) {
+    console.error('Unexpected error dispatching chat notifications:', err);
+  }
+}
+
 export const chatService = {
+  listWorkspaceDirectory: fetchWorkspaceDirectoryInternal,
   listChatChannels: async (workspaceId: string): Promise<ChatChannel[]> => {
     if (!isSupabaseConfigured || !supabase) return [];
     
@@ -334,14 +542,25 @@ export const chatService = {
       .from('chat_messages')
       .select('*, sender:sender_id(id, full_name, email, avatar_url), chat_message_reactions(*, profile:user_id(id, full_name))')
       .eq('channel_id', channelId)
-      .order('created_at', { ascending: true })
-      .limit(500);
+      .order('created_at', { ascending: false })
+      .limit(120);
 
     if (error) {
       console.error('Error fetching chat messages:', error);
       throw error;
     }
-    return Promise.all((data || []).map((message: ChatMessage) => resolveChatAttachment(message)));
+    const chronological = [...(data || [])].reverse();
+    return Promise.all(chronological.map((message: ChatMessage) => resolveChatAttachment(message)));
+  },
+
+  getMessageReactions: async (messageId: string): Promise<ChatMessageReaction[]> => {
+    if (!isSupabaseConfigured || !supabase || !messageId) return [];
+    const { data, error } = await supabase
+      .from('chat_message_reactions')
+      .select('*, profile:user_id(id, full_name)')
+      .eq('message_id', messageId);
+    if (error) return [];
+    return (data || []) as ChatMessageReaction[];
   },
 
   sendMessage: async (channelId: string, content: string, metadata = {}, parentId?: string | null): Promise<ChatMessage> => {
@@ -352,7 +571,7 @@ export const chatService = {
     // Get channel info
     const { data: channel } = await supabase
       .from('chat_channels')
-      .select('workspace_id, name, metadata')
+      .select('workspace_id, name, channel_type, is_private, metadata')
       .eq('id', channelId)
       .single();
 
@@ -381,54 +600,18 @@ export const chatService = {
       throw error;
     }
 
-    // Mentions MVP: Check if message contains '@'
-    if (data && content.includes('@')) {
-      // Fetch sender name from profiles
-      const { data: senderProfile } = await supabase
-        .from('profiles')
-        .select('full_name')
-        .eq('id', user?.id)
-        .single();
-      const senderName = senderProfile?.full_name || user?.user_metadata?.full_name || 'A teammate';
-
-      const { data: members } = await supabase
-        .from('workspace_members')
-        .select('profiles(id, full_name, email)')
-        .eq('workspace_id', channel?.workspace_id);
-        
-      const profiles = (members || []).map(m => m.profiles).filter(Boolean) as any[];
-      if (profiles && profiles.length > 0) {
-        for (const p of profiles) {
-          if (p.id === user?.id) continue;
-          
-          const fullNameLower = p.full_name ? p.full_name.toLowerCase() : '';
-          const firstNameLower = p.full_name ? p.full_name.split(' ')[0].toLowerCase() : '';
-          const emailPrefixLower = p.email ? p.email.split('@')[0].toLowerCase() : '';
-          const contentLower = content.toLowerCase();
-
-          const matchesFullName = fullNameLower && contentLower.includes(`@${fullNameLower}`);
-          const matchesFirstName = firstNameLower && (
-            contentLower.includes(`@${firstNameLower} `) || 
-            contentLower.endsWith(`@${firstNameLower}`) ||
-            contentLower.includes(`@${firstNameLower},`) ||
-            contentLower.includes(`@${firstNameLower}.`)
-          );
-          const matchesEmail = emailPrefixLower && contentLower.includes(`@${emailPrefixLower}`);
-
-          if (matchesFullName || matchesFirstName || matchesEmail) {
-            // Trigger a 'chat_mention' notification row
-            await supabase.from('notifications').insert([{
-              workspace_id: channel?.workspace_id,
-              user_id: p.id,
-              type: 'chat_mention',
-              title: `Mentioned in #${channel?.name || 'chat'}`,
-              body: `${senderName} mentioned you: "${content.substring(0, 50)}${content.length > 50 ? '...' : ''}"`,
-              entity_type: 'chat_channel',
-              entity_id: channelId
-            }]);
-          }
-        }
-      }
+    if (data && channel) {
+      await dispatchChatNotifications({
+        workspaceId: channel.workspace_id,
+        channelId,
+        channelName: channel.name,
+        channelType: channel.channel_type,
+        isPrivate: channel.is_private,
+        channelMetadata: channel.metadata,
+        senderUser: user,
+        content,
+        parentId,
+      });
     }
 
     return data;
@@ -703,7 +886,10 @@ export const chatService = {
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` },
         (payload) => {
-          if (payload.new.type === 'chat_mention' && payload.new.workspace_id === workspaceId) {
+          if (
+            ['chat_mention', 'direct_message', 'chat_reply'].includes(payload.new.type) &&
+            payload.new.workspace_id === workspaceId
+          ) {
             callback(payload.new);
           }
         }
@@ -716,6 +902,9 @@ export const chatService = {
   subscribeToAllWorkspaceMessages: (workspaceId: string, userId: string, callback: (message: any) => void) => {
     if (!isSupabaseConfigured || !supabase) return null;
 
+    const profileCache = new Map<string, { id: string; full_name?: string; email?: string }>();
+    const channelCache = new Map<string, { name?: string; channel_type?: string; metadata?: any }>();
+
     // Listen to all new messages in the workspace where sender != currentUser
     const channel = supabase
       .channel(`workspace-messages-${workspaceId}-${userId}`)
@@ -725,22 +914,54 @@ export const chatService = {
         async (payload) => {
           const newMsg = payload.new;
           if (newMsg.sender_id !== userId && newMsg.message_type !== 'system') {
-            // Fetch sender details
-            const { data: senderProfile } = await supabase
-              .from('profiles')
-              .select('full_name')
-              .eq('id', newMsg.sender_id)
-              .single();
-            
-            const { data: channelDetails } = await supabase
-              .from('chat_channels')
-              .select('name')
-              .eq('id', newMsg.channel_id)
-              .single();
+            let senderProfile = newMsg.sender_id ? profileCache.get(newMsg.sender_id) || null : null;
+            let channelDetails = newMsg.channel_id ? channelCache.get(newMsg.channel_id) || null : null;
+
+            const queries: Promise<void>[] = [];
+            if (!senderProfile && newMsg.sender_id) {
+              queries.push(
+                Promise.resolve(
+                  supabase
+                    .from('profiles')
+                    .select('id, full_name, email')
+                    .eq('id', newMsg.sender_id)
+                    .maybeSingle()
+                ).then(({ data }) => {
+                  if (data) {
+                    senderProfile = data;
+                    profileCache.set(newMsg.sender_id, data);
+                  }
+                })
+              );
+            }
+            if (!channelDetails && newMsg.channel_id) {
+              queries.push(
+                Promise.resolve(
+                  supabase
+                    .from('chat_channels')
+                    .select('name, channel_type, metadata')
+                    .eq('id', newMsg.channel_id)
+                    .maybeSingle()
+                ).then(({ data }) => {
+                  if (data) {
+                    channelDetails = data;
+                    channelCache.set(newMsg.channel_id, data);
+                  }
+                })
+              );
+            }
+            if (queries.length > 0) await Promise.all(queries);
+
+            const resolvedSender =
+              extractNameFromProfile(senderProfile) ||
+              (channelDetails?.channel_type === 'private'
+                ? resolvePrivateChannelPartnerName(channelDetails as any, { id: userId }, [])
+                : null) ||
+              'Rekan tim';
 
             callback({
               ...newMsg,
-              sender_name: senderProfile?.full_name || 'Someone',
+              sender_name: resolvedSender,
               channel_name: channelDetails?.name || 'chat'
             });
           }
@@ -765,7 +986,7 @@ export const chatService = {
     // Get channel info to find workspace_id and encryption_key
     const { data: channel } = await supabase
       .from('chat_channels')
-      .select('workspace_id, metadata')
+      .select('workspace_id, name, channel_type, is_private, metadata')
       .eq('id', channelId)
       .single();
 
@@ -798,51 +1019,17 @@ export const chatService = {
       throw error;
     }
 
-    // Mentions check
-    if (data && content.includes('@')) {
-      const { data: senderProfile } = await supabase
-        .from('profiles')
-        .select('full_name')
-        .eq('id', user?.id)
-        .single();
-      const senderName = senderProfile?.full_name || user?.user_metadata?.full_name || 'A teammate';
-
-      const { data: members } = await supabase
-        .from('workspace_members')
-        .select('profiles(id, full_name, email)')
-        .eq('workspace_id', channel?.workspace_id);
-      const profiles = (members || []).map(m => m.profiles).filter(Boolean) as any[];
-      if (profiles && profiles.length > 0) {
-        for (const p of profiles) {
-          if (p.id === user?.id) continue;
-          
-          const fullNameLower = p.full_name ? p.full_name.toLowerCase() : '';
-          const firstNameLower = p.full_name ? p.full_name.split(' ')[0].toLowerCase() : '';
-          const emailPrefixLower = p.email ? p.email.split('@')[0].toLowerCase() : '';
-          const contentLower = content.toLowerCase();
-
-          const matchesFullName = fullNameLower && contentLower.includes(`@${fullNameLower}`);
-          const matchesFirstName = firstNameLower && (
-            contentLower.includes(`@${firstNameLower} `) || 
-            contentLower.endsWith(`@${firstNameLower}`) ||
-            contentLower.includes(`@${firstNameLower},`) ||
-            contentLower.includes(`@${firstNameLower}.`)
-          );
-          const matchesEmail = emailPrefixLower && contentLower.includes(`@${emailPrefixLower}`);
-
-          if (matchesFullName || matchesFirstName || matchesEmail) {
-            await supabase.from('notifications').insert([{
-              workspace_id: channel?.workspace_id,
-              user_id: p.id,
-              type: 'chat_mention',
-              title: `Mentioned in contextual chat`,
-              body: `${senderName} mentioned you: "${content.substring(0, 50)}${content.length > 50 ? '...' : ''}"`,
-              entity_type: 'chat_channel',
-              entity_id: channelId
-            }]);
-          }
-        }
-      }
+    if (data && channel) {
+      await dispatchChatNotifications({
+        workspaceId: channel.workspace_id,
+        channelId,
+        channelName: channel.name || 'contextual chat',
+        channelType: channel.channel_type,
+        isPrivate: channel.is_private,
+        channelMetadata: channel.metadata,
+        senderUser: user,
+        content,
+      });
     }
 
     return data;
@@ -913,7 +1100,7 @@ export const chatService = {
     const { data: { user } } = await supabase.auth.getUser();
     const { data: channel } = await supabase
       .from('chat_channels')
-      .select('workspace_id, metadata')
+      .select('workspace_id, name, channel_type, is_private, metadata')
       .eq('id', channelId)
       .single();
 
@@ -958,6 +1145,22 @@ export const chatService = {
       }
       throw error;
     }
+
+    if (data && channel) {
+      await dispatchChatNotifications({
+        workspaceId: channel.workspace_id,
+        channelId,
+        channelName: channel.name,
+        channelType: channel.channel_type,
+        isPrivate: channel.is_private,
+        channelMetadata: channel.metadata,
+        senderUser: user,
+        content,
+        parentId,
+        attachmentName: attachment.name,
+      });
+    }
+
     return data;
   },
 

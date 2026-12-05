@@ -235,3 +235,23 @@ function mfp_rate_limit(string $scope, string $operation, int $limit, int $windo
     ftruncate($handle, 0); rewind($handle); fwrite($handle, json_encode($entries));
     fflush($handle); flock($handle, LOCK_UN); fclose($handle);
 }
+
+/**
+ * UTF-8 safe substring helper that works even when php-mbstring is not installed.
+ */
+function mfp_substr(string $str, int $start, ?int $length = null): string {
+    if (function_exists('mb_substr')) {
+        return $length === null ? mb_substr($str, $start, null, 'UTF-8') : mb_substr($str, $start, $length, 'UTF-8');
+    }
+    if (function_exists('iconv_substr')) {
+        $res = $length === null
+            ? iconv_substr($str, $start, (int) iconv_strlen($str, 'UTF-8'), 'UTF-8')
+            : iconv_substr($str, $start, $length, 'UTF-8');
+        if ($res !== false) return $res;
+    }
+    $chars = preg_split('//u', $str, -1, PREG_SPLIT_NO_EMPTY);
+    if (is_array($chars)) {
+        return implode('', $length === null ? array_slice($chars, $start) : array_slice($chars, $start, $length));
+    }
+    return $length === null ? substr($str, $start) : substr($str, $start, $length);
+}

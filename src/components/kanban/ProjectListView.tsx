@@ -6,19 +6,28 @@ import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { sectionService } from '../../services/sectionService';
 import { taskService } from '../../services/taskService';
 import { profileService } from '../../services/profileService';
+import { campaignService } from '../../services/campaignService';
 import { getInitials } from '../../lib/utils';
 import { Task, Section, UserProfile } from '../../types';
+import { ProjectSubViewSkeleton } from '../layout/LoadingSkeleton';
+import {
+  resolveSectionColor,
+  resolveSectionCategory,
+  getTaskStatusForSection,
+  isTaskFinished,
+} from '../../utils/sectionUtils';
 
 // DnD imports
 import { DndContext, DragOverlay, closestCorners, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, DragStartEvent, DragEndEvent, DragOverEvent, useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy, useSortable, sortableKeyboardCoordinates, arrayMove } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 
-function SortableTaskRow({ task, index, subtaskCounts, users, handleToggleTaskStatus, setSelectedTask, isReadonly }: any) {
+function SortableTaskRow({ task, index, isFinishedSection, subtaskCounts, users, handleToggleTaskStatus, setSelectedTask, isReadonly }: any) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
     data: { type: 'Task', task }
   });
+  const finished = Boolean(isFinishedSection || isTaskFinished(task));
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -44,20 +53,20 @@ function SortableTaskRow({ task, index, subtaskCounts, users, handleToggleTaskSt
       <td className="p-3 block sm:table-cell w-full">
         <div className="flex items-start sm:items-center gap-3">
           {/* Drag handle for mobile */}
-          <div {...(!isReadonly ? attributes : {})} {...(!isReadonly ? listeners : {})} className={`sm:hidden text-slate-300 p-1 mt-0.5 ${!isReadonly ? 'active:text-indigo-500 cursor-grab active:cursor-grabbing' : ''}`} onClick={e => e.stopPropagation()}>
+          <div {...(!isReadonly ? attributes : {})} {...(!isReadonly ? listeners : {})} className={`sm:hidden text-slate-300 p-1 mt-0.5 ${!isReadonly ? 'active:text-[#7C6AF2] cursor-grab active:cursor-grabbing' : ''}`} onClick={e => e.stopPropagation()}>
             <LayoutGrid size={16} />
           </div>
           
           <button type="button" 
             onClick={(e) => !isReadonly && handleToggleTaskStatus(e, task)}
             disabled={isReadonly}
-            className={`transition-colors flex-shrink-0 mt-0.5 sm:mt-0 ${task.status === 'Published' ? 'text-emerald-500' : 'text-slate-300 hover:text-emerald-400'} ${isReadonly ? 'cursor-default opacity-50' : ''}`}
+            className={`transition-colors flex-shrink-0 mt-0.5 sm:mt-0 ${finished ? 'text-emerald-500' : 'text-slate-300 hover:text-emerald-400'} ${isReadonly ? 'cursor-default opacity-50' : ''}`}
           >
             <CheckCircle2 size={18} />
           </button>
           
-          <div className="flex flex-col sm:flex-row sm:items-center w-full min-w-0">
-            <span className={`font-medium truncate block mb-1.5 sm:mb-0 ${task.status === 'Published' ? 'text-slate-400 line-through' : 'text-slate-800 dark:text-slate-200'}`}>
+          <div className="flex flex-col sm:flex-row sm:items-center flex-1 min-w-0">
+            <span className={`font-medium truncate block mb-1.5 sm:mb-0 ${finished ? 'text-slate-400 line-through' : 'text-slate-800 dark:text-slate-200'}`}>
               {task.title}
             </span>
             
@@ -131,12 +140,12 @@ function SortableTaskRow({ task, index, subtaskCounts, users, handleToggleTaskSt
         {task.due_date ? format(parseISO(task.due_date), 'MMM d') : '-'}
       </td>
       <td className="p-3 hidden md:table-cell border-l border-transparent group-hover:border-slate-100 dark:group-hover:border-slate-800">
-          <span className={`text-[10px] px-2 py-0.5 rounded font-medium ${
-          task.priority === 'High' || task.priority === 'Urgent' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400' : 
-          task.priority === 'Medium' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30' : 
-          'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+        <span className={`text-[11px] px-2 py-0.5 rounded-md font-semibold ${
+          task.priority === 'High' || task.priority === 'Urgent' ? 'bg-[#FEE2E2] text-[#DC2626] dark:bg-rose-900/30 dark:text-rose-400' : 
+          task.priority === 'Medium' ? 'bg-[#FFEDD5] text-[#EA580C] dark:bg-amber-900/30' : 
+          'bg-[#DCFCE7] text-[#16A34A] dark:bg-emerald-900/30 dark:text-emerald-400'
         }`}>
-          {task.priority || '-'}
+          {task.priority === 'Medium' ? 'Normal' : (task.priority || 'Low')}
         </span>
       </td>
       <td className="p-3 hidden sm:table-cell border-l border-transparent group-hover:border-slate-100 dark:group-hover:border-slate-800 text-center w-12">
@@ -154,10 +163,11 @@ function SectionDroppable({ section, sectionTasks, filterText, collapsedSections
     data: { type: 'Section', section }
   });
 
-  const isCollapsed = collapsedSections[section.id];
-  if (filterText.trim() && sectionTasks.length === 0) return null;
-
   const itemIds = useMemo(() => sectionTasks.map((t:any) => t.id), [sectionTasks]);
+  const isCollapsed = collapsedSections[section.id];
+  const isFinishedSection = resolveSectionCategory(section) === 'finished';
+  const dotColor = resolveSectionColor(section);
+  if (filterText.trim() && sectionTasks.length === 0) return null;
 
   return (
     <div className="space-y-1">
@@ -166,29 +176,32 @@ function SectionDroppable({ section, sectionTasks, filterText, collapsedSections
         onClick={() => toggleSection(section.id)}
       >
         {isCollapsed ? <ChevronRight size={18} className="text-slate-500" /> : <ChevronDown size={18} className="text-slate-700 dark:text-slate-300" />}
+        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: dotColor }} />
         <h3 className="font-semibold text-lg text-slate-800 dark:text-slate-200">{section.name}</h3>
+        <span className="text-xs font-medium text-slate-400 tabular-nums">{sectionTasks.length}</span>
       </div>
       
       {!isCollapsed && (
-        <div ref={setNodeRef} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-x-auto">
+        <div ref={setNodeRef} className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl overflow-x-auto">
           <table className="w-full text-left text-sm sm:table-fixed min-w-0 sm:min-w-[600px] block sm:table">
             <thead className="hidden sm:table-header-group">
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 bg-slate-50/50 dark:bg-slate-900/50">
-                <th className="font-medium p-3 w-16 text-center">#</th>
-                <th className="font-medium p-3">Task Name</th>
-                <th className="font-medium p-3 w-40 hidden sm:table-cell border-l border-slate-200 dark:border-slate-800">Assignee</th>
-                <th className="font-medium p-3 w-32 border-l border-slate-200 dark:border-slate-800">Due Date</th>
-                <th className="font-medium p-3 w-32 hidden md:table-cell border-l border-slate-200 dark:border-slate-800">Priority</th>
-                <th className="font-medium p-3 w-12 border-l border-slate-200 dark:border-slate-800 text-center">+</th>
+              <tr className="border-b border-[#EAECEF] dark:border-slate-800 text-[#666D7C] dark:text-slate-400 bg-[#F8F9FB] dark:bg-slate-900/50 text-[11px] uppercase tracking-wider">
+                <th className="font-semibold p-3 w-16 text-center">#</th>
+                <th className="font-semibold p-3">Deliverable</th>
+                <th className="font-semibold p-3 w-40 hidden sm:table-cell border-l border-[#EAECEF] dark:border-slate-800">Assignee</th>
+                <th className="font-semibold p-3 w-32 border-l border-[#EAECEF] dark:border-slate-800">Due Date</th>
+                <th className="font-semibold p-3 w-32 hidden md:table-cell border-l border-[#EAECEF] dark:border-slate-800">Priority</th>
+                <th className="font-semibold p-3 w-12 border-l border-[#EAECEF] dark:border-slate-800 text-center">+</th>
               </tr>
             </thead>
             <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50 bg-white dark:bg-slate-900 min-h-[40px] block sm:table-row-group">
+              <tbody className="divide-y divide-[#EAECEF] dark:divide-slate-800/50 bg-white dark:bg-slate-900 min-h-[40px] block sm:table-row-group">
                 {sectionTasks.map((task: any, index: number) => (
                   <SortableTaskRow 
                     key={task.id} 
                     task={task} 
                     index={index}
+                    isFinishedSection={isFinishedSection}
                     subtaskCounts={subtaskCounts}
                     users={users}
                     handleToggleTaskStatus={handleToggleTaskStatus}
@@ -202,7 +215,7 @@ function SectionDroppable({ section, sectionTasks, filterText, collapsedSections
                     <td className="p-3 block sm:table-cell" colSpan={5}>
                         <button type="button" 
                           onClick={() => document.dispatchEvent(new CustomEvent('open-create-task', { detail: { projectId: section.project_id, sectionId: section.id } }))}
-                          className="text-sm text-slate-400 hover:text-indigo-600 w-full text-left px-3 sm:px-0 py-1.5 rounded transition-colors flex items-center gap-2"
+                          className="text-sm text-slate-400 hover:text-[#7C6AF2] w-full text-left px-3 sm:px-0 py-1.5 rounded transition-colors flex items-center gap-2"
                         >
                           <span className="text-xl sm:hidden">+</span> Add task...
                         </button>
@@ -299,8 +312,10 @@ export function ProjectListView({ projectId, filterText = '', onTaskUpdate, isRe
       }
     };
     document.addEventListener('task-created', handleTaskCreated);
+    document.addEventListener('sections-updated', handleTaskCreated);
     return () => {
       document.removeEventListener('task-created', handleTaskCreated);
+      document.removeEventListener('sections-updated', handleTaskCreated);
     };
   }, [projectId]);
 
@@ -316,6 +331,7 @@ export function ProjectListView({ projectId, filterText = '', onTaskUpdate, isRe
       
       // Background DB update
       await taskService.updateTask(task.id, { status: newStatus });
+      document.dispatchEvent(new CustomEvent('task-updated', { detail: { projectId } }));
     } catch (err) {
       console.error(err);
       fetchBoardData(); // Revert on error
@@ -339,13 +355,6 @@ export function ProjectListView({ projectId, filterText = '', onTaskUpdate, isRe
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
-
-  const statusMap: Record<string, Task['status']> = {
-    'Idea': 'Idea', 'Draft': 'Draft', 'In Design': 'In Design',
-    'Review': 'In Review', 'In Review': 'In Review', 'Needs Revision': 'Needs Revision',
-    'Approved': 'Approved', 'Scheduled': 'Scheduled', 'Published': 'Published',
-    'Shooting': 'In Design'
-  };
 
   const [activeTask, setActiveTask] = useState<Task | null>(null);
 
@@ -382,7 +391,7 @@ export function ProjectListView({ projectId, filterText = '', onTaskUpdate, isRe
          const overIndex = localTasks.findIndex(t => t.id === overId);
          
          const newTasks = [...localTasks];
-         const removed = { ...newTasks[activeIndex], section_id: targetSection.id, status: statusMap[targetSection.name] || 'Draft' };
+         const removed = { ...newTasks[activeIndex], section_id: targetSection.id, status: getTaskStatusForSection(targetSection) };
          newTasks.splice(activeIndex, 1);
          
          const isBelowOverItem = over && active.rect.current.translated && active.rect.current.translated.top > over.rect.top + over.rect.height;
@@ -402,7 +411,7 @@ export function ProjectListView({ projectId, filterText = '', onTaskUpdate, isRe
          
          const activeIndex = localTasks.findIndex(t => t.id === activeId);
          const newTasks = [...localTasks];
-         const removed = { ...newTasks[activeIndex], section_id: targetSection.id, status: statusMap[targetSection.name] || 'Draft' };
+         const removed = { ...newTasks[activeIndex], section_id: targetSection.id, status: getTaskStatusForSection(targetSection) };
          newTasks.splice(activeIndex, 1);
          newTasks.push(removed as any);
          setLocalTasks(newTasks);
@@ -458,6 +467,8 @@ export function ProjectListView({ projectId, filterText = '', onTaskUpdate, isRe
         if (tasksWithNewStatus.length > 0) {
           await Promise.all(tasksWithNewStatus.map(u => taskService.updateTask(u.id, { status: u.status as any })));
         }
+        await campaignService.recalculateCampaignProgress(projectId);
+        document.dispatchEvent(new CustomEvent('task-updated', { detail: { projectId } }));
       } catch (e) {
         console.error('Failed to update task positions', e);
         fetchBoardData(); // Revert on failure
@@ -478,11 +489,7 @@ export function ProjectListView({ projectId, filterText = '', onTaskUpdate, isRe
   }, [projectTasks, projectSections]);
 
   if (isLoading) {
-    return (
-      <div className="flex-1 h-full flex items-center justify-center p-6">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-      </div>
-    );
+    return <ProjectSubViewSkeleton mode="list" label="Loading campaign tasks..." />;
   }
 
   return (
@@ -493,8 +500,8 @@ export function ProjectListView({ projectId, filterText = '', onTaskUpdate, isRe
       onDragOver={!isReadonly ? handleDragOver : undefined}
       onDragEnd={!isReadonly ? handleDragEnd : undefined}
     >
-      <div className="flex-1 min-h-0 overflow-y-auto p-6">
-        <div className="max-w-6xl mx-auto space-y-8">
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
+        <div className="w-full space-y-8">
           {projectSections.map(section => (
             <SectionDroppable 
               key={section.id}
@@ -514,7 +521,7 @@ export function ProjectListView({ projectId, filterText = '', onTaskUpdate, isRe
       </div>
       <DragOverlay>
         {activeTask ? (
-           <table className="w-full text-left text-sm table-fixed bg-white dark:bg-slate-900 border border-indigo-500 rounded-lg shadow-2xl opacity-90 overflow-hidden block">
+           <table className="w-full text-left text-sm table-fixed bg-white dark:bg-slate-900 border border-[#7C6AF2] rounded-lg shadow-2xl opacity-90 overflow-hidden block">
              <tbody className="block w-[800px] max-w-[90vw]">
                <SortableTaskRow 
                  task={activeTask}

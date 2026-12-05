@@ -38,6 +38,29 @@ serve(async (req) => {
   }
 
   try {
+    // [SECURITY] Require authenticated caller who is an active owner/admin of target workspace
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return new Response(
+        JSON.stringify({ valid: false, error: 'Unauthorized' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+      );
+    }
+
+    const jwt = authHeader.replace(/^Bearer\s+/i, '').trim();
+    const userClient = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authHeader } } }
+    );
+    const { data: { user }, error: userError } = await userClient.auth.getUser(jwt);
+    if (userError || !user) {
+      return new Response(
+        JSON.stringify({ valid: false, error: 'Unauthorized' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+      );
+    }
+
     const { license_key, domain, install_id, app_id, app_version, workspace_id } = await req.json();
 
     if (!workspace_id) {
@@ -52,6 +75,26 @@ serve(async (req) => {
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (!uuidRegex.test(workspace_id)) {
       throw new Error('Invalid workspace ID format');
+    }
+
+    const supabaseAdmin = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+    );
+
+    const { data: membership } = await supabaseAdmin
+      .from('workspace_members')
+      .select('role')
+      .eq('workspace_id', workspace_id)
+      .eq('user_id', user.id)
+      .eq('status', 'active')
+      .maybeSingle();
+
+    if (!membership || !['owner', 'admin'].includes(membership.role)) {
+      return new Response(
+        JSON.stringify({ valid: false, error: 'Forbidden: Only workspace owners or admins can activate a license' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 }
+      );
     }
 
     // Connect to external license validation server
@@ -69,16 +112,24 @@ serve(async (req) => {
       })
     });
 
-    const data = await response.json();
+    const rawText = await response.text();
+    let data: any = null;
+    try {
+      data = rawText ? JSON.parse(rawText) : null;
+    } catch {
+      data = null;
+    }
+
+    if (!data || typeof data !== 'object') {
+      return new Response(
+        JSON.stringify({ valid: false, error: 'License server unavailable. Please check LICENSE_SERVER_URL.' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 502 }
+      );
+    }
 
     // If the license is valid, use the SERVICE_ROLE_KEY to securely update the database
     // bypassing the RLS trigger that blocks normal authenticated users
     if (response.ok && data.valid) {
-      const supabaseAdmin = createClient(
-        Deno.env.get('SUPABASE_URL') ?? '',
-        Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-      );
-
       const { error: updateError } = await supabaseAdmin
         .from('workspaces')
         .update({ 

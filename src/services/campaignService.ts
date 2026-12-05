@@ -1,6 +1,9 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { cachedQuery, invalidateQueryCachePrefix } from '../lib/queryCache';
 import { Project } from '../types';
 import { mockProjects } from '../data/mockData';
+import { sectionService } from './sectionService';
+import { isTaskFinished } from '../utils/sectionUtils';
 
 function slugifyCampaignName(value: string) {
   return value
@@ -30,9 +33,11 @@ export const campaignService = {
    */
   listCampaigns: async (workspaceId: string): Promise<any[]> => {
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase.rpc('get_my_campaigns', { p_workspace_id: workspaceId }).limit(100);
-      if (error) throw error;
-      return data || [];
+      return cachedQuery(`campaigns:${workspaceId}`, async () => {
+        const { data, error } = await supabase.rpc('get_my_campaigns', { p_workspace_id: workspaceId }).limit(100);
+        if (error) throw error;
+        return data || [];
+      }, 45_000);
     }
     // Demo mode only — no Supabase configured
     return mockProjects.filter(p => p.workspace_id === workspaceId);
@@ -119,7 +124,8 @@ export const campaignService = {
       }));
       
       await supabase.from('sections').insert(sectionsToInsert).throwOnError();
-      
+      invalidateQueryCachePrefix('campaigns:');
+
       return data;
     }
     // Demo mode only
@@ -134,7 +140,7 @@ export const campaignService = {
       const allowedKeys = [
         'name', 'description', 'campaign_type', 'owner_id', 'status',
         'health', 'priority', 'privacy', 'start_date', 'due_date',
-        'progress', 'color', 'icon', 'archived'
+        'progress', 'color', 'icon', 'archived', 'is_public'
       ];
       
       for (const key of allowedKeys) {
@@ -155,6 +161,7 @@ export const campaignService = {
         .single();
         
       if (error) throw error;
+      invalidateQueryCachePrefix('campaigns:');
       return data;
     }
     const index = mockProjects.findIndex(p => p.id === id);
@@ -173,6 +180,7 @@ export const campaignService = {
         .eq('id', id);
         
       if (error) throw error;
+      invalidateQueryCachePrefix('campaigns:');
       return;
     }
     const index = mockProjects.findIndex(p => p.id === id);
@@ -186,7 +194,7 @@ export const campaignService = {
       try {
         const { data: tasks, error } = await supabase
           .from('content_tasks')
-          .select('status, approval_status')
+          .select('status, approval_status, section_id')
           .eq('campaign_id', campaignId)
           .eq('archived', false)
           .is('parent_task_id', null);
@@ -195,14 +203,17 @@ export const campaignService = {
         
         const total = tasks.length;
         if (total === 0) return;
-        
-        const completed = tasks.filter(t => t.status === 'Published' || t.approval_status === 'Published').length;
+
+        const sections = await sectionService.listSections(campaignId).catch(() => []);
+        const sectionsMap = new Map<string, any>(sections.map((s) => [s.id, s] as const));
+        const completed = tasks.filter((t: any) => isTaskFinished(t, sectionsMap)).length;
         const progress = Math.round((completed / total) * 100);
         
         await supabase
           .from('campaigns')
           .update({ progress })
           .eq('id', campaignId);
+        invalidateQueryCachePrefix('campaigns:');
       } catch (err) {
         console.warn('Failed to recalculate campaign progress:', err);
       }

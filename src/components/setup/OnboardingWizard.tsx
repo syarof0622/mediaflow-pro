@@ -294,7 +294,7 @@ return [
       <div className="w-full max-w-3xl bg-white dark:bg-slate-800 rounded-3xl shadow-xl overflow-hidden border border-slate-200 dark:border-slate-700 animate-in fade-in slide-in-from-bottom-8 duration-500">
         
         {/* Header */}
-        <div className="bg-indigo-600 p-8 text-white flex items-center justify-between">
+        <div className="bg-[#7C6AF2] p-8 text-white flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold mb-1">Mediaflow Pro Setup</h1>
             <p className="text-indigo-100 text-sm">Step {getStepNumber()} of {totalSteps}</p>
@@ -311,7 +311,7 @@ return [
           
           {step === 'welcome' && (
             <div className="text-center py-8">
-              <div className="w-20 h-20 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-full flex items-center justify-center mx-auto mb-6">
+              <div className="w-20 h-20 bg-[#F4F1FE] dark:bg-indigo-900/30 text-[#7C6AF2] dark:text-[#7C6AF2] rounded-full flex items-center justify-center mx-auto mb-6">
                 <Play size={40} className="ml-1" />
               </div>
               <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-4">Welcome to Mediaflow Pro!</h2>
@@ -320,7 +320,7 @@ return [
               </p>
               <button type="button"
                 onClick={() => setStep('supabase_setup')}
-                className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-3 rounded-xl font-semibold transition-colors"
+                className="inline-flex items-center gap-2 bg-[#18181B] hover:bg-[#27272A] text-white px-8 py-3 rounded-xl font-semibold transition-colors"
               >
                 Start Setup <ChevronRight size={18} />
               </button>
@@ -331,7 +331,7 @@ return [
             <div className="space-y-6 animate-in slide-in-from-right-8">
               <div className="mb-6">
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Database size={24} className="text-indigo-500" />
+                  <Database size={24} className="text-[#7C6AF2]" />
                   Supabase Project Setup
                 </h2>
                 <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Create a new database for your application.</p>
@@ -339,7 +339,7 @@ return [
 
               <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-6">
                 <ol className="list-decimal pl-5 space-y-4 text-slate-700 dark:text-slate-300">
-                  <li>Go to <a href="https://supabase.com" target="_blank" rel="noreferrer" className="text-indigo-600 font-medium">supabase.com</a> and sign in or create an account.</li>
+                  <li>Go to <a href="https://supabase.com" target="_blank" rel="noreferrer" className="text-[#7C6AF2] font-medium">supabase.com</a> and sign in or create an account.</li>
                   <li>Click <strong>"New Project"</strong> and select your organization.</li>
                   <li>Enter a project name (e.g., <em>Mediaflow Pro</em>), create a strong database password, and select a region closest to you.</li>
                   <li>Wait a few minutes for the database to be provisioned.</li>
@@ -348,7 +348,7 @@ return [
 
               <div className="pt-4 flex justify-between">
                 <button type="button" onClick={() => setStep('welcome')} className="px-6 py-3 text-slate-600 hover:bg-slate-100 rounded-xl font-medium">Back</button>
-                <button type="button" onClick={() => setStep('run_sql')} className="bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-3 rounded-xl font-semibold flex items-center gap-2">
+                <button type="button" onClick={() => setStep('run_sql')} className="bg-[#18181B] hover:bg-[#27272A] text-white px-8 py-3 rounded-xl font-semibold flex items-center gap-2">
                   I've created the project <ChevronRight size={18} />
                 </button>
               </div>
@@ -359,7 +359,7 @@ return [
             <div className="space-y-6 animate-in slide-in-from-right-8">
               <div className="mb-6">
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Server size={24} className="text-indigo-500" />
+                  <Server size={24} className="text-[#7C6AF2]" />
                   Run SQL Schema
                 </h2>
                 <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Initialize your database tables and security policies.</p>
@@ -390,7 +390,7 @@ return [
 
               <div className="pt-4 flex justify-between">
                 <button type="button" onClick={() => setStep('supabase_setup')} className="px-6 py-3 text-slate-600 hover:bg-slate-100 rounded-xl font-medium">Back</button>
-                <button type="button" onClick={() => setStep('connect')} className="bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-3 rounded-xl font-semibold flex items-center gap-2">
+                <button type="button" onClick={() => setStep('connect')} className="bg-[#18181B] hover:bg-[#27272A] text-white px-8 py-3 rounded-xl font-semibold flex items-center gap-2">
                   SQL Executed <ChevronRight size={18} />
                 </button>
               </div>
@@ -401,13 +401,13 @@ return [
             <form onSubmit={handleConnectSubmit} className="space-y-6 animate-in slide-in-from-right-8">
               <div className="mb-6">
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Key size={24} className="text-indigo-500" />
+                  <Key size={24} className="text-[#7C6AF2]" />
                   Connect Database
                 </h2>
                 <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Provide your Supabase URL and Anon Key to connect.</p>
               </div>
 
-              <div className="bg-indigo-50 dark:bg-indigo-900/20 text-indigo-800 dark:text-indigo-300 p-4 rounded-xl text-sm mb-6 flex gap-3">
+              <div className="bg-[#F4F1FE] dark:bg-indigo-900/20 text-[#7C6AF2] dark:text-indigo-300 p-4 rounded-xl text-sm mb-6 flex gap-3">
                 <AlertCircle className="shrink-0 mt-0.5" size={18} />
                 <p>You can find these in your Supabase dashboard under <strong>Project Settings &rarr; API</strong>.</p>
               </div>
@@ -419,7 +419,7 @@ return [
                   required
                   value={configData.workspaceName}
                   onChange={e => setConfigData(p => ({ ...p, workspaceName: e.target.value }))}
-                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                   placeholder="My Company"
                 />
               </div>
@@ -431,7 +431,7 @@ return [
                   required
                   value={configData.supabaseUrl}
                   onChange={e => setConfigData(p => ({ ...p, supabaseUrl: e.target.value }))}
-                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono text-sm"
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#7C6AF2] font-mono text-sm"
                   placeholder="https://xxxx.supabase.co"
                 />
               </div>
@@ -443,12 +443,12 @@ return [
                   required
                   value={configData.supabaseAnonKey}
                   onChange={e => setConfigData(p => ({ ...p, supabaseAnonKey: e.target.value }))}
-                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono text-sm"
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#7C6AF2] font-mono text-sm"
                   placeholder="eyJhbG..."
                 />
               </div>
 
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-800/50 dark:bg-amber-900/20">
+              <div className="rounded-xl border border-[#FED7AA] bg-[#FFEDD5] p-4 dark:border-amber-800/50 dark:bg-amber-900/20">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h3 className="text-sm font-bold text-amber-900 dark:text-amber-200">Private server foundation</h3>
@@ -458,12 +458,12 @@ return [
                 </div>
 
                 <label className="mt-4 block text-sm font-medium text-amber-900 dark:text-amber-200">Supabase Service Role Key
-                  <input type={showServerSecrets ? 'text' : 'password'} required autoComplete="new-password" value={configData.supabaseServiceRoleKey} onChange={event => setConfigData(previous => ({ ...previous, supabaseServiceRoleKey: event.target.value }))} className="mt-1 w-full rounded-xl border border-amber-200 bg-white px-4 py-3 font-mono text-sm text-slate-900 outline-none focus:ring-2 focus:ring-amber-500 dark:border-amber-800 dark:bg-slate-900 dark:text-white" placeholder="sb_secret_... or service_role JWT"/>
+                  <input type={showServerSecrets ? 'text' : 'password'} required autoComplete="new-password" value={configData.supabaseServiceRoleKey} onChange={event => setConfigData(previous => ({ ...previous, supabaseServiceRoleKey: event.target.value }))} className="mt-1 w-full rounded-xl border border-[#FED7AA] bg-white px-4 py-3 font-mono text-sm text-slate-900 outline-none focus:ring-2 focus:ring-amber-500 dark:border-amber-800 dark:bg-slate-900 dark:text-white" placeholder="sb_secret_... or service_role JWT"/>
                 </label>
 
                 <label className="mt-4 block text-sm font-medium text-amber-900 dark:text-amber-200">Token Encryption Key
                   <div className="mt-1 flex gap-2">
-                    <input type={showServerSecrets ? 'text' : 'password'} required autoComplete="new-password" value={configData.tokenEncryptionKey} onChange={event => setConfigData(previous => ({ ...previous, tokenEncryptionKey: event.target.value.replace(/[^a-f0-9]/gi, '').slice(0, 64) }))} className="w-full min-w-0 rounded-xl border border-amber-200 bg-white px-4 py-3 font-mono text-sm text-slate-900 outline-none focus:ring-2 focus:ring-amber-500 dark:border-amber-800 dark:bg-slate-900 dark:text-white" placeholder="64 hexadecimal characters"/>
+                    <input type={showServerSecrets ? 'text' : 'password'} required autoComplete="new-password" value={configData.tokenEncryptionKey} onChange={event => setConfigData(previous => ({ ...previous, tokenEncryptionKey: event.target.value.replace(/[^a-f0-9]/gi, '').slice(0, 64) }))} className="w-full min-w-0 rounded-xl border border-[#FED7AA] bg-white px-4 py-3 font-mono text-sm text-slate-900 outline-none focus:ring-2 focus:ring-amber-500 dark:border-amber-800 dark:bg-slate-900 dark:text-white" placeholder="64 hexadecimal characters"/>
                     <button type="button" onClick={generateTokenEncryptionKey} className="rounded-xl bg-amber-600 px-4 text-sm font-bold text-white hover:bg-amber-700">Generate</button>
                   </div>
                   <span className="mt-1 block text-[11px] font-normal text-amber-800/70 dark:text-amber-300/70">Back up this key. Replacing it later makes existing encrypted credentials unreadable.</span>
@@ -476,14 +476,14 @@ return [
                   type="text"
                   value={configData.geminiApiKey}
                   onChange={e => setConfigData(p => ({ ...p, geminiApiKey: e.target.value }))}
-                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono text-sm"
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#7C6AF2] font-mono text-sm"
                   placeholder="AIzaSy..."
                 />
               </div>
 
               <div className="pt-4 flex justify-between">
                 <button type="button" onClick={() => setStep('run_sql')} className="px-6 py-3 text-slate-600 hover:bg-slate-100 rounded-xl font-medium" disabled={isProcessing}>Back</button>
-                <button type="submit" disabled={isProcessing} className="bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-3 rounded-xl font-semibold flex items-center gap-2 disabled:opacity-70">
+                <button type="submit" disabled={isProcessing} className="bg-[#18181B] hover:bg-[#27272A] text-white px-8 py-3 rounded-xl font-semibold flex items-center gap-2 disabled:opacity-70">
                   {isProcessing ? <RefreshCw className="animate-spin" size={18} /> : "Connect & Validate"}
                 </button>
               </div>
@@ -494,7 +494,7 @@ return [
             <form onSubmit={handleAdminSubmit} className="space-y-6 animate-in slide-in-from-right-8">
               <div className="mb-6">
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <User size={24} className="text-indigo-500" />
+                  <User size={24} className="text-[#7C6AF2]" />
                   Create Admin Account
                 </h2>
                 <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Setup the master administrator for this instance.</p>
@@ -507,7 +507,7 @@ return [
                   required
                   value={adminData.name}
                   onChange={e => setAdminData(p => ({ ...p, name: e.target.value }))}
-                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                   placeholder="Admin Name"
                 />
               </div>
@@ -519,7 +519,7 @@ return [
                   required
                   value={adminData.email}
                   onChange={e => setAdminData(p => ({ ...p, email: e.target.value }))}
-                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                   placeholder="admin@example.com"
                 />
               </div>
@@ -533,7 +533,7 @@ return [
                     minLength={6}
                     value={adminData.password}
                     onChange={e => setAdminData(p => ({ ...p, password: e.target.value }))}
-                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                     placeholder="Minimum 6 characters"
                   />
                   <button
@@ -549,10 +549,10 @@ return [
               <div className="pt-4 flex flex-col sm:flex-row gap-4 justify-between items-center">
                 <button type="button" onClick={() => setStep('connect')} className="px-6 py-3 text-slate-600 hover:bg-slate-100 rounded-xl font-medium w-full sm:w-auto" disabled={isProcessing}>Back</button>
                 <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
-                  <button type="button" onClick={skipAdminSetup} disabled={isProcessing} className="px-6 py-3 text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-xl font-semibold flex items-center justify-center gap-2 disabled:opacity-70">
+                  <button type="button" onClick={skipAdminSetup} disabled={isProcessing} className="px-6 py-3 text-[#7C6AF2] bg-[#F4F1FE] hover:bg-[#ECE8FD] rounded-xl font-semibold flex items-center justify-center gap-2 disabled:opacity-70">
                     Skip (I have an account)
                   </button>
-                  <button type="submit" disabled={isProcessing} className="bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-3 rounded-xl font-semibold flex items-center justify-center gap-2 disabled:opacity-70">
+                  <button type="submit" disabled={isProcessing} className="bg-[#18181B] hover:bg-[#27272A] text-white px-8 py-3 rounded-xl font-semibold flex items-center justify-center gap-2 disabled:opacity-70">
                     {isProcessing ? <RefreshCw className="animate-spin" size={18} /> : "Create Account"}
                   </button>
                 </div>
@@ -564,7 +564,7 @@ return [
             <form onSubmit={handleAppearanceSubmit} className="p-8 space-y-6 animate-in slide-in-from-right-8">
               <div className="border-b border-slate-100 dark:border-slate-800 pb-6 mb-6">
                 <h2 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-3">
-                  <Palette size={24} className="text-indigo-500" />
+                  <Palette size={24} className="text-[#7C6AF2]" />
                   Appearance & Landing Page
                 </h2>
                 <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Set your brand's primary color and choose a landing page layout.</p>
@@ -607,7 +607,7 @@ return [
                       onClick={() => setConfigData(p => ({ ...p, landingPageTemplate: tpl as any }))}
                       className={`p-4 rounded-xl border-2 transition-all text-left ${
                         configData.landingPageTemplate === tpl 
-                          ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-900/20' 
+                          ? 'border-indigo-600 bg-[#F4F1FE] dark:bg-indigo-900/20' 
                           : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
                       }`}
                     >
@@ -622,7 +622,7 @@ return [
 
               <div className="pt-4 flex gap-4 justify-between">
                 <button type="button" onClick={() => setStep('admin')} className="px-6 py-3 text-slate-600 hover:bg-slate-100 rounded-xl font-medium w-full sm:w-auto">Back</button>
-                <button type="submit" className="bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-3 rounded-xl font-semibold flex items-center justify-center gap-2">
+                <button type="submit" className="bg-[#18181B] hover:bg-[#27272A] text-white px-8 py-3 rounded-xl font-semibold flex items-center justify-center gap-2">
                   Continue <ChevronRight size={18} />
                 </button>
               </div>
@@ -639,7 +639,7 @@ return [
                 Your database is connected and your admin account is ready.
               </p>
 
-              <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700/50 rounded-xl p-6 mb-8 text-left max-w-md mx-auto">
+              <div className="bg-[#FFEDD5] dark:bg-amber-900/20 border border-[#FED7AA] dark:border-amber-700/50 rounded-xl p-6 mb-8 text-left max-w-md mx-auto">
                 <h4 className="font-bold text-amber-900 dark:text-amber-300 mb-3 flex items-center gap-2">
                   <FileJson size={18} /> Final Step: Save Configuration
                 </h4>
@@ -663,7 +663,7 @@ return [
 
               <button type="button"
                 onClick={finishAndReload}
-                className="inline-flex items-center justify-center w-full max-w-md gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-4 rounded-xl font-bold transition-colors shadow-lg shadow-indigo-600/20"
+                className="inline-flex items-center justify-center w-full max-w-md gap-2 bg-[#18181B] hover:bg-[#27272A] text-white px-8 py-4 rounded-xl font-bold transition-colors shadow-lg shadow-none"
               >
                 Login to Dashboard <LogIn size={20} />
               </button>

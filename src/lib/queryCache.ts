@@ -2,6 +2,12 @@ const entries = new Map<string, { expires: number; value?: unknown; pending?: Pr
 
 export function clearQueryCache() { entries.clear(); }
 
+export function invalidateQueryCachePrefix(prefix: string) {
+  for (const key of entries.keys()) {
+    if (key.startsWith(prefix)) entries.delete(key);
+  }
+}
+
 export async function cachedQuery<T>(key: string, loader: () => Promise<T>, ttl = 60_000): Promise<T> {
   const existing = entries.get(key);
   if (existing && existing.expires > Date.now()) {

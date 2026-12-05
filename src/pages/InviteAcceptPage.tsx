@@ -5,6 +5,7 @@ import { useAppStore } from '../store/appStore';
 import { inviteService } from '../services/inviteService';
 import { showToast } from '../lib/toast';
 import { Loader2, AlertCircle, Sparkles, CheckCircle2 } from 'lucide-react';
+import { InviteAcceptSkeleton } from '../components/layout/PageSkeletons';
 
 
 export function InviteAcceptPage() {
@@ -109,28 +110,21 @@ export function InviteAcceptPage() {
   };
 
   if (!initialized || loading) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3 text-slate-500">
-          <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-          <p className="font-medium">Checking invite link...</p>
-        </div>
-      </div>
-    );
+    return <InviteAcceptSkeleton />;
   }
 
   if (error) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="bg-white max-w-md w-full rounded-3xl shadow-xl border border-slate-100 p-8 text-center">
-          <div className="w-16 h-16 bg-rose-100 text-rose-500 rounded-full flex items-center justify-center mx-auto mb-6">
-            <AlertCircle size={32} />
+      <div className="min-h-screen bg-[#F8F9FB] flex items-center justify-center p-4">
+        <div className="bg-white max-w-md w-full rounded-[16px] border border-[#EAECEF] p-7 text-center">
+          <div className="w-12 h-12 bg-[#FEE2E2] text-[#DC2626] rounded-[12px] flex items-center justify-center mx-auto mb-4">
+            <AlertCircle size={24} />
           </div>
-          <h2 className="text-2xl font-bold text-slate-900 mb-3">Invalid Invite</h2>
-          <p className="text-slate-500 mb-8">{error}</p>
+          <h2 className="text-[19px] font-bold text-[#14151A] mb-2">Invalid Invite</h2>
+          <p className="text-[13px] text-[#666D7C] mb-6">{error}</p>
           <button type="button" 
             onClick={() => navigate('/')}
-            className="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors"
+            className="w-full h-[38px] bg-[#18181B] hover:bg-[#27272A] text-white text-[13px] font-semibold rounded-[9px] transition-colors cursor-pointer"
           >
             Go to Homepage
           </button>
@@ -141,80 +135,85 @@ export function InviteAcceptPage() {
 
   if (accepted) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="bg-white max-w-md w-full rounded-3xl shadow-xl border border-slate-100 p-8 text-center">
-          <div className="w-16 h-16 bg-emerald-100 text-emerald-500 rounded-full flex items-center justify-center mx-auto mb-6">
-            <CheckCircle2 size={32} />
+      <div className="min-h-screen bg-[#F8F9FB] flex items-center justify-center p-4">
+        <div className="bg-white max-w-md w-full rounded-[16px] border border-[#EAECEF] p-7 text-center">
+          <div className="w-12 h-12 bg-[#DCFCE7] text-[#15803D] rounded-[12px] flex items-center justify-center mx-auto mb-4">
+            <CheckCircle2 size={24} />
           </div>
-          <h2 className="text-2xl font-bold text-slate-900 mb-3">Access Granted</h2>
-          <p className="text-slate-500 mb-8">You have successfully joined. Redirecting...</p>
-          <Loader2 className="w-6 h-6 animate-spin text-emerald-500 mx-auto" />
+          <h2 className="text-[19px] font-bold text-[#14151A] mb-2">Access Granted</h2>
+          <p className="text-[13px] text-[#666D7C] mb-6">You have successfully joined. Redirecting...</p>
+          <Loader2 className="w-5 h-5 animate-spin text-[#16A34A] mx-auto" />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden">
+    <div className="min-h-screen bg-[#F8F9FB] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
       
       <div className="sm:mx-auto sm:w-full sm:max-w-md relative z-10">
-        <div className="bg-white py-8 px-4 shadow-xl shadow-indigo-100/50 sm:rounded-2xl sm:px-10 border border-slate-100 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-600/20 mx-auto mb-6">
-            <Sparkles size={32} strokeWidth={2.5} />
-          </div>
+        <div className="bg-white py-7 px-6 rounded-[16px] sm:px-8 border border-[#EAECEF] text-center">
+          <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#7C6AF2] block mb-2">
+            WORKSPACE INVITATION
+          </span>
           
-          <h2 className="text-2xl font-extrabold text-slate-900 mb-2">You've been invited!</h2>
+          <h2 className="text-[20px] font-bold tracking-[-0.02em] text-[#14151A] mb-1.5">
+            Join {inviteDetails?.workspace_name || 'Workspace'}
+          </h2>
+          <p className="text-[12.5px] text-[#666D7C]">
+            Accept this invitation to collaborate on active campaigns and deliverables.
+          </p>
           
-          <div className="bg-slate-50 rounded-xl p-4 my-6 text-left border border-slate-100">
+          <div className="bg-[#F8F9FB] rounded-xl p-4 my-6 text-left border border-[#EAECEF]">
             <div className="space-y-3 text-sm">
               <div className="flex justify-between">
-                <span className="text-slate-500 font-medium">Workspace</span>
-                <span className="font-bold text-slate-900">{inviteDetails?.workspace_name || 'Unknown'}</span>
+                <span className="text-[#666D7C] font-medium">Workspace</span>
+                <span className="font-semibold text-[#14151A]">{inviteDetails?.workspace_name || 'Unknown'}</span>
               </div>
               
               {inviteDetails?.team_name && (
                 <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Team</span>
-                  <span className="font-bold text-slate-900">{inviteDetails.team_name}</span>
+                  <span className="text-[#666D7C] font-medium">Team</span>
+                  <span className="font-semibold text-[#14151A]">{inviteDetails.team_name}</span>
                 </div>
               )}
               
               {inviteDetails?.campaign_name && (
                 <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Campaign</span>
-                  <span className="font-bold text-slate-900">{inviteDetails.campaign_name}</span>
+                  <span className="text-[#666D7C] font-medium">Campaign</span>
+                  <span className="font-semibold text-[#14151A]">{inviteDetails.campaign_name}</span>
                 </div>
               )}
 
-              <div className="flex justify-between pt-3 border-t border-slate-200">
-                <span className="text-slate-500 font-medium">Access Level</span>
-                <span className="font-bold text-indigo-600 capitalize">{inviteDetails?.role || 'Member'}</span>
+              <div className="flex justify-between pt-3 border-t border-[#EAECEF]">
+                <span className="text-[#666D7C] font-medium">Access Level</span>
+                <span className="font-semibold text-[#7C6AF2] capitalize">{inviteDetails?.role || 'Member'}</span>
               </div>
             </div>
           </div>
 
           {!session ? (
             <div className="space-y-3">
-              <p className="text-sm text-slate-500 mb-4">You need to log in or create an account to accept this invitation.</p>
+              <p className="text-sm text-[#666D7C] mb-4">Sign in or create an account to accept this workspace invitation.</p>
               <button type="button" 
                 onClick={handleLoginToAccept}
-                className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-md transition-all active:scale-[0.98]"
+                className="w-full min-h-[44px] py-3 bg-[#18181B] hover:bg-[#27272A] text-white font-semibold rounded-[10px] transition-colors cursor-pointer"
               >
                 Log In or Sign Up
               </button>
             </div>
           ) : (
-            <div className="space-y-3">
-              <p className="text-sm text-slate-500 mb-4">Logged in as <b>{currentUser?.email}</b></p>
+            <div className="space-y-2.5">
+              <p className="text-sm text-[#666D7C] mb-4">Signed in as <b className="text-[#14151A]">{currentUser?.email}</b></p>
               <button type="button" 
                 onClick={() => handleAccept()}
-                className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-md transition-all active:scale-[0.98]"
+                className="w-full min-h-[44px] py-3 bg-[#18181B] hover:bg-[#27272A] text-white font-semibold rounded-[10px] transition-colors cursor-pointer"
               >
                 Accept Invitation
               </button>
               <button type="button" 
                 onClick={() => { localStorage.removeItem('pendingInviteToken'); navigate('/dashboard'); }}
-                className="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-all"
+                className="w-full min-h-[44px] py-3 bg-[#F4F5F7] hover:bg-[#ECEEF2] text-[#14151A] font-semibold rounded-[10px] transition-colors cursor-pointer"
               >
                 Cancel
               </button>

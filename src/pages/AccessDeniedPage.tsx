@@ -6,23 +6,23 @@ export function AccessDeniedPage() {
   const navigate = useNavigate();
   
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-slate-800 max-w-md w-full rounded-3xl shadow-xl border border-slate-100 dark:border-slate-700 p-10 text-center">
-        <div className="w-20 h-20 bg-rose-100 dark:bg-rose-900/30 text-rose-500 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-inner">
-          <ShieldOff size={36} strokeWidth={1.5} />
+    <div className="min-h-screen bg-[#F8F9FB] dark:bg-slate-950 flex items-center justify-center p-4">
+      <div className="bg-white dark:bg-slate-900 max-w-md w-full rounded-2xl border border-[#EAECEF] dark:border-slate-800 p-8 text-center">
+        <div className="w-16 h-16 bg-[#FEE2E2] dark:bg-rose-900/30 text-[#DC2626] rounded-2xl flex items-center justify-center mx-auto mb-5">
+          <ShieldOff size={30} strokeWidth={1.75} />
         </div>
         
-        <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white mb-3">
+        <h1 className="text-[20px] font-bold tracking-[-0.02em] text-[#14151A] dark:text-white mb-2.5">
           Access Denied
         </h1>
-        <p className="text-slate-500 dark:text-slate-400 mb-8 leading-relaxed">
+        <p className="text-[13px] text-[#666D7C] dark:text-slate-400 mb-7 leading-relaxed">
           You do not have permission to view this page. 
           If you believe this is a mistake, contact your workspace administrator.
         </p>
         
         <button type="button"
           onClick={() => navigate('/dashboard')}
-          className="w-full inline-flex items-center justify-center gap-2 py-3 px-6 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-md transition-all active:scale-[0.98]"
+          className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-3 px-6 bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] text-white font-semibold text-sm rounded-[10px] transition-colors cursor-pointer"
         >
           <Home size={18} />
           Go to Dashboard

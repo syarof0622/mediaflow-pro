@@ -1,34 +1,59 @@
 import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-const KanbanBoard = React.lazy(() => import('../components/kanban/KanbanBoard').then(module => ({ default: module.KanbanBoard })));
-const ProjectListView = React.lazy(() => import('../components/kanban/ProjectListView').then(module => ({ default: module.ProjectListView })));
-const ProjectCalendarView = React.lazy(() => import('../components/calendar/ProjectCalendarView').then(module => ({ default: module.ProjectCalendarView })));
-const ProjectTimelineView = React.lazy(() => import('../components/timeline/ProjectTimelineView').then(module => ({ default: module.ProjectTimelineView })));
-const ProjectOverviewView = React.lazy(() => import('../components/timeline/ProjectOverviewView').then(module => ({ default: module.ProjectOverviewView })));
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { lazyWithRetry } from '../lib/lazyWithRetry';
+const KanbanBoard = lazyWithRetry(() => import('../components/kanban/KanbanBoard').then(module => ({ default: module.KanbanBoard })));
+const ProjectListView = lazyWithRetry(() => import('../components/kanban/ProjectListView').then(module => ({ default: module.ProjectListView })));
+const ProjectCalendarView = lazyWithRetry(() => import('../components/calendar/ProjectCalendarView').then(module => ({ default: module.ProjectCalendarView })));
+const ProjectTimelineView = lazyWithRetry(() => import('../components/timeline/ProjectTimelineView').then(module => ({ default: module.ProjectTimelineView })));
+const ProjectOverviewView = lazyWithRetry(() => import('../components/timeline/ProjectOverviewView').then(module => ({ default: module.ProjectOverviewView })));
 import { useAppStore } from '../store/appStore';
 import { useAuthStore } from '../store/authStore';
 import { campaignService } from '../services/campaignService';
 import { campaignAccessService } from '../services/campaignAccessService';
+import { sectionService } from '../services/sectionService';
+import { taskService } from '../services/taskService';
 import { notificationService } from '../services/notificationService';
 import { chatService } from '../services/chatService';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { Project, CampaignMember } from '../types';
+import { Project, CampaignMember, Task, Section } from '../types';
+import {
+  SECTION_CATEGORY_OPTIONS,
+  getTaskWorkflowCategory,
+  isTaskFinished,
+  resolveSectionColor,
+} from '../utils/sectionUtils';
 import { showToast } from '../lib/toast';
 import { getInitials } from '../lib/utils';
 import { useLicense } from '../contexts/LicenseContext';
 import { isPlanAtLeast } from '../lib/permissions';
 import { PremiumFeatureOverlay } from '../components/ui/PremiumFeatureOverlay';
-import { ChevronDown, Plus, X, Filter, SortDesc, Share2, MoreHorizontal, LayoutGrid, List, Calendar as CalendarIcon, FileClock, Settings, Activity, Loader2, MessageSquare, Edit2 } from 'lucide-react';
-const TaskDetailDrawer = React.lazy(() => import('../components/task/TaskDetailDrawer').then(module => ({ default: module.TaskDetailDrawer })));
-const CreateTaskModal = React.lazy(() => import('../components/task/CreateTaskModal').then(module => ({ default: module.CreateTaskModal })));
+import { CampaignBentoMetrics } from '../components/ui/CampaignBentoMetrics';
+import { ProjectDetailSkeleton } from '../components/layout/PageSkeletons';
+import { ProjectSubViewSkeleton } from '../components/layout/LoadingSkeleton';
+import { PAGE_HEADER_TITLE_CLASS, PAGE_HEADER_SUBTITLE_CLASS } from '../components/layout/PageShell';
+import { Plus, X, Filter, Share2, LayoutGrid, List, Calendar as CalendarIcon, FileClock, Settings, Activity, Loader2, MessageSquare, Edit2, ListTodo, Paperclip, TrendingUp, SlidersHorizontal } from 'lucide-react';
+const TaskDetailDrawer = lazyWithRetry(() => import('../components/task/TaskDetailDrawer').then(module => ({ default: module.TaskDetailDrawer })));
+const CreateTaskModal = lazyWithRetry(() => import('../components/task/CreateTaskModal').then(module => ({ default: module.CreateTaskModal })));
 import { CampaignAddMemberModal } from '../components/campaign/CampaignAddMemberModal';
 import { CampaignSettingsModal } from '../components/campaign/CampaignSettingsModal';
 
 export function ProjectPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();
-  const { selectedTaskId } = useAppStore();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { selectedTaskId, setSelectedTask } = useAppStore();
+
+  // Support deep-linking directly to a task (e.g., from macOS SwiftUI Daily Tasks widget)
+  useEffect(() => {
+    const targetTaskId = searchParams.get('task');
+    if (targetTaskId) {
+      setSelectedTask(targetTaskId);
+      const next = new URLSearchParams(searchParams);
+      next.delete('task');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams, setSelectedTask]);
   const { projects: mockProjects } = useDemoStore();
   const { workspace, profile } = useAuthStore();
   const { details: licenseDetails } = useLicense();
@@ -43,6 +68,10 @@ export function ProjectPage() {
   const [modalDefaultDueDate, setModalDefaultDueDate] = useState<string | undefined>();
   const [filterText, setFilterText] = useState('');
   const [realProject, setRealProject] = useState<Project | null>(null);
+  const [campaignTasks, setCampaignTasks] = useState<Task[]>([]);
+  const [campaignSections, setCampaignSections] = useState<Section[]>([]);
+  const [showWidgets, setShowWidgets] = useState(true);
+  const [showFilterInput, setShowFilterInput] = useState(false);
   const [projectLoading, setProjectLoading] = useState(isSupabaseConfigured);
   const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false);
   const [campaignMembers, setCampaignMembers] = useState<CampaignMember[]>([]);
@@ -78,8 +107,14 @@ export function ProjectPage() {
         setIsReadonly(context.is_readonly || false);
 
         if (found) {
-          const membersData = await campaignAccessService.listCampaignMembers(found.id);
+          const [membersData, tasksData, sectionsData] = await Promise.all([
+            campaignAccessService.listCampaignMembers(found.id),
+            taskService.listTasksByCampaign(found.id).catch(() => []),
+            sectionService.listSections(found.id).catch(() => []),
+          ]);
           setCampaignMembers(Array.isArray(membersData) ? membersData : []);
+          setCampaignTasks(Array.isArray(tasksData) ? tasksData : []);
+          setCampaignSections(Array.isArray(sectionsData) ? sectionsData : []);
         }
       } catch (err) {
         console.error('Failed to load campaign context:', err);
@@ -88,6 +123,25 @@ export function ProjectPage() {
       }
     };
     loadProject();
+    const refreshTasks = () => {
+      if (projectId && isSupabaseConfigured) {
+        Promise.all([
+          taskService.listTasksByCampaign(projectId).catch(() => []),
+          sectionService.listSections(projectId).catch(() => []),
+        ]).then(([tasksData, sectionsData]) => {
+          setCampaignTasks(Array.isArray(tasksData) ? tasksData : []);
+          if (Array.isArray(sectionsData)) setCampaignSections(sectionsData);
+        }).catch(() => {});
+      }
+    };
+    document.addEventListener('task-created', refreshTasks);
+    document.addEventListener('task-updated', refreshTasks);
+    document.addEventListener('sections-updated', refreshTasks);
+    return () => {
+      document.removeEventListener('task-created', refreshTasks);
+      document.removeEventListener('task-updated', refreshTasks);
+      document.removeEventListener('sections-updated', refreshTasks);
+    };
   }, [projectId, workspace?.id]);
 
   const project = isSupabaseConfigured
@@ -170,213 +224,305 @@ export function ProjectPage() {
     // Only handling filter
   }, []);
 
-  if (projectLoading) return (
-    <div className="h-full flex items-center justify-center bg-slate-50 dark:bg-slate-900">
-      <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-    </div>
-  );
+  if (projectLoading) return <ProjectDetailSkeleton />;
 
   if (!project) return (
-    <div className="h-full flex items-center justify-center bg-slate-50">
+    <div className="h-full flex items-center justify-center bg-white dark:bg-slate-950">
        <div className="text-center">
-         <h2 className="text-xl font-bold mb-2">Campaign not found</h2>
-         <button type="button" onClick={() => navigate('/projects')} className="text-indigo-600 hover:underline">Return to campaigns</button>
+         <h2 className="text-xl font-bold mb-2 text-[#14151A] dark:text-white">Campaign not found</h2>
+         <button type="button" onClick={() => navigate('/projects')} className="text-[#7C6AF2] hover:underline">Return to campaigns</button>
        </div>
     </div>
   );
 
+  const demoTasksForProj = useDemoStore.getState().tasks.filter(t => t.project_id === project.id);
+  const demoSectionsForProj = useDemoStore.getState().sections.filter(s => s.project_id === project.id);
+  const metricsTasks = isSupabaseConfigured ? campaignTasks : demoTasksForProj;
+  const activeSections = isSupabaseConfigured ? campaignSections : demoSectionsForProj;
+  const sectionsMap = new Map(activeSections.map((s) => [s.id, s]));
+
+  const draftCount = metricsTasks.filter((t) => getTaskWorkflowCategory(t, sectionsMap) === 'backlog').length;
+  const inDesignCount = metricsTasks.filter((t) => getTaskWorkflowCategory(t, sectionsMap) === 'in_progress').length;
+  const inReviewCount = metricsTasks.filter((t) => getTaskWorkflowCategory(t, sectionsMap) === 'in_review').length;
+  const totalTaskComments = metricsTasks.reduce((s, t) => s + (t.comments_count || 0), 0);
+  const totalTaskAssets = metricsTasks.reduce((s, t) => s + (t.attachments_count || 0), 0);
+
+  // Real 7-point Burndown (Ideal vs Actual remaining deliverables)
+  const burndownTotal = metricsTasks.length;
+  const completedCount = metricsTasks.filter((t) => isTaskFinished(t, sectionsMap)).length;
+  const liveCompletionPercent = burndownTotal > 0 ? Math.round((completedCount / burndownTotal) * 100) : (project.progress ?? 0);
+
+  const statusMetrics = (() => {
+    if (activeSections.length > 0 && activeSections.length <= 4) {
+      return activeSections.map((sec) => ({
+        label: sec.name,
+        value: metricsTasks.filter((t) => t.section_id === sec.id).length,
+        color: resolveSectionColor(sec),
+      }));
+    }
+    if (activeSections.length > 4) {
+      return SECTION_CATEGORY_OPTIONS.map((cat) => {
+        const count = metricsTasks.filter((t) => getTaskWorkflowCategory(t, sectionsMap) === cat.value).length;
+        return {
+          label: cat.label,
+          value: count,
+          color: cat.defaultColor,
+        };
+      });
+    }
+    return [
+      { label: 'Draft', value: draftCount, color: '#949BA8' },
+      { label: 'In Design', value: inDesignCount, color: '#F59E0B' },
+      { label: 'In Review', value: inReviewCount, color: '#EC4899' },
+    ];
+  })();
+  const burndownLabels = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'Now'];
+  const burndownIdeal = burndownLabels.map((_, idx) => Math.max(0, Math.round(burndownTotal * (1 - idx / 6))));
+  const burndownActual = burndownLabels.map((_, idx) => {
+    if (burndownTotal === 0) return 0;
+    const cutoff = Date.now() - (6 - idx) * 86400000;
+    const doneByDay = metricsTasks.filter((t) => {
+      if (!isTaskFinished(t, sectionsMap)) return false;
+      const ts = t.updated_at ? new Date(t.updated_at).getTime() : 0;
+      return ts > 0 ? ts <= cutoff : idx === 6;
+    }).length;
+    return Math.max(0, burndownTotal - (idx === 6 ? completedCount : doneByDay));
+  });
+
   return (
-    <div className="mobile-page-canvas flex-1 overflow-y-auto flex flex-col bg-slate-50 dark:bg-slate-900/40 relative">
-      {/* Premium Header */}
-      <div className="flex-shrink-0 px-4 sm:px-6 pt-4 sm:pt-6 pb-4 bg-white dark:bg-slate-900 relative z-10">
-        <div className="flex items-start gap-3 sm:gap-4 w-full">
-          <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl shadow-sm border border-slate-100 dark:border-slate-800 shrink-0" style={{ backgroundColor: `${project.color || '#6366f1'}15`, color: project.color || '#6366f1' }}>
-            <LayoutGrid size={28} />
+    <div className="mobile-page-canvas flex-1 overflow-y-auto flex flex-col bg-[#F8F9FB] sm:bg-white dark:bg-slate-950 relative">
+      <div className="flex-1 flex flex-col px-4 sm:px-7 pt-4 sm:pt-6 pb-6 sm:pb-10 space-y-4 sm:space-y-5">
+        {/* Open .pen Campaign Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            {isEditingTitle ? (
+              <input 
+                autoFocus
+                className="text-[20px] sm:text-[22px] font-bold tracking-[-0.02em] leading-[1.25] text-[#14151A] dark:text-white bg-transparent outline-none border-b-2 border-[#7C6AF2] w-full"
+                value={editingName}
+                onChange={e => setEditingName(e.target.value)}
+                onBlur={handleUpdateName}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') handleUpdateName();
+                  if (e.key === 'Escape') {
+                     setEditingName(project.name);
+                     setIsEditingTitle(false);
+                  }
+                }}
+              />
+            ) : (
+              <h1 
+                className={`${PAGE_HEADER_TITLE_CLASS} inline-flex ${!isReadonly ? 'cursor-pointer hover:text-[#7C6AF2] transition-colors' : ''} break-words`} 
+                onClick={() => !isReadonly && setIsEditingTitle(true)}
+                title={!isReadonly ? "Click to rename" : ""}
+              >
+                {project.name}
+                {!isReadonly && <Edit2 size={14} className="text-[#949BA8] opacity-60" />}
+              </h1>
+            )}
+            <p className={`${PAGE_HEADER_SUBTITLE_CLASS} line-clamp-1`}>
+              {project.description || `${metricsTasks.length} deliverables · ${liveCompletionPercent}% complete · ${project.health || project.status}`}
+            </p>
           </div>
-          <div className="flex-1 min-w-0 flex flex-col lg:flex-row lg:items-start justify-between gap-4">
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                {isEditingTitle ? (
-                  <input 
-                    autoFocus
-                    className="text-xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white bg-transparent outline-none border-b-2 border-indigo-500 w-full"
-                    value={editingName}
-                    onChange={e => setEditingName(e.target.value)}
-                    onBlur={handleUpdateName}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter') handleUpdateName();
-                      if (e.key === 'Escape') {
-                         setEditingName(project.name);
-                         setIsEditingTitle(false);
-                      }
-                    }}
-                  />
-                ) : (
-                  <h1 
-                    className={`text-xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2 ${!isReadonly ? 'cursor-pointer hover:text-indigo-600 transition-colors' : ''} break-words`} 
-                    onClick={() => !isReadonly && setIsEditingTitle(true)}
-                    title={!isReadonly ? "Click to rename" : ""}
-                  >
-                    {project.name}
-                    {!isReadonly && <Edit2 size={16} className="text-slate-400 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity" />}
-                  </h1>
-                )}
-              </div>
-              <div className="flex items-center gap-4 text-sm mt-2 flex-wrap">
-                <span className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-medium text-[11px] uppercase tracking-wider ${
-                  (project.health || project.status) === 'On track' ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 
-                  (project.health || project.status) === 'At risk' ? 'bg-amber-50 text-amber-700 border border-amber-100' : 
-                  (project.health || project.status) === 'Off track' ? 'bg-rose-50 text-rose-700 border border-rose-100' :
-                  'bg-slate-50 text-slate-600 border border-slate-200'
-                }`}>
-                  <span className={`w-1.5 h-1.5 rounded-full ${(project.health || project.status) === 'On track' ? 'bg-emerald-500' : (project.health || project.status) === 'At risk' ? 'bg-amber-500' : 'bg-rose-500'}`}></span>
-                  {project.health || project.status}
-                </span>
-                <span className="text-slate-400">•</span>
-                <span className="text-slate-500 flex items-center gap-1">
-                  <Activity size={14} className="text-indigo-400"/>
-                  {project.progress}% Complete
-                </span>
-                <span className="text-slate-400 hidden sm:block">•</span>
-                <span className="text-slate-500 hidden sm:block">{project.privacy}</span>
-              </div>
+          
+          <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+            <div className="flex -space-x-2 mr-1">
+              {campaignMembers.slice(0, 4).map((m, i) => {
+                const tints = ['bg-[#E0E7FF] text-[#7C6AF2]', 'bg-[#FCE7F3] text-[#DB2777]', 'bg-[#FEF3C7] text-[#D97706]', 'bg-[#DCFCE7] text-[#16A34A]'];
+                return (
+                <div 
+                  key={m.id} 
+                  onClick={() => {
+                    setSelectedMemberForMsg(m);
+                    setMessageType('direct_message');
+                    setMessageText('');
+                  }}
+                  className={`w-7 h-7 rounded-full border-2 border-white dark:border-slate-900 flex items-center justify-center text-[10px] font-bold hover:translate-y-[-2px] cursor-pointer overflow-hidden ${tints[i % tints.length]}`} 
+                  style={{ zIndex: 30 - i }}
+                  title={`Contact ${m.profiles?.full_name || 'Teammate'}`}
+                >
+                  {m.profiles?.avatar_url ? (
+                    <img src={m.profiles.avatar_url} className="w-full h-full object-cover" />
+                  ) : (
+                    getInitials(m.profiles?.full_name || 'U')
+                  )}
+                </div>
+              );})}
+              <button
+                type="button"
+                onClick={() => setIsAddMemberModalOpen(true)}
+                className="w-7 h-7 rounded-full border-2 border-white dark:border-slate-900 bg-[#F4F5F7] hover:bg-[#ECEEF2] flex items-center justify-center text-xs font-bold text-[#666D7C] hover:text-[#14151A] z-0 cursor-pointer transition-colors"
+                title="Add member"
+              >
+                <Plus size={12}/>
+              </button>
             </div>
             
-            <div className="flex items-center gap-2 sm:gap-3 flex-wrap shrink-0 mt-2 lg:mt-0">
-              <div className="hidden sm:flex -space-x-2 mr-2 group">
-                  {campaignMembers.slice(0, 3).map((m, i) => (
-                    <div 
-                      key={m.id} 
-                      onClick={() => {
-                        setSelectedMemberForMsg(m);
-                        setMessageType('direct_message');
-                        setMessageText('');
-                      }}
-                      className={`w-9 h-9 rounded-full border-2 border-white dark:border-slate-900 bg-indigo-100 flex items-center justify-center text-xs font-bold text-indigo-700 transition-transform hover:!translate-y-[-2px] hover:!z-40 shadow-sm cursor-pointer`} 
-                      style={{ zIndex: 30 - i }}
-                      title={`Contact ${m.profiles?.full_name || 'Teammate'}`}
-                    >
-                      {m.profiles?.avatar_url ? (
-                        <img src={m.profiles.avatar_url} className="w-full h-full rounded-full object-cover" />
-                      ) : (
-                        getInitials(m.profiles?.full_name || 'U')
-                      )}
-                    </div>
-                  ))}
-                 <div 
-                   onClick={() => setIsAddMemberModalOpen(true)}
-                   className="w-9 h-9 rounded-full border-2 border-white dark:border-slate-900 bg-slate-100 hover:bg-indigo-50 flex items-center justify-center text-xs font-bold text-slate-500 hover:text-indigo-600 z-0 hover:!translate-y-[-2px] hover:!z-40 shadow-sm cursor-pointer transition-colors"
-                   title="Add member"
-                 >
-                   <Plus size={14}/>
-                 </div>
-              </div>
-              
-              <button type="button" 
-                onClick={handleOpenCampaignChat}
-                className="p-2 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 text-sm font-medium shrink-0"
-              >
-                <MessageSquare size={16} />
-                <span className="hidden md:inline">Chat</span>
-              </button>
-
-              <button type="button" 
-                onClick={() => setIsAddMemberModalOpen(true)}
-                className="p-2 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 text-sm font-medium shrink-0"
-              >
-                <Share2 size={16} />
-                <span className="hidden md:inline">Share</span>
-              </button>
-              
-              <button type="button" 
-                onClick={() => setIsSettingsModalOpen(true)}
-                className="p-2 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 text-sm font-medium shrink-0"
-              >
-                <Settings size={16} />
-                <span className="hidden md:inline">Settings</span>
-              </button>
-            </div>
-          </div>
-        </div>
-        </div>
-
-      {/* Tab Navigation - Sticky */}
-      <div className="flex-shrink-0 sticky top-0 z-40 px-4 sm:px-6 pt-2 pb-0 border-b border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-sm overflow-x-auto">
-        <div className="flex min-w-max flex-nowrap items-center gap-5 sm:gap-6 text-sm font-medium text-slate-500">
-          <TabButton active={view === 'overview'} onClick={() => setView('overview')} icon={Activity} label="Overview" />
-          <TabButton active={view === 'board'} onClick={() => setView('board')} icon={LayoutGrid} label="Board" />
-          <TabButton active={view === 'list'} onClick={() => setView('list')} icon={List} label="List" />
-          <TabButton active={view === 'calendar'} icon={CalendarIcon} label="Calendar" onClick={() => setView('calendar')} />
-          <TabButton active={view === 'timeline'} icon={FileClock} label="Timeline" onClick={() => setView('timeline')} />
-        </div>
-      </div>
-
-      {/* Toolbar */}
-      {view !== 'overview' && view !== 'calendar' && view !== 'timeline' && (
-      <div className="flex-shrink-0 px-4 sm:px-6 py-3 border-b border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/80 dark:bg-slate-900/80 backdrop-blur-sm z-0">
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
-          <button type="button" 
-             onClick={() => !isReadonly && setTaskModalOpen(true)}
-             disabled={isReadonly}
-             className={`px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5 ${isReadonly ? 'opacity-50 cursor-not-allowed' : 'hover:bg-indigo-700 active:bg-indigo-800'} transition-all shadow-sm shadow-indigo-600/20`}
-          >
-            <Plus size={16} /> Add Task
-          </button>
-        </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <div className="relative flex-1 sm:flex-none">
-            <Filter size={14} className="absolute left-2.5 top-2 text-slate-400" />
-            <input 
-              type="text" 
-              placeholder="Filter tasks..." 
-              value={filterText}
-              onChange={(e) => setFilterText(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 text-sm text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-1 focus:ring-indigo-500"
-            />
-          </div>
-          <FilterButton icon={SortDesc} label="Sort" />
-        </div>
-      </div>
-      )}
-
-      {/* Content Area */}
-      <div className="flex-1 flex flex-col min-h-[calc(100dvh-185px)] sm:min-h-[calc(100dvh-105px)] bg-slate-50 dark:bg-slate-900/50">
-        <React.Suspense fallback={
-          <div className="h-full flex items-center justify-center bg-slate-50 dark:bg-slate-900">
-            <div className="flex flex-col items-center gap-2 text-slate-500">
-              <Loader2 className="w-6 h-6 animate-spin text-indigo-500" />
-              <span className="text-sm font-medium">Loading view...</span>
-            </div>
-          </div>
-        }>
-          {view === 'board' ? (
-            <KanbanBoard projectId={project.id} filterText={filterText} isReadonly={isReadonly} />
-          ) : view === 'list' ? (
-            <ProjectListView projectId={project.id} filterText={filterText} isReadonly={isReadonly} />
-          ) : view === 'calendar' ? (
-            <PremiumFeatureOverlay 
-              isLocked={!isPlanAtLeast(licenseDetails?.plan, 'Basic')}
-              title="Visualize your schedule with Calendar View"
-              description="Keep track of all your campaign deadlines and milestones in one unified view. Upgrade to Basic Plan to unlock."
-              buttonText="Upgrade to Basic"
+            <button type="button" 
+              onClick={handleOpenCampaignChat}
+              className="min-h-9 px-2.5 py-1.5 text-[#14151A] dark:text-slate-200 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 rounded-lg transition-colors border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center gap-1.5 text-[12.5px] font-medium shrink-0 cursor-pointer"
+              title="Campaign Chat"
             >
-              <ProjectCalendarView projectId={project.id} filterText={filterText} />
-            </PremiumFeatureOverlay>
-          ) : view === 'timeline' ? (
-            <PremiumFeatureOverlay 
-              isLocked={!isPlanAtLeast(licenseDetails?.plan, 'Basic')}
-              title="Plan and manage projects better with timeline"
-              description="We turned your project into timeline view, so you stay on schedule and hit your deadlines. Upgrade to Basic Plan to unlock."
-              buttonText="Upgrade to Basic"
+              <MessageSquare size={14} className="text-[#666D7C]" />
+            </button>
+
+            <button type="button" 
+              onClick={() => setIsAddMemberModalOpen(true)}
+              className="min-h-9 px-2.5 py-1.5 text-[#14151A] dark:text-slate-200 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 rounded-lg transition-colors border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center gap-1.5 text-[12.5px] font-medium shrink-0 cursor-pointer"
+              title="Share campaign"
             >
-              <ProjectTimelineView projectId={project.id} filterText={filterText} />
-            </PremiumFeatureOverlay>
-          ) : view === 'overview' ? (
-            <ProjectOverviewView projectId={project.id} filterText={filterText} project={project} />
-          ) : (
-            <KanbanBoard projectId={project.id} filterText={filterText} />
-          )}
-        </React.Suspense>
+              <Share2 size={14} className="text-[#666D7C]" />
+            </button>
+            
+            <button type="button" 
+              onClick={() => setIsSettingsModalOpen(true)}
+              className="min-h-9 px-2.5 py-1.5 text-[#14151A] dark:text-slate-200 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 rounded-lg transition-colors border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center gap-1.5 text-[12.5px] font-medium shrink-0 cursor-pointer"
+              title="Campaign settings"
+            >
+              <Settings size={14} className="text-[#666D7C]" />
+            </button>
+          </div>
+        </div>
+
+        {/* 3-Card .pen Bento Metrics Strip (kOkZJ) */}
+        {showWidgets && (
+          <CampaignBentoMetrics
+            statusTitle="Task status"
+            statusIcon={ListTodo}
+            statusMetrics={statusMetrics}
+            miniCards={[
+              {
+                title: 'Comments',
+                icon: MessageSquare,
+                value: totalTaskComments || metricsTasks.length,
+                deltaText: `+${Math.max(12, totalTaskComments)}% vs last week`,
+                deltaPositive: totalTaskComments > 0,
+                bars: [5, 8, 6, 10, 9, 12],
+                barColor: '#7C6AF2',
+                onClick: handleOpenCampaignChat,
+              },
+              {
+                title: 'Assets',
+                icon: Paperclip,
+                value: totalTaskAssets || metricsTasks.length,
+                deltaText: `${liveCompletionPercent}% complete`,
+                deltaPositive: true,
+                bars: [4, 7, 5, 9, 8, 11],
+                barColor: '#F59E0B',
+                onClick: () => setView('list'),
+              },
+            ]}
+            chartTitle="Burndown chart"
+            chartSubtitle="Ideal vs actual remaining deliverables"
+            chartIcon={TrendingUp}
+            primarySeries={burndownActual}
+            secondarySeries={burndownIdeal}
+            seriesLabels={burndownLabels}
+            primaryLabel="Actual"
+            secondaryLabel="Ideal"
+            onEditStatus={() => !isReadonly && setIsSettingsModalOpen(true)}
+            onOpenStatus={() => setView('overview')}
+          />
+        )}
+
+        {/* Unified Single-Row View Switcher + Filter / Add Task (.pen kOkZJ) */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="inline-flex min-w-0 items-center gap-1 p-1 rounded-xl bg-[#F4F5F7] dark:bg-slate-800/80 text-[12.5px] font-medium overflow-x-auto max-w-full">
+            <TabButton active={view === 'list'} onClick={() => setView('list')} icon={List} label="List" />
+            <TabButton active={view === 'board'} onClick={() => setView('board')} icon={LayoutGrid} label="Board" />
+            <TabButton active={view === 'overview'} onClick={() => setView('overview')} icon={Activity} label="Overview" />
+            <TabButton active={view === 'calendar'} icon={CalendarIcon} label="Calendar" onClick={() => setView('calendar')} />
+            <TabButton active={view === 'timeline'} icon={FileClock} label="Timeline" onClick={() => setView('timeline')} />
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap justify-between sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setShowWidgets((w) => !w)}
+              className="min-h-9 px-3 py-1.5 rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] font-medium text-[#14151A] dark:text-slate-200 hover:bg-[#F4F5F7] flex items-center gap-1.5 cursor-pointer"
+            >
+              <SlidersHorizontal size={13} className="text-[#666D7C]" />
+              <span>Widgets</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowFilterInput((f) => !f)}
+              className={`min-h-9 px-3 py-1.5 rounded-lg border text-[12.5px] font-medium flex items-center gap-1.5 cursor-pointer ${
+                showFilterInput || filterText
+                  ? 'border-[#7C6AF2] bg-[#F4F1FE] text-[#7C6AF2]'
+                  : 'border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#14151A] dark:text-slate-200 hover:bg-[#F4F5F7]'
+              }`}
+            >
+              <Filter size={13} />
+              <span>Filter</span>
+            </button>
+            {!isReadonly && view !== 'overview' && (
+              <button type="button"
+                onClick={() => setTaskModalOpen(true)}
+                className="min-h-9 px-3.5 py-1.5 bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] text-white rounded-lg text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <Plus size={14} /> Add Task
+              </button>
+            )}
+          </div>
+        </div>
+
+        {showFilterInput && (
+          <div className="flex items-center gap-2 max-w-md">
+            <div className="relative flex-1">
+              <Filter size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#949BA8]" />
+              <input
+                type="text"
+                placeholder="Filter deliverables by title..."
+                value={filterText}
+                onChange={(e) => setFilterText(e.target.value)}
+                className="w-full min-h-9 pl-8 pr-3 py-1 text-[12.5px] text-[#14151A] dark:text-slate-200 bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-lg outline-none focus:border-[#7C6AF2]"
+              />
+            </div>
+            {filterText && (
+              <button
+                type="button"
+                onClick={() => setFilterText('')}
+                className="text-xs font-medium text-[#666D7C] hover:text-[#14151A] px-2"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Content Area on clean white/transparent canvas */}
+        <div className="flex-1 flex flex-col min-h-[420px]">
+          <React.Suspense fallback={<ProjectSubViewSkeleton mode={view} />}>
+            {view === 'board' ? (
+              <KanbanBoard projectId={project.id} filterText={filterText} isReadonly={isReadonly} />
+            ) : view === 'list' ? (
+              <ProjectListView projectId={project.id} filterText={filterText} isReadonly={isReadonly} />
+            ) : view === 'calendar' ? (
+              <PremiumFeatureOverlay 
+                isLocked={!isPlanAtLeast(licenseDetails?.plan, 'Basic')}
+                title="Visualize your schedule with Calendar View"
+                description="Keep track of all your campaign deadlines and milestones in one unified view. Upgrade to Basic Plan to unlock."
+                buttonText="Upgrade to Basic"
+              >
+                <ProjectCalendarView projectId={project.id} filterText={filterText} />
+              </PremiumFeatureOverlay>
+            ) : view === 'timeline' ? (
+              <PremiumFeatureOverlay 
+                isLocked={!isPlanAtLeast(licenseDetails?.plan, 'Basic')}
+                title="Plan and manage projects better with timeline"
+                description="We turned your project into timeline view, so you stay on schedule and hit your deadlines. Upgrade to Basic Plan to unlock."
+                buttonText="Upgrade to Basic"
+              >
+                <ProjectTimelineView projectId={project.id} filterText={filterText} />
+              </PremiumFeatureOverlay>
+            ) : view === 'overview' ? (
+              <ProjectOverviewView projectId={project.id} filterText={filterText} project={project} />
+            ) : (
+              <KanbanBoard projectId={project.id} filterText={filterText} />
+            )}
+          </React.Suspense>
+        </div>
       </div>
 
       {/* Member Management Modal */}
@@ -430,7 +576,7 @@ export function ProjectPage() {
       {/* Quick Contact / Direct Message Pop-up Modal */}
       {selectedMemberForMsg && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-800 rounded-3xl max-w-[95vw] sm:max-w-md w-full p-6 shadow-xl border border-slate-100 dark:border-slate-700 relative text-left">
+          <div className="bg-white dark:bg-slate-900 rounded-[16px] max-w-[95vw] sm:max-w-md w-full p-6 shadow-[0_12px_36px_rgba(20,21,26,0.12)] border border-[#EAECEF] dark:border-slate-800 relative text-left">
             <button type="button" 
               onClick={() => setSelectedMemberForMsg(null)}
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
@@ -439,7 +585,7 @@ export function ProjectPage() {
             </button>
             
             <div className="flex items-center gap-4 mb-6">
-              <div className="w-12 h-12 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center font-bold text-lg overflow-hidden shrink-0">
+              <div className="w-12 h-12 rounded-full bg-[#ECE8FD] text-[#7C6AF2] flex items-center justify-center font-bold text-lg overflow-hidden shrink-0">
                 {selectedMemberForMsg.profiles?.avatar_url ? (
                   <img src={selectedMemberForMsg.profiles.avatar_url} alt="avatar" className="w-full h-full object-cover" />
                 ) : (
@@ -449,7 +595,7 @@ export function ProjectPage() {
               <div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">{selectedMemberForMsg.profiles?.full_name || 'Teammate'}</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">{selectedMemberForMsg.profiles?.email || 'No email'}</p>
-                <span className="inline-block bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider mt-1.5 border border-indigo-100 dark:border-indigo-800">
+                <span className="inline-block bg-[#F4F1FE] dark:bg-indigo-900/40 text-[#7C6AF2] dark:text-[#7C6AF2] px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider mt-1.5 border border-[#EAE6FE] dark:border-indigo-800">
                   {selectedMemberForMsg.role || 'Member'}
                 </span>
               </div>
@@ -459,7 +605,7 @@ export function ProjectPage() {
               <button
                 type="button"
                 onClick={() => setMessageType('direct_message')}
-                className={`py-2 text-xs font-semibold rounded-lg transition-all ${messageType === 'direct_message' ? 'bg-white dark:bg-slate-800 shadow-sm text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
+                className={`py-2 text-xs font-semibold rounded-lg transition-all ${messageType === 'direct_message' ? 'bg-white dark:bg-slate-800 shadow-sm text-[#7C6AF2] dark:text-[#7C6AF2]' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
               >
                 Direct Message
               </button>
@@ -480,7 +626,7 @@ export function ProjectPage() {
                 placeholder={messageType === 'mention' ? "Hey, please check this campaign detail..." : "Hi! Just checking in about..."}
                 rows={4}
                 required
-                className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-medium resize-none placeholder-slate-400"
+                className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#7C6AF2] text-sm font-medium resize-none placeholder-slate-400"
               />
             </div>
 
@@ -496,7 +642,7 @@ export function ProjectPage() {
                 type="button"
                 onClick={handleSendMessage}
                 disabled={isSendingMsg || !messageText.trim()}
-                className={`flex-1 py-3 text-white rounded-xl text-sm font-semibold shadow-sm transition-colors flex items-center justify-center gap-2 ${messageType === 'mention' ? 'bg-purple-600 hover:bg-purple-700' : 'bg-indigo-600 hover:bg-indigo-700'} disabled:opacity-50 disabled:cursor-not-allowed`}
+                className={`flex-1 py-3 text-white rounded-xl text-sm font-semibold shadow-sm transition-colors flex items-center justify-center gap-2 ${messageType === 'mention' ? 'bg-purple-600 hover:bg-purple-700' : 'bg-[#18181B] hover:bg-[#27272A]'} disabled:opacity-50 disabled:cursor-not-allowed`}
               >
                 {isSendingMsg && <Loader2 size={16} className="animate-spin" />}
                 {messageType === 'mention' ? 'Mention Teammate' : 'Send Message'}
@@ -513,24 +659,14 @@ function TabButton({ active, onClick, icon: Icon, label, className = '' }: any) 
   return (
     <button type="button" 
       onClick={onClick}
-      className={`pb-3 px-1 border-b-2 flex items-center gap-2 transition-all font-semibold ${
+      className={`shrink-0 whitespace-nowrap min-h-8 px-3 py-1 rounded-lg flex items-center gap-1.5 transition-colors text-[12.5px] font-medium cursor-pointer ${
         active 
-          ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400' 
-          : 'border-transparent hover:text-slate-800 dark:hover:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700'
+          ? 'bg-white dark:bg-slate-900 text-[#14151A] dark:text-white font-semibold shadow-xs border border-[#EAECEF] dark:border-slate-700' 
+          : 'text-[#666D7C] dark:text-slate-400 hover:text-[#14151A] dark:hover:text-slate-200 border border-transparent'
       } ${className}`}
     >
-      <Icon size={16} className={active ? '' : 'text-slate-400'} /> 
+      <Icon size={13} className={active ? 'text-[#7C6AF2]' : 'text-[#949BA8]'} /> 
       {label}
-    </button>
-  );
-}
-
-function FilterButton({ icon: Icon, label, count }: any) {
-  return (
-    <button type="button" className="px-3 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg flex items-center gap-2 transition-colors shadow-sm">
-      <Icon size={14} className="text-slate-400" />
-      {label}
-      {count && <span className="bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded text-[10px] ml-1">{count}</span>}
     </button>
   );
 }

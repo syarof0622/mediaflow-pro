@@ -1,3 +1,4 @@
+import { CustomSelect } from '../ui/CustomSelect';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAppStore } from '../../store/appStore';
 import { useAuthStore } from '../../store/authStore';
@@ -40,6 +41,7 @@ import {
 } from 'lucide-react';
 import { showToast } from '../../lib/toast';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { ProjectSubViewSkeleton } from '../layout/LoadingSkeleton';
 
 interface ProjectTimelineViewProps {
   projectId: string;
@@ -55,8 +57,8 @@ interface DependencyRelation {
 const getPriorityColor = (priority: string) => {
   switch (priority) {
     case 'Urgent': return 'bg-rose-500 dark:bg-rose-600 text-white';
-    case 'High': return 'bg-amber-500 dark:bg-amber-600 text-white';
-    case 'Medium': return 'bg-indigo-600 text-white';
+    case 'High': return 'bg-[#F59E0B] dark:bg-amber-600 text-white';
+    case 'Medium': return 'bg-[#7C6AF2] text-white';
     default: return 'bg-slate-400 dark:bg-slate-600 text-white';
   }
 };
@@ -76,8 +78,10 @@ export function ProjectTimelineView({ projectId, filterText = '' }: ProjectTimel
   const [timelineStartDate, setTimelineStartDate] = useState(subDays(startOfDay(new Date()), 5));
   const [timelineEndDate, setTimelineEndDate] = useState(addDays(startOfDay(new Date()), 25));
   
-  // Collapsible Task Sidebar
-  const [isSidebarOpen, setSidebarOpen] = useState(true);
+  // Collapsible Task Sidebar (collapsed by default on narrow mobile so Gantt has full width)
+  const [isSidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 640 : true
+  );
   
   // Dependency creation form
   const [isDepPanelOpen, setDepPanelOpen] = useState(false);
@@ -396,22 +400,17 @@ export function ProjectTimelineView({ projectId, filterText = '' }: ProjectTimel
   }, [dependencies, timelineTasks]);
 
   if (isLoading) {
-    return (
-      <div className="flex-1 h-full flex flex-col items-center justify-center p-8 bg-slate-50 dark:bg-slate-900/50">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-600 mb-4" />
-        <p className="text-slate-500 font-medium text-sm">Loading timeline board...</p>
-      </div>
-    );
+    return <ProjectSubViewSkeleton mode="timeline" label="Loading timeline board..." />;
   }
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-white dark:bg-slate-900 overflow-hidden relative">
       
       {/* Timeline Control Bar */}
-      <div className="flex-shrink-0 px-6 py-4 border-b border-slate-100 dark:border-slate-800/80 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-4 z-20">
+      <div className="flex-shrink-0 px-3 sm:px-6 py-3 sm:py-4 border-b border-slate-100 dark:border-slate-800/80 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 z-20">
         
         {/* Navigation & Zoom */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl shadow-inner">
             <button type="button" 
               onClick={() => scrollTimeline('prev')}
@@ -439,13 +438,13 @@ export function ProjectTimelineView({ projectId, filterText = '' }: ProjectTimel
           <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl shadow-inner">
             <button type="button" 
               onClick={() => handleZoom('day')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${zoomLevel === 'day' ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-white shadow-sm' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${zoomLevel === 'day' ? 'bg-white dark:bg-slate-700 text-[#7C6AF2] dark:text-white shadow-sm' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}
             >
               Day view
             </button>
             <button type="button" 
               onClick={() => handleZoom('week')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${zoomLevel === 'week' ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-white shadow-sm' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${zoomLevel === 'week' ? 'bg-white dark:bg-slate-700 text-[#7C6AF2] dark:text-white shadow-sm' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}
             >
               Week view
             </button>
@@ -458,7 +457,7 @@ export function ProjectTimelineView({ projectId, filterText = '' }: ProjectTimel
             onClick={() => setDepPanelOpen(!isDepPanelOpen)}
             className={`px-4 py-2 border rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 hover:scale-105 active:scale-95 shadow-sm ${
               isDepPanelOpen 
-                ? 'bg-indigo-50 border-indigo-200 text-indigo-600 dark:bg-indigo-950/20 dark:border-indigo-800/40 dark:text-indigo-400' 
+                ? 'bg-[#F4F1FE] border-[#E5DEFC] text-[#7C6AF2] dark:bg-indigo-950/20 dark:border-indigo-800/40 dark:text-[#7C6AF2]' 
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200'
             }`}
           >
@@ -466,15 +465,11 @@ export function ProjectTimelineView({ projectId, filterText = '' }: ProjectTimel
           </button>
           
           <div className="hidden md:flex items-center gap-4 text-xs text-slate-400 font-medium">
-             <div className="flex items-center gap-1.5">
-               <span className="w-3 h-3 rounded bg-indigo-600 block shadow-sm" /> Urgent
-             </div>
-             <div className="flex items-center gap-1.5">
-               <span className="w-3 h-3 rounded bg-indigo-600 block shadow-sm" /> High
-             </div>
-             <div className="flex items-center gap-1.5">
-               <span className="w-3 h-3 rounded bg-indigo-600 block shadow-sm" /> Medium
-             </div>
+             {(['Urgent', 'High', 'Medium', 'Low'] as const).map((priority) => (
+               <div key={priority} className="flex items-center gap-1.5">
+                 <span className={`w-3 h-3 rounded block shadow-sm ${getPriorityColor(priority)}`} /> {priority}
+               </div>
+             ))}
           </div>
         </div>
       </div>
@@ -483,34 +478,34 @@ export function ProjectTimelineView({ projectId, filterText = '' }: ProjectTimel
       {isDepPanelOpen && (
          <div className="flex-shrink-0 bg-slate-50 dark:bg-slate-800/30 border-b border-slate-200 dark:border-slate-800 p-5 z-20 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative animate-in slide-in-from-top duration-200">
            <form onSubmit={handleAddDependency} className="flex flex-wrap items-center gap-4 text-sm font-medium w-full md:w-auto">
-             <span className="text-slate-700 dark:text-slate-300 font-semibold flex items-center gap-1.5"><Sparkles size={16} className="text-indigo-500"/> Link dependencies:</span>
+             <span className="text-slate-700 dark:text-slate-300 font-semibold flex items-center gap-1.5"><Sparkles size={16} className="text-[#7C6AF2]"/> Link dependencies:</span>
              
-             <select 
+             <CustomSelect 
                value={blockingTaskId}
                onChange={e => setBlockingTaskId(e.target.value)}
-               className="px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-1 focus:ring-indigo-500 text-xs text-slate-700 dark:text-slate-200 max-w-xs"
+               className="px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-1 focus:ring-[#7C6AF2] text-xs text-slate-700 dark:text-slate-200 max-w-xs"
                required
              >
                 <option value="">Select Blocking Task...</option>
                 {tasks.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
-             </select>
+             </CustomSelect>
              
              <ArrowRight size={16} className="text-slate-400" />
              
-             <select 
+             <CustomSelect 
                value={blockedTaskId}
                onChange={e => setBlockedTaskId(e.target.value)}
-               className="px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-1 focus:ring-indigo-500 text-xs text-slate-700 dark:text-slate-200 max-w-xs"
+               className="px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-1 focus:ring-[#7C6AF2] text-xs text-slate-700 dark:text-slate-200 max-w-xs"
                required
              >
                 <option value="">Select Blocked Task...</option>
                 {tasks.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
-             </select>
+             </CustomSelect>
 
              <button 
                type="submit"
                disabled={isSavingDep || !blockingTaskId || !blockedTaskId}
-               className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-md shadow-indigo-600/10 transition-all hover:scale-105 active:scale-95 disabled:opacity-50 disabled:scale-100 flex items-center gap-1"
+               className="px-4 py-2 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-xs font-semibold shadow-md shadow-indigo-600/10 transition-all hover:scale-105 active:scale-95 disabled:opacity-50 disabled:scale-100 flex items-center gap-1"
              >
                {isSavingDep ? <Loader2 size={12} className="animate-spin" /> : <Plus size={14} />} Link Tasks
              </button>
@@ -527,7 +522,7 @@ export function ProjectTimelineView({ projectId, filterText = '' }: ProjectTimel
                  return (
                    <div 
                      key={dep.id} 
-                     className="px-2.5 py-1 bg-indigo-50 dark:bg-indigo-950/20 text-indigo-700 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900/30 rounded-lg flex items-center gap-1.5 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-100 dark:hover:bg-rose-950/20 dark:hover:text-rose-400 dark:hover:border-rose-900/30 transition-colors cursor-pointer group"
+                     className="px-2.5 py-1 bg-[#F4F1FE] dark:bg-indigo-950/20 text-[#7C6AF2] dark:text-[#7C6AF2] border border-[#EAE6FE] dark:border-indigo-900/30 rounded-lg flex items-center gap-1.5 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-100 dark:hover:bg-rose-950/20 dark:hover:text-rose-400 dark:hover:border-rose-900/30 transition-colors cursor-pointer group"
                      onClick={() => handleDeleteDependencyClick(dep.id, blockName, blockedName)}
                      title="Click to delete this link"
                    >
@@ -556,11 +551,11 @@ export function ProjectTimelineView({ projectId, filterText = '' }: ProjectTimel
 
         {/* Left Panel: Tasks Sidebar List */}
         {isSidebarOpen && (
-          <div className="w-[300px] border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex-shrink-0 flex flex-col min-h-0 select-none animate-in slide-in-from-left duration-200">
+          <div className="w-[170px] sm:w-[300px] border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex-shrink-0 flex flex-col min-h-0 select-none animate-in slide-in-from-left duration-200">
             {/* Sidebar list headers */}
-            <div className="h-12 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 px-6 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
-              <span>Task List</span>
-              <span>Assignee</span>
+            <div className="h-12 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 pl-10 pr-3 sm:pl-10 sm:pr-6 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
+              <span className="truncate">Task List</span>
+              <span className="hidden sm:inline">Assignee</span>
             </div>
             
             {/* Sidebar list rows */}
@@ -569,9 +564,9 @@ export function ProjectTimelineView({ projectId, filterText = '' }: ProjectTimel
                 <div 
                   key={task.id} 
                   onClick={() => setSelectedTask(task.id)}
-                  className="h-[56px] px-6 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer group transition-colors"
+                  className="h-[56px] px-3 sm:px-6 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer group transition-colors"
                 >
-                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate pr-4 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate pr-4 group-hover:text-[#7C6AF2] dark:group-hover:text-[#7C6AF2] transition-colors">
                     {task.title}
                   </span>
                   
@@ -609,7 +604,7 @@ export function ProjectTimelineView({ projectId, filterText = '' }: ProjectTimel
                     style={{ width: colWidth }}
                     className={`flex flex-col items-center justify-center text-[10px] font-semibold flex-shrink-0 border-r border-slate-100 dark:border-slate-800/60 ${
                       isCurrentDay 
-                        ? 'bg-indigo-50/80 text-indigo-600 dark:bg-indigo-950/20 dark:text-indigo-400 font-bold' 
+                        ? 'bg-[#F4F1FE]/80 text-[#7C6AF2] dark:bg-indigo-950/20 dark:text-[#7C6AF2] font-bold' 
                         : isWeekend 
                           ? 'bg-slate-50 text-slate-400 dark:bg-slate-900/30' 
                           : 'text-slate-500'

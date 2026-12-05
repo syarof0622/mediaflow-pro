@@ -1,3 +1,4 @@
+import { CustomSelect } from '../ui/CustomSelect';
 import React, { useState, useEffect } from 'react';
 import { teamService } from '../../services/teamService';
 import { campaignAccessService } from '../../services/campaignAccessService';
@@ -5,6 +6,7 @@ import { inviteService } from '../../services/inviteService';
 import { getCampaignPermalink } from '../../services/campaignService';
 import { UserProfile, CampaignMember } from '../../types';
 import { showToast } from '../../lib/toast';
+import { getPublicAppOrigin } from '../../lib/runtimeConfig';
 import { profileService } from '../../services/profileService';
 import { X, Search, Loader2, Link, UserPlus, Mail } from 'lucide-react';
 import { getInitials } from '../../lib/utils';
@@ -142,7 +144,7 @@ export function CampaignAddMemberModal({
         role: selectedRole,
         require_login: true
       });
-      const link = `${window.location.origin}/invite/${created.token}`;
+      const link = `${getPublicAppOrigin()}/invite/${created.token}`;
       setGeneratedLink(link);
       try { navigator.clipboard.writeText(link); } catch {}
       showToast.success('Invite link generated and copied!');
@@ -163,7 +165,7 @@ export function CampaignAddMemberModal({
     setIsSaving(true);
     try {
       if (isPublicState) {
-        const link = `${window.location.origin}/share/c/${getCampaignPermalink({ id: campaignId, slug: campaignSlug })}`;
+        const link = `${getPublicAppOrigin()}/share/c/${getCampaignPermalink({ id: campaignId, slug: campaignSlug })}`;
         try { navigator.clipboard.writeText(link); } catch {}
         setViewLinkCopied(true);
         setTimeout(() => setViewLinkCopied(false), 3000);
@@ -177,7 +179,7 @@ export function CampaignAddMemberModal({
         role: 'viewer', // Hardcode viewer for read-only access
         require_login: true
       });
-      const link = `${window.location.origin}/invite/${created.token}`;
+      const link = `${getPublicAppOrigin()}/invite/${created.token}`;
       try { navigator.clipboard.writeText(link); } catch {}
       setViewLinkCopied(true);
       setTimeout(() => setViewLinkCopied(false), 3000);
@@ -199,9 +201,9 @@ export function CampaignAddMemberModal({
       setIsPublicState(newValue);
       if (onTogglePublic) onTogglePublic(newValue);
       showToast.success(newValue ? 'Public link enabled!' : 'Public link disabled!');
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      showToast.error('Failed to update public link settings.');
+      showToast.error(err?.message ? `Failed to update public link settings: ${err.message}` : 'Failed to update public link settings.');
     } finally {
       setIsSaving(false);
     }
@@ -235,7 +237,7 @@ export function CampaignAddMemberModal({
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 dark:border-slate-700">
           <div className="flex items-center gap-2">
-            <UserPlus size={18} className="text-indigo-500" />
+            <UserPlus size={18} className="text-[#7C6AF2]" />
             <h2 className="text-base font-bold text-slate-900 dark:text-white">Campaign Members</h2>
           </div>
           <button type="button" onClick={onClose} className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-slate-400 transition-colors">
@@ -250,7 +252,7 @@ export function CampaignAddMemberModal({
             onClick={() => setActiveTab('add')}
             className={`flex-1 py-2.5 text-xs font-bold border-b-2 text-center transition-colors ${
               activeTab === 'add'
-                ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400'
+                ? 'border-indigo-600 text-[#7C6AF2] dark:text-[#7C6AF2] dark:border-indigo-400'
                 : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
             }`}
           >
@@ -261,7 +263,7 @@ export function CampaignAddMemberModal({
             onClick={() => setActiveTab('current')}
             className={`flex-1 py-2.5 text-xs font-bold border-b-2 text-center transition-colors ${
               activeTab === 'current'
-                ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400'
+                ? 'border-indigo-600 text-[#7C6AF2] dark:text-[#7C6AF2] dark:border-indigo-400'
                 : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
             }`}
           >
@@ -280,21 +282,21 @@ export function CampaignAddMemberModal({
                   value={search}
                   onChange={e => setSearch(e.target.value)}
                   placeholder="Search by name or email..." 
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500 transition-shadow text-slate-800 dark:text-slate-200"
+                  className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#7C6AF2] transition-shadow text-slate-800 dark:text-slate-200"
                 />
               </div>
               <div className="flex items-center justify-between gap-2 text-sm text-slate-600 dark:text-slate-300">
                 <span className="font-medium text-xs">Assign Role:</span>
-                <select 
+                <CustomSelect 
                   value={selectedRole}
                   onChange={(e) => setSelectedRole(e.target.value)}
-                  className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-xs outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[#7C6AF2]"
                 >
                   <option value="editor">Editor (Can edit campaign)</option>
                   <option value="reviewer">Reviewer (Can review tasks)</option>
                   <option value="contributor">Contributor (Can create tasks)</option>
                   <option value="viewer">Viewer (Read-only)</option>
-                </select>
+                </CustomSelect>
               </div>
             </div>
 
@@ -302,7 +304,7 @@ export function CampaignAddMemberModal({
             <div className="px-5 pb-4 max-h-[280px] overflow-y-auto">
               {isLoading ? (
                 <div className="py-10 flex justify-center">
-                  <Loader2 className="w-5 h-5 animate-spin text-indigo-500" />
+                  <Loader2 className="w-5 h-5 animate-spin text-[#7C6AF2]" />
                 </div>
               ) : filtered.length > 0 ? (
                 <div className="space-y-1 mt-1">
@@ -312,7 +314,7 @@ export function CampaignAddMemberModal({
                         {m.avatar_url ? (
                           <img src={m.avatar_url} className="w-8 h-8 rounded-full object-cover flex-shrink-0" />
                         ) : (
-                          <div className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs font-bold flex-shrink-0">
+                          <div className="w-8 h-8 rounded-full bg-[#ECE8FD] text-[#7C6AF2] flex items-center justify-center text-xs font-bold flex-shrink-0">
                             {getInitials(m.full_name || 'U')}
                           </div>
                         )}
@@ -325,7 +327,7 @@ export function CampaignAddMemberModal({
                         type="button"
                         disabled={isSaving} 
                         onClick={() => handleAdd(m.id)} 
-                        className="px-3 py-1.5 bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-800/40 text-indigo-600 font-bold text-xs rounded-lg transition-colors flex-shrink-0 disabled:opacity-50"
+                        className="px-3 py-1.5 bg-[#F4F1FE] dark:bg-indigo-900/30 hover:bg-[#ECE8FD] dark:hover:bg-indigo-800/40 text-[#7C6AF2] font-bold text-xs rounded-lg transition-colors flex-shrink-0 disabled:opacity-50"
                       >
                         {isSaving ? '...' : 'Add'}
                       </button>
@@ -350,7 +352,7 @@ export function CampaignAddMemberModal({
                           type="button"
                           onClick={handleInviteLink} 
                           disabled={isSaving} 
-                          className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl transition-colors inline-flex items-center gap-2 disabled:opacity-50"
+                          className="px-4 py-2.5 bg-[#18181B] hover:bg-[#27272A] text-white font-semibold text-xs rounded-xl transition-colors inline-flex items-center gap-2 disabled:opacity-50"
                         >
                           <Mail size={14} /> Invite via Link
                         </button>
@@ -385,7 +387,7 @@ export function CampaignAddMemberModal({
                       type="button"
                       onClick={handleTogglePublic}
                       disabled={isSaving}
-                      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors disabled:opacity-50 ${isPublicState ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-600'}`}
+                      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors disabled:opacity-50 ${isPublicState ? 'bg-[#7C6AF2]' : 'bg-slate-300 dark:bg-slate-600'}`}
                     >
                       <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${isPublicState ? 'translate-x-5' : 'translate-x-1'}`} />
                     </button>
@@ -437,7 +439,7 @@ export function CampaignAddMemberModal({
                         {m.profiles?.avatar_url ? (
                           <img src={m.profiles.avatar_url} className="w-8 h-8 rounded-full object-cover flex-shrink-0" />
                         ) : (
-                          <div className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs font-bold flex-shrink-0">
+                          <div className="w-8 h-8 rounded-full bg-[#ECE8FD] text-[#7C6AF2] flex items-center justify-center text-xs font-bold flex-shrink-0">
                             {getInitials(m.profiles?.full_name || 'U')}
                           </div>
                         )}

@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 
 const migrations = [
-  ...['050_comprehensive_remediation', '052_professional_campaign_permalinks', '052_workspace_feature_flags'].map(id => ({ id, path: `../supabase/migrations/${id}.sql` })),
+  ...['050_comprehensive_remediation', '052_professional_campaign_permalinks', '052_workspace_feature_flags', '053_delete_account_and_workspace_rpcs', '054_security_hardening'].map(id => ({ id, path: `../supabase/migrations/${id}.sql` })),
 ];
 const targets = [
   '../src/lib/master_schema.sql',

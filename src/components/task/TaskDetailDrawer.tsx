@@ -1,6 +1,7 @@
+import { CustomSelect } from '../ui/CustomSelect';
 import { useDemoStore } from '../../store/demoStore';
 import React, { useEffect, useState, useRef } from 'react';
-import { X, Calendar, User, Tag, AlignLeft, CheckSquare, Paperclip, MessageSquare, Clock, ArrowRight, MoreHorizontal, Maximize2, Minimize2, GitMerge, FileText, Share2, CheckCircle2, Plus, Download, Sparkles, Copy, Printer, Globe, GitBranch, ArrowUpCircle, ClipboardList, CornerUpRight, Megaphone, MonitorPlay, PenTool, Layout, ChevronDown, Link as LinkIcon, Film, Video, Trash2, GripVertical, Youtube, Instagram, Twitter, Facebook, Folder, Loader2 } from 'lucide-react';
+import { X, Calendar, User, Tag, AlignLeft, CheckSquare, Paperclip, MessageSquare, Clock, ArrowRight, MoreHorizontal, Maximize2, Minimize2, GitMerge, FileText, Share2, CheckCircle2, Plus, Download, Sparkles, Copy, Printer, Globe, GitBranch, ArrowUpCircle, ClipboardList, CornerUpRight, Megaphone, MonitorPlay, PenTool, Layout, ChevronDown, ChevronLeft, ChevronRight, Link as LinkIcon, Film, Video, Trash2, GripVertical, Youtube, Instagram, Twitter, Facebook, Folder, Loader2 } from 'lucide-react';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -21,19 +22,28 @@ import { taskService } from '../../services/taskService';
 import { profileService } from '../../services/profileService';
 import { notificationService } from '../../services/notificationService';
 import { campaignService } from '../../services/campaignService';
+import { sectionService } from '../../services/sectionService';
 import { workspaceService } from '../../services/workspaceService';
-import { aiAgentService } from '../../services/aiAgentService';
+import { aiAgentService, getSelectedAiModel, isDeepSeekModel } from '../../services/aiAgentService';
 import { settingsService } from '../../services/settingsService';
+import { storageService } from '../../services/storageService';
 import { CustomDatePickerPopover } from '../ui/CustomDatePicker';
-import { Task, UserProfile } from '../../types';
+import { Task, UserProfile, Section } from '../../types';
+import {
+  resolveSectionColor,
+  resolveSectionCategory,
+  getTaskStatusForSection,
+  isTaskFinished,
+} from '../../utils/sectionUtils';
 import { showToast } from '../../lib/toast';
 import { TaskMediaLink, taskMediaService } from '../../services/taskMediaService';
 import { MediaReviewModal } from './MediaReviewModal';
 import { detectMediaPlatform, fetchUrlTitle } from '../../utils/mediaEmbed';
 import { FilePreviewModal } from '../ui/FilePreviewModal';
-import { SafeImage, SafeThumbnailImage, createThumbnailBlob } from '../ui/SafeImage';
+import { SafeImage, SafeThumbnailImage } from '../ui/SafeImage';
+import { PdfThumbnail } from '../ui/PdfThumbnail';
 
-const ACTIVITY_PAGE_SIZE = 15;
+const ACTIVITY_PAGE_SIZE = 10;
 
 function TaskAttachmentItemCard({
   asset,
@@ -71,45 +81,41 @@ function TaskAttachmentItemCard({
             </span>
           </>
         ) : isPdf ? (
-          <div className="w-full h-full flex flex-col items-center justify-center p-2 relative overflow-hidden bg-rose-50/60 dark:bg-rose-950/20">
-            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 text-[8px] font-black tracking-wider bg-rose-600 text-white rounded-md z-10 uppercase">
-              PDF
-            </span>
-            <div className="w-10 h-13 bg-white dark:bg-slate-800 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center p-1.5 group-hover:scale-105 transition-transform">
-              <FileText size={18} className="text-rose-600 dark:text-rose-400 mb-1" />
-              <div className="w-6 h-0.5 bg-slate-200 dark:bg-slate-700 rounded-full mb-0.5" />
-              <div className="w-4 h-0.5 bg-slate-100 dark:bg-slate-700/60 rounded-full" />
-            </div>
-          </div>
+          <PdfThumbnail
+            fileUrl={asset.file_url}
+            thumbnailUrl={asset.thumbnail_url}
+            fileName={asset.file_name}
+            compact
+          />
         ) : isVideo ? (
-          <div className="w-full h-full flex flex-col items-center justify-center p-2 relative overflow-hidden bg-indigo-50/60 dark:bg-indigo-950/20">
-            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 text-[8px] font-black tracking-wider bg-indigo-600 text-white rounded-md z-10 uppercase">
+          <div className="w-full h-full flex flex-col items-center justify-center p-2 relative overflow-hidden bg-[#F4F1FE] dark:bg-indigo-950/20">
+            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 text-[8px] font-black tracking-wider bg-[#7C6AF2] text-white rounded-md z-10 uppercase">
               {ext || 'MP4'}
             </span>
-            <div className="w-10 h-10 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center justify-center text-indigo-600 dark:text-indigo-400 group-hover:scale-105 transition-transform">
+            <div className="w-10 h-10 bg-white dark:bg-slate-800 rounded-xl border border-[#EAECEF] dark:border-slate-700 flex items-center justify-center text-[#7C6AF2] group-hover:scale-105 transition-transform">
               <Video size={18} />
             </div>
           </div>
         ) : isSpreadsheet ? (
-          <div className="w-full h-full flex flex-col items-center justify-center p-2 relative overflow-hidden bg-emerald-50/60 dark:bg-emerald-950/20">
-            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 text-[8px] font-black tracking-wider bg-emerald-600 text-white rounded-md z-10 uppercase">
+          <div className="w-full h-full flex flex-col items-center justify-center p-2 relative overflow-hidden bg-[#DCFCE7]/50 dark:bg-emerald-950/20">
+            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 text-[8px] font-black tracking-wider bg-[#16A34A] text-white rounded-md z-10 uppercase">
               {ext || 'XLS'}
             </span>
-            <div className="w-10 h-13 bg-white dark:bg-slate-800 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center p-1.5 group-hover:scale-105 transition-transform">
-              <FileText size={18} className="text-emerald-600 dark:text-emerald-400 mb-1" />
-              <div className="w-6 h-0.5 bg-slate-200 dark:bg-slate-700 rounded-full mb-0.5" />
-              <div className="w-4 h-0.5 bg-slate-100 dark:bg-slate-700/60 rounded-full" />
+            <div className="w-10 h-13 bg-white dark:bg-slate-800 rounded-lg border border-[#EAECEF] dark:border-slate-700 flex flex-col items-center justify-center p-1.5 group-hover:scale-105 transition-transform">
+              <FileText size={18} className="text-[#16A34A] mb-1" />
+              <div className="w-6 h-0.5 bg-[#EAECEF] dark:bg-slate-700 rounded-full mb-0.5" />
+              <div className="w-4 h-0.5 bg-[#F4F5F7] dark:bg-slate-700/60 rounded-full" />
             </div>
           </div>
         ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center p-2 relative overflow-hidden bg-slate-100/60 dark:bg-slate-800/40">
-            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 text-[8px] font-black tracking-wider bg-slate-700 text-white rounded-md z-10 uppercase">
+          <div className="w-full h-full flex flex-col items-center justify-center p-2 relative overflow-hidden bg-[#F4F5F7] dark:bg-slate-800/40">
+            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 text-[8px] font-black tracking-wider bg-[#18181B] text-white rounded-md z-10 uppercase">
               {ext || 'DOC'}
             </span>
-            <div className="w-10 h-13 bg-white dark:bg-slate-800 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center p-1.5 group-hover:scale-105 transition-transform">
-              <FileText size={18} className="text-indigo-600 dark:text-indigo-400 mb-1" />
-              <div className="w-6 h-0.5 bg-slate-200 dark:bg-slate-700 rounded-full mb-0.5" />
-              <div className="w-4 h-0.5 bg-slate-100 dark:bg-slate-700/60 rounded-full" />
+            <div className="w-10 h-13 bg-white dark:bg-slate-800 rounded-lg border border-[#EAECEF] dark:border-slate-700 flex flex-col items-center justify-center p-1.5 group-hover:scale-105 transition-transform">
+              <FileText size={18} className="text-[#7C6AF2] mb-1" />
+              <div className="w-6 h-0.5 bg-[#EAECEF] dark:bg-slate-700 rounded-full mb-0.5" />
+              <div className="w-4 h-0.5 bg-[#F4F5F7] dark:bg-slate-700/60 rounded-full" />
             </div>
           </div>
         )}
@@ -191,7 +197,7 @@ function SortableSubtaskItem({ subtask, onToggle, users, editingTitleId, setEdit
         </div>
         <div 
           onClick={() => onToggle(subtask)}
-          className="relative flex items-center justify-center w-5 h-5 rounded-full border border-slate-300 hover:border-indigo-500 cursor-pointer text-white bg-white dark:bg-slate-900 dark:border-slate-600 shrink-0"
+          className="relative flex items-center justify-center w-5 h-5 rounded-full border border-slate-300 hover:border-[#7C6AF2] cursor-pointer text-white bg-white dark:bg-slate-900 dark:border-slate-600 shrink-0"
         >
           {subtask.status === 'Published' && <CheckCircle2 size={20} className="absolute text-emerald-500" />}
         </div>
@@ -213,7 +219,7 @@ function SortableSubtaskItem({ subtask, onToggle, users, editingTitleId, setEdit
                 setEditingTitleId(null);
               } else if (e.key === 'Escape') setEditingTitleId(null);
             }}
-            className="px-1 py-0.5 text-[13px] bg-white rounded border border-indigo-500 outline-none flex-1 focus:ring-0"
+            className="px-1 py-0.5 text-[13px] bg-white rounded border border-[#7C6AF2] outline-none flex-1 focus:ring-0"
             autoFocus
           />
         ) : (
@@ -240,25 +246,25 @@ function SortableSubtaskItem({ subtask, onToggle, users, editingTitleId, setEdit
 
       <div className={`flex items-center gap-2 sm:gap-3 shrink-0 transition-opacity pl-8 sm:pl-0 ${subtaskToDelete?.id === subtask.id ? 'opacity-100' : 'sm:opacity-100 lg:opacity-0 lg:group-hover:opacity-100'}`}>
         <div className="relative flex items-center gap-1.5 px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md cursor-pointer border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-colors">
-            <div className="w-5 h-5 rounded-full border border-dashed border-slate-300 flex items-center justify-center shrink-0 overflow-hidden bg-slate-50 dark:bg-slate-800">
+            <div className="w-5 h-5 rounded-full border border-dashed border-slate-300 dark:border-slate-600 flex items-center justify-center shrink-0 overflow-hidden bg-slate-50 dark:bg-slate-800">
               {(() => {
                 const assignee = users.find((u: any) => u.id === subtask.assignee_id);
                 if (assignee?.avatar_url) return <img src={assignee.avatar_url} className="w-full h-full object-cover"/>;
-                if (assignee) return <span className="text-[9px] font-bold text-slate-600">{assignee.full_name?.substring(0,2)?.toUpperCase()}</span>;
+                if (assignee) return <span className="text-[9px] font-bold text-slate-600 dark:text-slate-200">{assignee.full_name?.substring(0,2)?.toUpperCase()}</span>;
                 return <User size={10} className="text-slate-400"/>;
               })()}
             </div>
             <span className="text-xs text-slate-500 truncate w-14 hidden sm:block">
               {users.find((u: any) => u.id === subtask.assignee_id)?.full_name?.split(' ')[0] || 'Assignee'}
             </span>
-            <select
+            <CustomSelect
               value={subtask.assignee_id || ''}
               onChange={(e) => onUpdate(subtask, { assignee_id: e.target.value })}
               className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
             >
               <option value="">Unassigned</option>
               {users.map((u: any) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
-            </select>
+            </CustomSelect>
         </div>
         <CustomDatePickerPopover
             value={subtask.due_date || null}
@@ -293,12 +299,15 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
   const [mediaAssets, setMediaAssets] = useState<any[]>([]);
   const [dependencies, setDependencies] = useState<any>({ blockedBy: [], blocking: [] });
   const [activityLogs, setActivityLogs] = useState<any[]>([]);
+  const [activityPage, setActivityPage] = useState(1);
+  const [activityTotalCount, setActivityTotalCount] = useState(0);
   const [hasMoreActivity, setHasMoreActivity] = useState(false);
   const [isLoadingMoreActivity, setIsLoadingMoreActivity] = useState(false);
   const [campaignTasks, setCampaignTasks] = useState<Task[]>([]);
   const [subtasks, setSubtasks] = useState<Task[]>([]);
   const [lineage, setLineage] = useState<Task[]>([]);
   const [campaignName, setCampaignName] = useState<string>('');
+  const [campaignSections, setCampaignSections] = useState<Section[]>([]);
   
   // Media Links State
   const [mediaLinks, setMediaLinks] = useState<TaskMediaLink[]>([]);
@@ -433,14 +442,26 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
         setReloadCounter(prev => prev + 1);
       }
     };
+    const handleSectionsUpdated = () => {
+      if (task?.project_id) {
+        sectionService.listSections(task.project_id).then((secs) => setCampaignSections(Array.isArray(secs) ? secs : [])).catch(() => {});
+      }
+    };
     document.addEventListener('task-updated', handleTaskUpdated);
-    return () => document.removeEventListener('task-updated', handleTaskUpdated);
-  }, [taskId]);
+    document.addEventListener('sections-updated', handleSectionsUpdated);
+    return () => {
+      document.removeEventListener('task-updated', handleTaskUpdated);
+      document.removeEventListener('sections-updated', handleSectionsUpdated);
+    };
+  }, [taskId, task?.project_id]);
 
   useEffect(() => {
     if (!taskId) {
       setTask(null);
+      setCampaignSections([]);
       setActivityLogs([]);
+      setActivityPage(1);
+      setActivityTotalCount(0);
       setHasMoreActivity(false);
       return;
     }
@@ -451,7 +472,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
         setTask(foundTask);
         
         // Fetch all related data in parallel
-        const [c, a, d, activityPage, ct, st, lin, ctx, ml] = await Promise.all([
+        const [c, a, d, activityPageRes, ct, st, lin, ctx, ml, secs] = await Promise.all([
           taskService.getTaskComments(taskId),
           taskService.getTaskMediaAssets(taskId),
           taskService.getTaskDependencies(taskId),
@@ -460,19 +481,23 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
           taskService.getSubtasks(taskId),
           taskService.getTaskLineage(taskId),
           campaignService.getCampaignAccessContext(foundTask.project_id).catch(() => null),
-          taskMediaService.getMediaLinksForTask(taskId)
+          taskMediaService.getMediaLinksForTask(taskId),
+          sectionService.listSections(foundTask.project_id).catch(() => [])
         ]);
         
         setComments(c);
         setMediaAssets(a);
         setDependencies(d);
-        setActivityLogs(activityPage.data);
-        setHasMoreActivity(activityPage.hasMore);
+        setActivityLogs(activityPageRes.data);
+        setActivityPage(1);
+        setActivityTotalCount(activityPageRes.total);
+        setHasMoreActivity(activityPageRes.hasMore);
         setCampaignTasks(ct);
         setSubtasks(st);
         setLineage(lin);
         if (ctx?.campaign) setCampaignName(ctx.campaign.name);
         setMediaLinks(ml);
+        setCampaignSections(Array.isArray(secs) ? secs : []);
         
       } catch (err) {
         console.error(err);
@@ -487,6 +512,8 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
 
   useEffect(() => {
     if (taskId) {
+      setActivityFilter('Comments');
+      setActivityPage(1);
       // Use double rAF to ensure the browser has painted the display block/initial state before animating
       requestAnimationFrame(() => {
         requestAnimationFrame(() => setIsOpen(true));
@@ -500,7 +527,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
   const [commentText, setCommentText] = useState('');
   const [localComments, setLocalComments] = useState<any[]>([]);
   const [showDependencies, setShowDependencies] = useState(false);
-  const [activityFilter, setActivityFilter] = useState<'All' | 'Comments'>('All');
+  const [activityFilter, setActivityFilter] = useState<'Comments' | 'All'>('Comments');
   const [isHistoryView, setIsHistoryView] = useState(false);
   const [isLiked, setIsLiked] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -611,30 +638,29 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
 
   const refreshActivityLogs = async () => {
     if (!taskId) return;
-    const activityPage = await taskService.getTaskActivityLogsPage(taskId, 0, ACTIVITY_PAGE_SIZE);
-    setActivityLogs(activityPage.data);
-    setHasMoreActivity(activityPage.hasMore);
+    const activityPageRes = await taskService.getTaskActivityLogsPage(taskId, 0, ACTIVITY_PAGE_SIZE);
+    setActivityLogs(activityPageRes.data);
+    setActivityPage(1);
+    setActivityTotalCount(activityPageRes.total);
+    setHasMoreActivity(activityPageRes.hasMore);
   };
 
-  const loadMoreActivityLogs = async () => {
-    if (!taskId || isLoadingMoreActivity || !hasMoreActivity) return;
+  const goToActivityPage = async (nextPage: number) => {
+    if (!taskId || isLoadingMoreActivity || nextPage < 1) return;
+    const totalPages = Math.max(1, Math.ceil(activityTotalCount / ACTIVITY_PAGE_SIZE));
+    if (nextPage > totalPages) return;
     setIsLoadingMoreActivity(true);
     try {
-      const activityPage = await taskService.getTaskActivityLogsPage(taskId, activityLogs.length, ACTIVITY_PAGE_SIZE);
-      setActivityLogs(prev => [...prev, ...activityPage.data]);
-      setHasMoreActivity(activityPage.hasMore);
+      const offset = (nextPage - 1) * ACTIVITY_PAGE_SIZE;
+      const activityPageRes = await taskService.getTaskActivityLogsPage(taskId, offset, ACTIVITY_PAGE_SIZE);
+      setActivityLogs(activityPageRes.data);
+      setActivityPage(nextPage);
+      setActivityTotalCount(activityPageRes.total);
+      setHasMoreActivity(activityPageRes.hasMore);
     } catch (err) {
-      console.error('Failed to load more activity logs:', err);
+      console.error('Failed to load activity page:', err);
     } finally {
       setIsLoadingMoreActivity(false);
-    }
-  };
-
-  const handleDrawerScroll = () => {
-    const container = activityScrollRef.current;
-    if (!container || activityFilter !== 'All') return;
-    if (container.scrollHeight - container.scrollTop - container.clientHeight < 200) {
-      void loadMoreActivityLogs();
     }
   };
 
@@ -761,7 +787,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
   const handleDeleteMediaAsset = async (asset: any) => {
     if (!task || !currentUser) return;
     try {
-      await taskService.deleteMediaAsset(asset.id, asset.storage_path, asset.file_url);
+      await taskService.deleteMediaAsset(asset.id, asset.storage_path, asset.file_url, asset.thumbnail_url);
       setMediaAssets(prev => prev.filter(a => a.id !== asset.id));
       showToast.success('Attachment deleted');
       await taskService.createActivityLog(
@@ -871,22 +897,31 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
     }
   };
 
+  const currentSection = campaignSections.find((s) => s.id === task?.section_id) || null;
+  const isCompletedTask = Boolean(
+    task && (currentSection ? resolveSectionCategory(currentSection) === 'finished' : isTaskFinished(task))
+  );
+  const finishedSection = campaignSections.find((s) => resolveSectionCategory(s) === 'finished') || null;
+  const firstOpenSection = campaignSections.find((s) => resolveSectionCategory(s) !== 'finished') || campaignSections[0] || null;
+
   const handleMarkCompleteClick = () => {
     if (!task) return;
-    const isCurrentlyPublished = task.status === 'Published';
+    const isCurrentlyPublished = isCompletedTask;
     
     if (!isCurrentlyPublished) {
-      const isSubtaskComplete = (s: Task) => s.status === 'Published' || s.approval_status === 'Published';
+      const isSubtaskComplete = (s: Task) => isTaskFinished(s);
       const hasIncompleteSubtasks = subtasks.some(s => !isSubtaskComplete(s));
       if (hasIncompleteSubtasks) {
         setShowCompleteConfirmation(true);
         return;
       }
     }
-    
+
+    const targetSection = isCurrentlyPublished ? firstOpenSection : finishedSection;
     handleUpdateTask({ 
-      status: isCurrentlyPublished ? 'Idea' : 'Published',
-      approval_status: isCurrentlyPublished ? 'Draft' : 'Published'
+      status: isCurrentlyPublished ? (targetSection ? getTaskStatusForSection(targetSection) : 'Idea') : 'Published',
+      approval_status: isCurrentlyPublished ? 'Draft' : 'Published',
+      ...(targetSection ? { section_id: targetSection.id } : {})
     });
   };
 
@@ -923,14 +958,20 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
     try {
       // Optimistic update
       setTask({ ...task, ...updates });
-      document.dispatchEvent(new CustomEvent('task-created', { detail: { projectId: task.project_id } }));
       
       const updated = await taskService.updateTask(task.id, updates);
       setTask({ ...task, ...updated });
+      document.dispatchEvent(new CustomEvent('task-created', { detail: { projectId: task.project_id } }));
+      document.dispatchEvent(new CustomEvent('task-updated', { detail: { projectId: task.project_id, taskId: task.id } }));
       
       // Log activity
       const actionLabels: string[] = [];
-      if (updates.status) actionLabels.push(`changed status to ${updates.status}`);
+      if (updates.section_id) {
+        const targetSec = campaignSections.find((s) => s.id === updates.section_id);
+        if (targetSec) actionLabels.push(`changed status to ${targetSec.name}`);
+      } else if (updates.status) {
+        actionLabels.push(`changed status to ${updates.status}`);
+      }
       if (updates.approval_status) {
          actionLabels.push(`changed approval status to ${updates.approval_status}`);
          
@@ -1096,16 +1137,44 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
       // ─────────────────────────────────────────────────────────────
 
       if (actionType === 'generate_image') {
+         if (isDeepSeekModel(getSelectedAiModel(task?.workspace_id)) && (!apiKey || apiKey === 'MY_GEMINI_API_KEY' || apiKey.length < 10)) {
+           throw new Error('Pembuatan gambar AI membutuhkan Gemini API Key di Settings > Integrations.');
+         }
          let prompt = aiPromptText;
          if (!prompt.trim()) {
            prompt = `A creative conceptual image representing the following task: "${task?.title}"${campaignName ? ` from campaign "${campaignName}"` : ''}. High quality, professional digital art, 4k.`;
          }
-         const base64Image = await aiAgentService.generateImage(prompt, apiKey);
-         const imageHtml = `\\n\\n<img src="${base64Image}" alt="AI Generated Image for: ${task?.title}" />\\n\\n`;
-         descriptionRef.current = currentDesc + imageHtml;
-         setLocalDescription(descriptionRef.current);
-         setIsEditingDescription(true);
-         showToast.success('Image generated and added to description');
+         const rawImageSrc = await aiAgentService.generateImage(prompt, apiKey);
+         let finalImageSrc = rawImageSrc;
+         // Never write raw Base64 image blobs into Supabase DB rows; upload to cPanel or download locally.
+         if (rawImageSrc.startsWith('data:image/')) {
+           if (task?.workspace_id && storageService.isCpanelStorageConfigured()) {
+             try {
+               const blob = await (await fetch(rawImageSrc)).blob();
+               const imgFile = new File([blob], `ai_desc_${Date.now()}.jpg`, { type: blob.type || 'image/jpeg' });
+               finalImageSrc = await storageService.uploadWorkspaceAsset(imgFile, task.workspace_id, `tasks/${task.id}/desc`);
+             } catch {
+               finalImageSrc = '';
+             }
+           } else {
+             finalImageSrc = '';
+           }
+         }
+         if (!finalImageSrc) {
+           const link = document.createElement('a');
+           link.href = rawImageSrc;
+           link.download = `ai-image-${Date.now()}.jpg`;
+           document.body.appendChild(link);
+           link.click();
+           link.remove();
+           showToast.info('Gambar AI diunduh lokal (cPanel Storage belum aktif untuk menyematkan gambar ke deskripsi).');
+         } else {
+           const imageHtml = `\n\n<img src="${finalImageSrc}" alt="AI Generated Image for: ${task?.title}" />\n\n`;
+           descriptionRef.current = currentDesc + imageHtml;
+           setLocalDescription(descriptionRef.current);
+           setIsEditingDescription(true);
+           showToast.success('Image generated and added to description');
+         }
       } else if (actionType === 'subtasks') {
          const newSubtasks = await aiAgentService.generateSubtasksForTask(
            task?.title || '',
@@ -1119,6 +1188,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                await taskService.createTask({
                  workspace_id: task.workspace_id,
                  project_id: task.project_id,
+                 section_id: task.section_id || undefined,
                  parent_task_id: task.id,
                  title: st,
                  status: 'Idea',
@@ -1243,16 +1313,12 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
          setIsLoading(true);
          for (const rawFile of files) {
             setUploadProgress({ fileName: rawFile.name, percent: 0 });
-            // Compress heavy image files into lightweight thumbnails before upload to protect server bandwidth
-            const fileToUpload = rawFile.type.startsWith('image/') 
-              ? await createThumbnailBlob(rawFile, 320, 0.8) 
-              : rawFile;
-            
+            // Upload original file; server creates the 320px WebP thumbnail_url separately
             const newAsset = await taskService.uploadMediaAsset(
                task.workspace_id,
                task.project_id,
                task.id,
-               fileToUpload,
+               rawFile,
                currentUser.id,
                'task_attachment',
                (percent) => setUploadProgress({ fileName: rawFile.name, percent })
@@ -1328,7 +1394,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
             <div key={`img-${match.index}`} className="my-3 max-w-md rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
                <div className="p-2 flex justify-between items-center bg-white dark:bg-slate-800 border-b border-slate-100 dark:border-slate-700">
                  <span className="text-xs font-medium text-slate-500 truncate max-w-[200px]">{imgMatch[1]}</span>
-                 <a href={`${imgMatch[2]}${imgMatch[2]?.includes('?') ? '&' : '?'}download=${encodeURIComponent(imgMatch[1] || 'download')}`} download={imgMatch[1]} className="p-1.5 text-slate-400 hover:text-indigo-600 bg-slate-100 dark:bg-slate-700 rounded transition-colors" title="Download">
+                 <a href={`${imgMatch[2]}${imgMatch[2]?.includes('?') ? '&' : '?'}download=${encodeURIComponent(imgMatch[1] || 'download')}`} download={imgMatch[1]} className="p-1.5 text-slate-400 hover:text-[#7C6AF2] bg-slate-100 dark:bg-slate-700 rounded transition-colors" title="Download">
                    <Download size={14}/>
                  </a>
                </div>
@@ -1346,7 +1412,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
               href={linkMatch[2]} 
               target="_blank" 
               rel="noopener noreferrer" 
-              className="text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1"
+              className="text-[#7C6AF2] dark:text-[#7C6AF2] hover:underline inline-flex items-center gap-1"
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>
               {linkMatch[1]}
@@ -1364,7 +1430,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
             <button type="button" 
               key={`mention-${match.index}`} 
               onClick={() => setMentionPopupUser(user)} 
-              className="font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 hover:underline transition-colors focus:outline-none"
+              className="font-semibold text-[#7C6AF2] dark:text-[#7C6AF2] hover:text-[#7C6AF2] dark:hover:text-indigo-300 hover:underline transition-colors focus:outline-none"
             >
               {matchText}
             </button>
@@ -1409,35 +1475,38 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
         className={`fixed inset-0 bg-slate-900/30 backdrop-blur-sm z-[70] transition-opacity duration-300 ease-out ${isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
         onClick={() => setSelectedTask(null)}
       />
-      <div className={`fixed z-[80] flex flex-col bg-white dark:bg-slate-900 shadow-2xl transition-all duration-300 ease-out border-slate-200 dark:border-slate-800 bottom-0 left-0 right-0 w-full h-[calc(100dvh-0.5rem)] md:h-auto rounded-t-[28px] md:rounded-none md:max-h-none md:left-auto md:inset-y-0 md:right-0 md:border-l pb-[env(safe-area-inset-bottom)] md:pb-0 ${isExpanded ? 'md:w-full lg:w-full' : 'md:w-[700px] lg:w-[800px]'} ${isOpen ? 'translate-y-0 md:translate-y-0 md:translate-x-0' : 'translate-y-full md:translate-y-0 md:translate-x-full'}`}>
+      <div className={`fixed z-[80] flex flex-col bg-white dark:bg-slate-900 shadow-2xl transition-all duration-300 ease-out border-[#EAECEF] dark:border-slate-800 bottom-0 left-0 right-0 w-full h-[calc(100dvh-0.5rem)] md:h-auto rounded-t-[24px] md:rounded-none md:max-h-none md:left-auto md:inset-y-0 md:right-0 md:border-l pb-[env(safe-area-inset-bottom)] md:pb-0 ${isExpanded ? 'md:w-full lg:w-full' : 'md:w-[700px] lg:w-[800px]'} ${isOpen ? 'translate-y-0 md:translate-y-0 md:translate-x-0' : 'translate-y-full md:translate-y-0 md:translate-x-full'}`}>
         
         {/* Mobile Drag Handle */}
-        <div className="md:hidden flex justify-center w-full pt-3 pb-1 shrink-0 bg-white/90 dark:bg-slate-900/90 rounded-t-[28px]">
-          <div className="w-12 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full"></div>
+        <div className="md:hidden flex justify-center w-full pt-3 pb-1 shrink-0 bg-white dark:bg-slate-900 rounded-t-[24px]">
+          <div className="w-10 h-1 bg-[#D4D6DC] dark:bg-slate-700 rounded-full"></div>
         </div>
 
         {/* Top Header Controls */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-slate-100 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md sticky top-0 z-20 rounded-t-2xl md:rounded-none">
-          <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-[#EAECEF] dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md sticky top-0 z-20 rounded-t-2xl md:rounded-none">
+          <div className="flex items-center gap-2.5">
             <button type="button" 
               onClick={handleMarkCompleteClick}
-              className={`px-3 py-1.5 border rounded-md text-sm font-semibold transition-all flex items-center gap-1.5 shadow-sm ${
-                task?.status === 'Published' 
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+              className={`min-h-9 px-3 py-1.5 border rounded-[10px] text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
+                isCompletedTask
+                  ? 'bg-[#DCFCE7] text-[#16A34A] border-[#BBF7D0]'
+                  : 'bg-white dark:bg-slate-800 text-[#14151A] dark:text-slate-200 border-[#EAECEF] dark:border-slate-700 hover:bg-[#F4F5F7] dark:hover:bg-slate-700'
               }`}
             >
-              <CheckCircle2 size={16} className={task?.status === 'Published' ? 'text-emerald-500' : 'text-slate-400'} /> 
-              {task?.status === 'Published' ? 'Completed' : 'Mark Complete'}
+              <CheckCircle2 size={15} className={isCompletedTask ? 'text-[#16A34A]' : 'text-[#949BA8]'} /> 
+              {isCompletedTask ? 'Completed' : 'Mark Complete'}
             </button>
-            <div className="hidden sm:flex items-center gap-2 text-xs font-medium bg-slate-50 dark:bg-slate-800 px-2.5 py-1 rounded-md border border-slate-100 dark:border-slate-700">
-               {task?.status}
+            <div className="hidden sm:flex items-center gap-2 text-[11px] font-semibold bg-[#F4F5F7] dark:bg-slate-800 text-[#666D7C] dark:text-slate-300 px-2.5 py-1 rounded-full">
+               {currentSection && (
+                 <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: resolveSectionColor(currentSection) }} />
+               )}
+               {currentSection?.name || task?.status}
             </div>
           </div>
           <div className="flex items-center gap-1 text-slate-400 relative">
             <button type="button" 
               onClick={() => setIsLiked(!isLiked)}
-              className={`p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors ${isLiked ? 'text-rose-500 hover:text-rose-600' : 'hover:text-slate-700'}`} 
+              className={`p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors ${isLiked ? 'text-rose-500 hover:text-rose-600' : 'hover:text-slate-700 dark:hover:text-slate-200'}`} 
               title="Like"
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill={isLiked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2h0a3.13 3.13 0 0 1 3 3.88Z"/></svg>
@@ -1447,14 +1516,14 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                 navigator.clipboard.writeText(window.location.href);
                 showToast.success('Link copied to clipboard');
               }}
-              className="p-2 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors" 
+              className="p-2 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors" 
               title="Copy Link"
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
             </button>
             <button type="button" 
               onClick={() => setIsExpanded(!isExpanded)}
-              className="p-2 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors hidden sm:block" 
+              className="p-2 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors hidden sm:block" 
               title={isExpanded ? 'Minimize' : 'Expand'}
             >
               {isExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
@@ -1462,13 +1531,13 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
             <div className="relative" ref={moreMenuRef}>
               <button type="button" 
                 onClick={() => { setConfirmDelete(!confirmDelete); setMoreMenuState('main'); }}
-                className={`p-2 hover:text-slate-700 rounded-lg transition-colors ${confirmDelete ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+                className={`p-2 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg transition-colors ${confirmDelete ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}
                 title="More actions"
               >
                 <MoreHorizontal size={16} />
               </button>
               {confirmDelete && (
-                <div className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-slate-800 shadow-2xl rounded-xl border border-slate-200 dark:border-slate-700 py-2 z-50 text-sm animate-in fade-in slide-in-from-top-2">
+                <div className="absolute right-0 top-full mt-2 w-[min(18rem,calc(100vw-2rem))] bg-white dark:bg-slate-800 shadow-2xl rounded-xl border border-slate-200 dark:border-slate-700 py-2 z-50 text-sm animate-in fade-in slide-in-from-top-2 max-h-[70dvh] overflow-y-auto">
                   
                   <div className="px-1 mb-1 border-b border-slate-100 dark:border-slate-700 pb-1">
                      <div className="relative">
@@ -1477,7 +1546,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                          <ArrowRight size={14} className="text-slate-400" />
                        </button>
                        {moreMenuState === 'projects' && (
-                         <div className="absolute top-0 right-[calc(100%+0.25rem)] w-64 bg-white dark:bg-slate-800 shadow-2xl rounded-xl border border-slate-200 dark:border-slate-700 py-2 z-50 animate-in fade-in slide-in-from-right-2">
+                         <div className="mt-1 sm:mt-0 sm:absolute sm:top-0 sm:right-[calc(100%+0.25rem)] w-full sm:w-64 bg-slate-50 dark:bg-slate-900 sm:bg-white sm:dark:bg-slate-800 sm:shadow-2xl rounded-xl border border-slate-200 dark:border-slate-700 py-2 z-50 animate-in fade-in">
                            <div className="px-3 py-1.5 text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Select Project</div>
                            <div className="max-h-[200px] overflow-y-auto px-1">
                              {projects.map(p => (
@@ -1524,17 +1593,17 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                   </div>
                   
                   <div className="px-1 py-1 border-b border-slate-100 dark:border-slate-700">
-                     <button type="button" onClick={() => { setConfirmDelete(false); handleAIAction('summarize'); }} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-md flex items-center gap-2 group transition-colors">
-                       <Sparkles size={14} className="text-indigo-400 group-hover:text-indigo-600" /> Summarize task
+                     <button type="button" onClick={() => { setConfirmDelete(false); handleAIAction('summarize'); }} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-[#F4F1FE] dark:hover:bg-indigo-900/20 rounded-md flex items-center gap-2 group transition-colors">
+                       <Sparkles size={14} className="text-[#7C6AF2] group-hover:text-[#7C6AF2]" /> Summarize task
                      </button>
-                     <button type="button" onClick={() => { setConfirmDelete(false); handleAIAction('subtasks'); }} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-md flex items-center gap-2 group transition-colors">
-                       <Sparkles size={14} className="text-indigo-400 group-hover:text-indigo-600" /> Draft subtasks
+                     <button type="button" onClick={() => { setConfirmDelete(false); handleAIAction('subtasks'); }} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-[#F4F1FE] dark:hover:bg-indigo-900/20 rounded-md flex items-center gap-2 group transition-colors">
+                       <Sparkles size={14} className="text-[#7C6AF2] group-hover:text-[#7C6AF2]" /> Draft subtasks
                      </button>
-                     <button type="button" onClick={() => { setConfirmDelete(false); handleAIAction('edits'); }} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-md flex items-center gap-2 group transition-colors">
-                       <Sparkles size={14} className="text-indigo-400 group-hover:text-indigo-600" /> Recommend edits
+                     <button type="button" onClick={() => { setConfirmDelete(false); handleAIAction('edits'); }} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-[#F4F1FE] dark:hover:bg-indigo-900/20 rounded-md flex items-center gap-2 group transition-colors">
+                       <Sparkles size={14} className="text-[#7C6AF2] group-hover:text-[#7C6AF2]" /> Recommend edits
                      </button>
-                     <button type="button" onClick={() => { setConfirmDelete(false); handleAIAction('generate_image'); }} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-md flex items-center gap-2 group transition-colors">
-                       <MonitorPlay size={14} className="text-indigo-400 group-hover:text-indigo-600" /> Generate image
+                     <button type="button" onClick={() => { setConfirmDelete(false); handleAIAction('generate_image'); }} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-[#F4F1FE] dark:hover:bg-indigo-900/20 rounded-md flex items-center gap-2 group transition-colors">
+                       <MonitorPlay size={14} className="text-[#7C6AF2] group-hover:text-[#7C6AF2]" /> Generate image
                      </button>
                   </div>
 
@@ -1545,7 +1614,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                          <ArrowRight size={14} className="text-slate-400" />
                        </button>
                        {moreMenuState === 'convert' && (
-                         <div className="absolute top-0 right-[calc(100%+0.25rem)] w-56 bg-white dark:bg-slate-800 shadow-2xl rounded-xl border border-slate-200 dark:border-slate-700 py-2 z-50 animate-in fade-in slide-in-from-right-2">
+                         <div className="mt-1 sm:mt-0 sm:absolute sm:top-0 sm:right-[calc(100%+0.25rem)] w-full sm:w-56 bg-slate-50 dark:bg-slate-900 sm:bg-white sm:dark:bg-slate-800 sm:shadow-2xl rounded-xl border border-slate-200 dark:border-slate-700 py-2 z-50 animate-in fade-in">
                            <div className="px-3 py-1.5 text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Convert task to...</div>
                            <div className="px-1">
                              <button type="button" onClick={() => { handleUpdateTask({ content_type: 'Task' }); setConfirmDelete(false); showToast.success('Converted to Task'); }} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-md flex items-center gap-2"><CheckSquare size={14}/> Task</button>
@@ -1589,7 +1658,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
           </div>
         </div>
 
-        <div ref={activityScrollRef} onScroll={handleDrawerScroll} className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+        <div ref={activityScrollRef} className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
           <div className="p-4 sm:p-6 md:px-10 md:py-8">
             
             {/* Breadcrumbs */}
@@ -1602,7 +1671,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                     <span className="text-slate-300">/</span>
                     <button type="button" 
                       onClick={() => setSelectedTask(parentTask.id)}
-                      className="hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline truncate max-w-[150px] sm:max-w-[200px] text-left"
+                      className="hover:text-[#7C6AF2] dark:hover:text-[#7C6AF2] hover:underline truncate max-w-[150px] sm:max-w-[200px] text-left"
                       title={parentTask.title}
                     >
                       {parentTask.title}
@@ -1637,11 +1706,11 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                     {(() => {
                        const assignee = users.find(u => u.id === task.assignee_id);
                        if (assignee?.avatar_url) return <img src={assignee.avatar_url} className="w-full h-full object-cover"/>;
-                       if (assignee) return <span className="text-[9px] font-bold text-slate-600">{assignee.full_name?.substring(0,2)?.toUpperCase()}</span>;
+                       if (assignee) return <span className="text-[9px] font-bold text-slate-600 dark:text-slate-200">{assignee.full_name?.substring(0,2)?.toUpperCase()}</span>;
                        return <User size={12} />;
                     })()}
                   </div>
-                  <select
+                  <CustomSelect
                     value={task.assignee_id || ''}
                     onChange={(e) => handleUpdateTask({ assignee_id: e.target.value })}
                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
@@ -1650,7 +1719,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                     {users.map(u => (
                       <option key={u.id} value={u.id}>{u.full_name || u.email}</option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
               </FieldRow>
               
@@ -1678,46 +1747,74 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
 
               <FieldRow label="Project">
                 <div className="flex items-center gap-2">
-                  <span className="flex items-center gap-1.5 px-2 py-1 bg-slate-100 dark:bg-slate-800 rounded text-[13px] font-medium text-slate-700 dark:text-slate-300">
-                    <span className="w-2.5 h-2.5 rounded-sm bg-yellow-400"></span>
-                    {campaignName || 'Memuat...'}
+                  <span className="flex items-center gap-1.5 px-2.5 py-1 bg-[#F4F5F7] dark:bg-slate-800 rounded-md text-[12.5px] font-medium text-[#14151A] dark:text-slate-300">
+                    <span className="w-2 h-2 rounded-full bg-[#7C6AF2]"></span>
+                    {campaignName || 'Loading...'}
                   </span>
                 </div>
               </FieldRow>
 
               <FieldRow label="Status">
-                <div className="flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800 p-1 -ml-1 rounded cursor-pointer w-fit">
-                  <select
-                     value={task.status || 'Idea'}
-                     onChange={(e) => handleUpdateTask({ status: e.target.value as any })}
-                     className="text-sm font-medium bg-transparent text-slate-700 dark:text-slate-300 border-none outline-none cursor-pointer pr-4"
-                  >
-                     <option value="Idea">Idea</option>
-                     <option value="Draft">Draft</option>
-                     <option value="In Design">In Design</option>
-                     <option value="In Review">In Review</option>
-                     <option value="Approved">Approved</option>
-                     <option value="Scheduled">Scheduled</option>
-                     <option value="Published">Complete</option>
-                  </select>
+                <div className="flex items-center gap-2 hover:bg-[#F8F9FB] dark:hover:bg-slate-800 p-1 -ml-1 rounded cursor-pointer w-fit">
+                  {campaignSections.length > 0 ? (
+                    <>
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0 ml-1"
+                        style={{ backgroundColor: resolveSectionColor(currentSection) }}
+                      />
+                      <CustomSelect
+                        value={task.section_id || ''}
+                        onChange={(e) => {
+                          const nextSec = campaignSections.find((s) => s.id === e.target.value);
+                          if (!nextSec) return;
+                          handleUpdateTask({
+                            section_id: nextSec.id,
+                            status: getTaskStatusForSection(nextSec),
+                          });
+                        }}
+                        className="text-[13px] font-medium bg-transparent text-[#14151A] dark:text-slate-300 border-none outline-none cursor-pointer pr-4"
+                      >
+                        {!task.section_id && <option value="">Select status...</option>}
+                        {campaignSections.map((sec) => (
+                          <option key={sec.id} value={sec.id}>
+                            {sec.name}
+                          </option>
+                        ))}
+                      </CustomSelect>
+                    </>
+                  ) : (
+                    <CustomSelect
+                      value={task.status || 'Idea'}
+                      onChange={(e) => handleUpdateTask({ status: e.target.value as any })}
+                      className="text-[13px] font-medium bg-transparent text-[#14151A] dark:text-slate-300 border-none outline-none cursor-pointer pr-4"
+                    >
+                      <option value="Idea">Idea</option>
+                      <option value="Draft">Draft</option>
+                      <option value="In Design">In Design</option>
+                      <option value="In Review">In Review</option>
+                      <option value="Approved">Approved</option>
+                      <option value="Scheduled">Scheduled</option>
+                      <option value="Published">Complete</option>
+                    </CustomSelect>
+                  )}
                 </div>
               </FieldRow>
 
               <FieldRow label="Priority">
-                <select
+                <CustomSelect
                   value={task.priority}
                   onChange={(e) => handleUpdateTask({ priority: e.target.value as any })}
-                  className={`text-xs uppercase font-bold tracking-wider px-2 py-1.5 rounded-md w-fit cursor-pointer border outline-none ${
-                    task.priority === 'High' || task.priority === 'Urgent' ? 'bg-rose-50 text-rose-700 border-rose-200' : 
-                    task.priority === 'Medium' ? 'bg-amber-50 text-amber-700 border-amber-200' : 
-                    'bg-slate-50 text-slate-600 border-slate-200'
+                  className={`text-[11px] font-semibold px-2.5 py-1 rounded-md w-fit cursor-pointer outline-none ${
+                    task.priority === 'High' || task.priority === 'Urgent' ? 'bg-[#FEE2E2] text-[#DC2626]' : 
+                    task.priority === 'Medium' ? 'bg-[#FFEDD5] text-[#EA580C]' : 
+                    'bg-[#DCFCE7] text-[#16A34A]'
                   }`}
                 >
                   <option value="Low">Low</option>
-                  <option value="Medium">Medium</option>
+                  <option value="Medium">Normal</option>
                   <option value="High">High</option>
                   <option value="Urgent">Urgent</option>
-                </select>
+                </CustomSelect>
               </FieldRow>
             </div>
             )}
@@ -1726,11 +1823,11 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
             {task && (
             <div className="mb-10 w-full" style={{ maxWidth: '100%' }}>
               <div className="flex items-center justify-between mb-2">
-                <h3 className="font-semibold text-sm text-slate-900 dark:text-slate-100">Description</h3>
+                <h3 className="font-semibold text-sm text-[#14151A] dark:text-slate-100">Description</h3>
                 <div ref={aiAssistRef} className="flex items-center gap-2 relative">
                    <button type="button" 
                      onClick={() => { setIsAIPromptOpen(!isAIPromptOpen); setAiPromptText(''); }}
-                     className="text-xs text-indigo-500 hover:text-indigo-600 font-medium flex items-center gap-1 transition-colors bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/10 dark:hover:bg-indigo-500/20 px-2 py-1 rounded-md"
+                     className="text-xs text-[#7C6AF2] hover:opacity-90 font-semibold flex items-center gap-1 transition-colors bg-[#F4F1FE] dark:bg-[#7C6AF2]/10 px-2.5 py-1 rounded-md"
                    >
                      <Sparkles size={12} /> AI Assist
                    </button>
@@ -1738,23 +1835,23 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                      <div className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 p-2 z-50 animate-in fade-in slide-in-from-top-2">
                         {isAILoading ? (
                          <div className="flex flex-col items-center justify-center p-4">
-                             <span className="w-5 h-5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin mb-2"></span>
-                             <span className="text-xs text-slate-500">AI is thinking...</span>
+                             <span className="w-5 h-5 border-2 border-[#7C6AF2] border-t-transparent rounded-full animate-spin mb-2"></span>
+                             <span className="text-xs text-[#666D7C]">AI is thinking...</span>
                            </div>
                         ) : (
                           <>
                             <div className="flex flex-col gap-1 mb-2">
-                               <button type="button" onClick={() => handleAIAction('summarize')} className="text-left px-2 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md flex items-center gap-2 transition-colors">
-                                 <FileText size={14} className="text-amber-500" /> Summarize task
+                               <button type="button" onClick={() => handleAIAction('summarize')} className="text-left px-2 py-1.5 text-xs text-[#14151A] dark:text-slate-200 hover:bg-[#F4F5F7] dark:hover:bg-slate-700 rounded-md flex items-center gap-2 transition-colors">
+                                 <FileText size={14} className="text-[#7C6AF2]" /> Summarize task
                                </button>
-                               <button type="button" onClick={() => handleAIAction('subtasks')} className="text-left px-2 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md flex items-center gap-2 transition-colors">
-                                 <CheckSquare size={14} className="text-amber-500" /> Draft subtasks
+                               <button type="button" onClick={() => handleAIAction('subtasks')} className="text-left px-2 py-1.5 text-xs text-[#14151A] dark:text-slate-200 hover:bg-[#F4F5F7] dark:hover:bg-slate-700 rounded-md flex items-center gap-2 transition-colors">
+                                 <CheckSquare size={14} className="text-[#7C6AF2]" /> Draft subtasks
                                </button>
-                               <button type="button" onClick={() => handleAIAction('edits')} className="text-left px-2 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md flex items-center gap-2 transition-colors">
-                                 <Sparkles size={14} className="text-amber-500" /> Recommend edits
+                               <button type="button" onClick={() => handleAIAction('edits')} className="text-left px-2 py-1.5 text-xs text-[#14151A] dark:text-slate-200 hover:bg-[#F4F5F7] dark:hover:bg-slate-700 rounded-md flex items-center gap-2 transition-colors">
+                                 <Sparkles size={14} className="text-[#7C6AF2]" /> Recommend edits
                                </button>
-                               <button type="button" onClick={() => handleAIAction('generate_image')} className="text-left px-2 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md flex items-center gap-2 transition-colors">
-                                 <MonitorPlay size={14} className="text-amber-500" /> Generate image
+                               <button type="button" onClick={() => handleAIAction('generate_image')} className="text-left px-2 py-1.5 text-xs text-[#14151A] dark:text-slate-200 hover:bg-[#F4F5F7] dark:hover:bg-slate-700 rounded-md flex items-center gap-2 transition-colors">
+                                 <MonitorPlay size={14} className="text-[#7C6AF2]" /> Generate image
                                </button>
                             </div>
                             <div className="border-t border-slate-200 dark:border-slate-700 pt-2">
@@ -1762,14 +1859,14 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                                  value={aiPromptText}
                                  onChange={(e) => setAiPromptText(e.target.value)}
                                  placeholder="Or type custom instructions..."
-                                 className="w-full text-xs p-2 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 outline-none focus:border-indigo-500 resize-none h-16 mb-2 dark:text-slate-200"
+                                 className="w-full text-xs p-2 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 outline-none focus:border-[#7C6AF2] resize-none h-16 mb-2 dark:text-slate-200"
                                />
                                <div className="flex justify-end gap-2">
                                   <button type="button" onClick={() => setIsAIPromptOpen(false)} className="text-xs text-slate-500 hover:text-slate-700 dark:hover:text-slate-300">Cancel</button>
                                   <button type="button" 
                                     onClick={() => handleAIAction('custom')}
                                     disabled={!aiPromptText.trim()}
-                                    className="text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-md flex items-center gap-1 disabled:opacity-50"
+                                    className="text-xs bg-[#18181B] hover:bg-[#27272A] text-white px-3 py-1.5 rounded-md flex items-center gap-1 disabled:opacity-50"
                                   >
                                     Generate
                                   </button>
@@ -1782,7 +1879,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                    {!isEditingDescription && (
                      <button type="button" 
                        onClick={() => setIsEditingDescription(true)}
-                       className="text-xs text-slate-500 hover:text-indigo-600 font-medium px-2 py-1"
+                       className="text-xs text-slate-500 hover:text-[#7C6AF2] font-medium px-2 py-1"
                      >
                        Edit
                      </button>
@@ -1806,6 +1903,36 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                             ['link', 'image', 'divider', 'clean']
                           ],
                           handlers: {
+                            image: function() {
+                              // @ts-ignore
+                              const quill = this.quill;
+                              const input = document.createElement('input');
+                              input.setAttribute('type', 'file');
+                              input.setAttribute('accept', 'image/*');
+                              input.click();
+                              input.onchange = async () => {
+                                const imgFile = input.files?.[0];
+                                if (!imgFile) return;
+                                const range = quill.getSelection(true) || { index: quill.getLength() };
+                                if (task?.workspace_id && storageService.isCpanelStorageConfigured()) {
+                                  try {
+                                    const url = await storageService.uploadWorkspaceAsset(imgFile, task.workspace_id, `tasks/${task.id}/desc`);
+                                    quill.insertEmbed(range.index, 'image', url, Quill.sources.USER);
+                                    return;
+                                  } catch {
+                                    showToast.error('Gagal mengunggah gambar ke server storage.');
+                                    return;
+                                  }
+                                }
+                                const reader = new FileReader();
+                                reader.onload = () => {
+                                  if (typeof reader.result === 'string') {
+                                    quill.insertEmbed(range.index, 'image', reader.result, Quill.sources.USER);
+                                  }
+                                };
+                                reader.readAsDataURL(imgFile);
+                              };
+                            },
                             divider: function() {
                               // @ts-ignore
                               const quill = this.quill;
@@ -1840,7 +1967,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                         setLocalDescription(descriptionRef.current.trim());
                         setIsEditingDescription(false);
                       }}
-                      className="px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition-colors"
+                      className="px-3 py-1.5 text-xs font-medium text-white bg-[#18181B] hover:bg-[#27272A] rounded-lg shadow-sm transition-colors"
                     >
                       Save
                     </button>
@@ -1933,10 +2060,10 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                     {mediaLinks.map(link => (
                       <div key={link.id} className="group relative bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden hover:shadow-md transition-all">
                         <div 
-                          className="flex items-center p-3 cursor-pointer"
+                          className="flex items-center p-3 pr-11 cursor-pointer"
                           onClick={() => setSelectedMediaLink(link)}
                         >
-                          <div className="w-12 h-12 bg-slate-100 dark:bg-slate-900 rounded-lg flex items-center justify-center shrink-0 mr-3 text-indigo-500">
+                          <div className="w-12 h-12 bg-slate-100 dark:bg-slate-900 rounded-lg flex items-center justify-center shrink-0 mr-3 text-[#7C6AF2]">
                             {link.platform === 'youtube' ? <Youtube size={20} /> :
                              link.platform === 'instagram' ? <Instagram size={20} /> :
                              link.platform === 'x_twitter' ? <Twitter size={20} /> :
@@ -1961,7 +2088,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                                   if (e.key === 'Enter') handleSaveMediaLinkTitle(link);
                                   if (e.key === 'Escape') setEditingMediaLinkId(null);
                                 }}
-                                className="w-full font-semibold text-sm text-slate-900 dark:text-white bg-transparent border-b border-indigo-500 outline-none pb-0.5"
+                                className="w-full font-semibold text-sm text-slate-900 dark:text-white bg-transparent border-b border-[#7C6AF2] outline-none pb-0.5"
                                 onClick={e => e.stopPropagation()}
                               />
                             ) : (
@@ -1974,7 +2101,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                                 }}
                               >
                                 <h4 className="font-semibold text-sm text-slate-900 dark:text-white truncate">{link.title || link.url}</h4>
-                                <PenTool size={12} className="text-slate-400 opacity-0 group-hover/title:opacity-100 transition-opacity cursor-pointer hover:text-indigo-500 shrink-0" />
+                                <PenTool size={12} className="text-slate-400 opacity-0 group-hover/title:opacity-100 transition-opacity cursor-pointer hover:text-[#7C6AF2] shrink-0" />
                               </div>
                             )}
                             <div className="flex items-center gap-3 mt-0.5">
@@ -1996,20 +2123,20 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                 )}
 
                 <form onSubmit={handleAddMediaLink} className="flex gap-2">
-                  <div className="relative flex-1">
+                  <div className="relative flex-1 min-w-0">
                     <LinkIcon className="absolute left-3 top-2.5 text-slate-400" size={16} />
                     <input 
                       type="text" 
                       placeholder="Paste Google Drive, YouTube, Canva, or generic URL..." 
                       value={newMediaUrl}
                       onChange={(e) => setNewMediaUrl(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500 font-medium text-slate-900 dark:text-white"
+                      className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#7C6AF2] font-medium text-slate-900 dark:text-white"
                     />
                   </div>
                   <button 
                     type="submit" 
                     disabled={isAddingMediaLink || !newMediaUrl.trim()}
-                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold transition-all shadow-sm hover:shadow disabled:opacity-50 disabled:bg-slate-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 disabled:text-slate-400 disabled:shadow-none shrink-0 min-w-[64px] flex items-center justify-center"
+                    className="px-4 py-2 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-bold transition-all shadow-sm hover:shadow disabled:opacity-50 disabled:bg-slate-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 disabled:text-slate-400 disabled:shadow-none shrink-0 min-w-[64px] flex items-center justify-center"
                   >
                     {isAddingMediaLink ? <Loader2 size={16} className="animate-spin text-white" /> : 'Add'}
                   </button>
@@ -2030,14 +2157,14 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
 
               {/* Upload Progress Bar */}
               {uploadProgress && (
-                <div className="mb-4 p-3 bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 rounded-xl flex flex-col gap-1.5 animate-in fade-in duration-200">
-                  <div className="flex items-center justify-between text-xs font-bold text-indigo-900 dark:text-indigo-200">
+                <div className="mb-4 p-3 bg-[#F4F1FE]/90 dark:bg-indigo-950/40 border border-[#E5DEFC] dark:border-indigo-800/60 rounded-xl flex flex-col gap-1.5 animate-in fade-in duration-200">
+                  <div className="flex items-center justify-between text-xs font-bold text-[#14151A] dark:text-indigo-200">
                     <span className="truncate max-w-[240px]">Mengunggah: {uploadProgress.fileName}</span>
-                    <span className="font-mono text-indigo-600 dark:text-indigo-400">{uploadProgress.percent}%</span>
+                    <span className="font-mono text-[#7C6AF2] dark:text-[#7C6AF2]">{uploadProgress.percent}%</span>
                   </div>
-                  <div className="w-full h-2 bg-indigo-200 dark:bg-indigo-900/60 rounded-full overflow-hidden">
+                  <div className="w-full h-2 bg-[#E5DEFC] dark:bg-indigo-900/60 rounded-full overflow-hidden">
                     <div 
-                      className="h-full bg-indigo-600 dark:bg-indigo-500 rounded-full transition-all duration-150 ease-out" 
+                      className="h-full bg-[#7C6AF2] dark:bg-[#7C6AF2] rounded-full transition-all duration-150 ease-out" 
                       style={{ width: `${uploadProgress.percent}%` }}
                     />
                   </div>
@@ -2062,88 +2189,190 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
 
           {/* Activity / Comments Block */}
           <div className="bg-slate-50 dark:bg-slate-800/30 border-t border-slate-200 dark:border-slate-800 mt-auto">
-            <div className="px-6 md:px-10 py-4 flex items-center gap-4 text-sm font-semibold border-b border-slate-100 dark:border-slate-800">
+            <div className="px-6 md:px-10 py-4 flex items-center gap-5 text-sm font-semibold border-b border-slate-100 dark:border-slate-800">
                <button type="button"
                  onClick={() => setActivityFilter('Comments')}
-                 className={`cursor-pointer pb-4 -mb-4 transition-colors ${activityFilter === 'Comments' ? 'text-slate-900 dark:text-white border-b-2 border-indigo-500' : 'text-slate-500 hover:text-slate-700'}`}
+                 className={`cursor-pointer pb-4 -mb-4 transition-colors inline-flex items-center gap-1.5 ${activityFilter === 'Comments' ? 'text-slate-900 dark:text-white border-b-2 border-[#7C6AF2]' : 'text-slate-500 hover:text-slate-700'}`}
                >
-                 Comments
+                 <span>Comments</span>
+                 {comments.length > 0 && (
+                   <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-700 text-slate-600 dark:text-slate-300 tabular-nums leading-none">
+                     {comments.filter(c => !c.parent_comment_id).length}
+                   </span>
+                 )}
                </button>
                <button type="button"
                  onClick={() => setActivityFilter('All')}
-                 className={`cursor-pointer pb-4 -mb-4 transition-colors ${activityFilter === 'All' ? 'text-slate-900 dark:text-white border-b-2 border-indigo-500' : 'text-slate-500 hover:text-slate-700'}`}
+                 className={`cursor-pointer pb-4 -mb-4 transition-colors inline-flex items-center gap-1.5 ${activityFilter === 'All' ? 'text-slate-900 dark:text-white border-b-2 border-[#7C6AF2]' : 'text-slate-500 hover:text-slate-700'}`}
                >
-                 All activity
+                 <span>All activity</span>
+                 {activityTotalCount > 0 && (
+                   <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-700 text-slate-600 dark:text-slate-300 tabular-nums leading-none">
+                     {activityTotalCount}
+                   </span>
+                 )}
                </button>
             </div>
             
-            <div className="px-6 md:px-10 py-6 space-y-6">
-               {/* Activity Logs First */}
-               {activityFilter === 'All' && activityLogs.map(log => (
-                 <div key={log.id} className="flex gap-3 text-[13px] sm:text-sm">
-                   <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-slate-500 shrink-0 overflow-hidden text-xs font-bold">
-                     {log.profiles?.avatar_url ? <img src={log.profiles.avatar_url} className="w-full h-full object-cover" /> : log.profiles?.full_name?.substring(0,2)?.toUpperCase()}
+            <div className="px-6 md:px-10 py-6 space-y-5">
+               {/* Comments First */}
+               {(activityFilter === 'Comments' || activityPage === 1) && (
+                 comments.filter(c => !c.parent_comment_id).length > 0 ? (
+                   <div className="space-y-4">
+                     {activityFilter === 'All' && (
+                       <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                         Comments ({comments.filter(c => !c.parent_comment_id).length})
+                       </div>
+                     )}
+                     {comments.filter(c => !c.parent_comment_id).map(comment => (
+                       <div key={comment.id}>
+                         <div className="flex gap-3 text-[13px] sm:text-sm">
+                           <div className="w-9 h-9 rounded-full bg-fuchsia-200 flex items-center justify-center text-fuchsia-700 shrink-0 overflow-hidden text-xs font-bold">
+                             {comment.profiles?.avatar_url ? <img src={comment.profiles.avatar_url} className="w-full h-full object-cover" /> : comment.profiles?.full_name?.substring(0,2)?.toUpperCase() || 'U'}
+                           </div>
+                           <div className="flex-1 min-w-0 pt-0.5">
+                             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mb-1">
+                               <span className="font-semibold text-slate-900 dark:text-slate-100">{comment.profiles?.full_name}</span>
+                               <span className="text-slate-400">· {format(new Date(comment.created_at), "MMM d, yyyy")}</span>
+                               <button type="button" onClick={() => handleReply(comment.id, comment.profiles?.full_name || '')} className="text-xs text-slate-400 hover:text-[#7C6AF2] transition-colors sm:ml-2 font-medium">Reply</button>
+                             </div>
+                             <div className="text-slate-700 dark:text-slate-300 mb-2 leading-relaxed whitespace-pre-wrap break-words">{renderMessageContent(comment.content)}</div>
+                           </div>
+                         </div>
+                         
+                         {/* Replies */}
+                         {comments.filter(reply => reply.parent_comment_id === comment.id).map(reply => (
+                           <div key={reply.id} className="flex gap-3 text-[13px] sm:text-sm mt-3 ml-8 sm:ml-12">
+                             <div className="w-7 h-7 rounded-full bg-[#ECE8FD] flex items-center justify-center text-[#7C6AF2] shrink-0 overflow-hidden text-[10px] font-bold">
+                               {reply.profiles?.avatar_url ? <img src={reply.profiles.avatar_url} className="w-full h-full object-cover" /> : reply.profiles?.full_name?.substring(0,2)?.toUpperCase() || 'U'}
+                             </div>
+                             <div className="flex-1 min-w-0">
+                               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mb-1">
+                                 <span className="font-semibold text-slate-900 dark:text-slate-100">{reply.profiles?.full_name}</span>
+                                 <span className="text-slate-400">· {format(new Date(reply.created_at), "MMM d, yyyy")}</span>
+                               </div>
+                               <div className="text-slate-700 dark:text-slate-300 mb-1 whitespace-pre-wrap break-words">{renderMessageContent(reply.content)}</div>
+                             </div>
+                           </div>
+                         ))}
+                       </div>
+                     ))}
                    </div>
-                   <div className="flex-1 pt-1">
-                     <span className="font-semibold text-slate-900 dark:text-slate-100">{log.profiles?.full_name || 'Someone'}</span>
-                     <span className="text-slate-600 dark:text-slate-400 ml-1">{log.action}</span>
-                     <span className="text-slate-400 ml-2">· {format(new Date(log.created_at), "MMM d, yyyy")}</span>
+                 ) : activityFilter === 'Comments' ? (
+                   <div className="py-4 text-center text-[13px] text-slate-400 dark:text-slate-500">
+                     No comments yet. Write a comment below to start the discussion.
                    </div>
-                 </div>
-               ))}
-
-               {activityFilter === 'All' && isLoadingMoreActivity && (
-                 <div className="flex items-center justify-center gap-2 py-2 text-xs text-slate-400">
-                   <Clock size={14} className="animate-spin" /> Loading more activity…
-                 </div>
+                 ) : null
                )}
 
-               {/* Comments List */}
-               {comments.filter(c => !c.parent_comment_id).map(comment => (
-                 <div key={comment.id} className="mt-4">
-                   <div className="flex gap-3 text-[13px] sm:text-sm">
-                     <div className="w-9 h-9 rounded-full bg-fuchsia-200 flex items-center justify-center text-fuchsia-700 shrink-0 overflow-hidden text-xs font-bold">
-                       {comment.profiles?.avatar_url ? <img src={comment.profiles.avatar_url} className="w-full h-full object-cover" /> : comment.profiles?.full_name?.substring(0,2)?.toUpperCase() || 'U'}
-                     </div>
-                     <div className="flex-1 pt-0.5">
-                       <div className="flex items-center gap-2 mb-1">
-                         <span className="font-semibold text-slate-900 dark:text-slate-100">{comment.profiles?.full_name}</span>
-                         <span className="text-slate-400">· {format(new Date(comment.created_at), "MMM d, yyyy")}</span>
-                         <button type="button" onClick={() => handleReply(comment.id, comment.profiles?.full_name || '')} className="text-xs text-slate-400 hover:text-indigo-500 transition-colors ml-2 font-medium">Reply</button>
-                       </div>
-                       <div className="text-slate-700 dark:text-slate-300 mb-2 leading-relaxed whitespace-pre-wrap break-words">{renderMessageContent(comment.content)}</div>
-                     </div>
+               {/* Activity Logs Section (Paginated) */}
+               {activityFilter === 'All' && (
+                 <div className={comments.filter(c => !c.parent_comment_id).length > 0 && activityPage === 1 ? 'pt-4 border-t border-slate-200/70 dark:border-slate-700/60 space-y-4' : 'space-y-4'}>
+                   <div className="flex items-center justify-between gap-2">
+                     <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                       Activity Log ({activityTotalCount})
+                     </span>
+                     {activityTotalCount > 0 && (
+                       <span className="text-[11px] text-slate-400 tabular-nums">
+                         Page {activityPage} of {Math.max(1, Math.ceil(activityTotalCount / ACTIVITY_PAGE_SIZE))}
+                       </span>
+                     )}
                    </div>
-                   
-                   {/* Replies */}
-                   {comments.filter(reply => reply.parent_comment_id === comment.id).map(reply => (
-                     <div key={reply.id} className="flex gap-3 text-[13px] sm:text-sm mt-3 ml-12">
-                       <div className="w-7 h-7 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700 shrink-0 overflow-hidden text-[10px] font-bold">
-                         {reply.profiles?.avatar_url ? <img src={reply.profiles.avatar_url} className="w-full h-full object-cover" /> : reply.profiles?.full_name?.substring(0,2)?.toUpperCase() || 'U'}
-                       </div>
-                       <div className="flex-1">
-                         <div className="flex items-center gap-2 mb-1">
-                           <span className="font-semibold text-slate-900 dark:text-slate-100">{reply.profiles?.full_name}</span>
-                           <span className="text-slate-400">· {format(new Date(reply.created_at), "MMM d, yyyy")}</span>
-                         </div>
-                         <div className="text-slate-700 dark:text-slate-300 mb-1 whitespace-pre-wrap">{renderMessageContent(reply.content)}</div>
-                       </div>
+
+                   {isLoadingMoreActivity ? (
+                     <div className="flex items-center justify-center gap-2 py-4 text-xs text-slate-400">
+                       <Clock size={14} className="animate-spin" /> Loading activity…
                      </div>
-                   ))}
+                   ) : activityLogs.length === 0 ? (
+                     <div className="py-4 text-center text-[13px] text-slate-400 dark:text-slate-500">
+                       No activity recorded yet.
+                     </div>
+                   ) : (
+                     <div className="space-y-4">
+                       {activityLogs.map(log => (
+                         <div key={log.id} className="flex gap-3 text-[13px] sm:text-sm">
+                           <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-slate-500 shrink-0 overflow-hidden text-xs font-bold">
+                             {log.profiles?.avatar_url ? <img src={log.profiles.avatar_url} className="w-full h-full object-cover" /> : log.profiles?.full_name?.substring(0,2)?.toUpperCase()}
+                           </div>
+                           <div className="flex-1 min-w-0 pt-1 break-words">
+                             <span className="font-semibold text-slate-900 dark:text-slate-100">{log.profiles?.full_name || 'Someone'}</span>
+                             <span className="text-slate-600 dark:text-slate-400 ml-1">{log.action}</span>
+                             <span className="text-slate-400 ml-2">· {format(new Date(log.created_at), "MMM d, yyyy")}</span>
+                           </div>
+                         </div>
+                       ))}
+                     </div>
+                   )}
+
+                   {/* Activity Pagination Controls */}
+                   {activityTotalCount > ACTIVITY_PAGE_SIZE && (() => {
+                     const totalPages = Math.max(1, Math.ceil(activityTotalCount / ACTIVITY_PAGE_SIZE));
+                     const startIdx = (activityPage - 1) * ACTIVITY_PAGE_SIZE + 1;
+                     const endIdx = Math.min(activityTotalCount, activityPage * ACTIVITY_PAGE_SIZE);
+                     const pagesToShow = Array.from({ length: totalPages }, (_, idx) => idx + 1).filter(
+                       p => p === 1 || p === totalPages || Math.abs(p - activityPage) <= 1
+                     );
+                     return (
+                       <div className="pt-3 border-t border-slate-200/70 dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-2">
+                         <span className="text-[11.5px] text-slate-500 dark:text-slate-400 tabular-nums">
+                           Showing {startIdx}–{endIdx} of {activityTotalCount}
+                         </span>
+                         <div className="flex items-center gap-1">
+                           <button
+                             type="button"
+                             onClick={() => void goToActivityPage(activityPage - 1)}
+                             disabled={activityPage <= 1 || isLoadingMoreActivity}
+                             className="h-7 px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer"
+                           >
+                             <ChevronLeft size={13} /> Prev
+                           </button>
+                           {pagesToShow.map((p, idx) => {
+                             const prevPageNum = pagesToShow[idx - 1];
+                             const showEllipsis = prevPageNum && p - prevPageNum > 1;
+                             return (
+                               <React.Fragment key={p}>
+                                 {showEllipsis && <span className="px-1 text-xs text-slate-400">…</span>}
+                                 <button
+                                   type="button"
+                                   onClick={() => void goToActivityPage(p)}
+                                   disabled={isLoadingMoreActivity}
+                                   className={`h-7 min-w-7 px-2 rounded-md text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
+                                     p === activityPage
+                                       ? 'bg-[#7C6AF2] text-white'
+                                       : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                   }`}
+                                 >
+                                   {p}
+                                 </button>
+                               </React.Fragment>
+                             );
+                           })}
+                           <button
+                             type="button"
+                             onClick={() => void goToActivityPage(activityPage + 1)}
+                             disabled={activityPage >= totalPages || isLoadingMoreActivity}
+                             className="h-7 px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer"
+                           >
+                             Next <ChevronRight size={13} />
+                           </button>
+                         </div>
+                       </div>
+                     );
+                   })()}
                  </div>
-               ))}
+               )}
                
             </div>
           </div>
         </div>
 
         {/* Sticky Comment Input Footer */}
-        <div className="px-6 md:px-10 py-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 shrink-0 z-20 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] dark:shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.2)]">
+        <div className="px-4 sm:px-6 md:px-10 py-3.5 sm:py-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 shrink-0 z-20 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] dark:shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.2)]">
            <div className="flex gap-3 items-start">
              <div className="w-9 h-9 rounded-full bg-slate-200 flex items-center justify-center shrink-0 overflow-hidden mt-0.5">
                 {currentUser?.avatar_url ? <img src={currentUser.avatar_url} className="w-full h-full object-cover" /> : <User size={18} className="text-slate-400"/>}
              </div>
-             <div className="flex-1 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500 transition-all relative">
+             <div className="flex-1 min-w-0 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus-within:border-[#7C6AF2] focus-within:ring-1 focus-within:ring-[#7C6AF2] transition-all relative">
                  {replyContext && (
                     <div className="flex items-center justify-between px-4 pt-3 pb-1 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 rounded-t-xl">
                       <span className="text-xs text-slate-500">Replying to <span className="font-semibold text-slate-700 dark:text-slate-300">{replyContext.userName}</span></span>
@@ -2212,7 +2441,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                        <button type="button" onClick={handleMention} className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-200/50 dark:hover:bg-slate-700 rounded transition-colors text-[14px] font-bold" title="Mention">@</button>
                        <input type="file" multiple ref={commentFileInputRef} className="hidden" onChange={handleCommentFileUpload} />
                     </div>
-                    <button type="button" onClick={handlePostComment} disabled={!commentText.trim() && pendingCommentFiles.length === 0} className="px-3 py-1 bg-indigo-600 text-white rounded-lg text-xs font-semibold disabled:opacity-50 transition-colors">Comment</button>
+                    <button type="button" onClick={handlePostComment} disabled={!commentText.trim() && pendingCommentFiles.length === 0} className="px-3 py-1 bg-[#7C6AF2] text-white rounded-lg text-xs font-semibold disabled:opacity-50 transition-colors">Comment</button>
                  </div>
               </div>
            </div>
@@ -2243,9 +2472,13 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
               <button type="button"
                 onClick={() => {
                   setShowCompleteConfirmation(false);
-                  handleUpdateTask({ status: 'Published', approval_status: 'Published' });
+                  handleUpdateTask({
+                    status: 'Published',
+                    approval_status: 'Published',
+                    ...(finishedSection ? { section_id: finishedSection.id } : {}),
+                  });
                 }}
-                className="px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors"
+                className="px-4 py-2 text-sm font-semibold text-white bg-[#18181B] hover:bg-[#27272A] rounded-lg transition-colors"
               >
                 Mark as Complete
               </button>
@@ -2265,7 +2498,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
               <X size={16} />
             </button>
             <div className="flex flex-col items-center text-center mt-2">
-              <div className="w-24 h-24 rounded-full bg-indigo-100 dark:bg-slate-800 overflow-hidden mb-5 shadow-lg border-4 border-white dark:border-slate-700 flex items-center justify-center text-3xl font-bold text-indigo-500 dark:text-indigo-400">
+              <div className="w-24 h-24 rounded-full bg-[#ECE8FD] dark:bg-slate-800 overflow-hidden mb-5 shadow-lg border-4 border-white dark:border-slate-700 flex items-center justify-center text-3xl font-bold text-[#7C6AF2] dark:text-[#7C6AF2]">
                 {mentionPopupUser.avatar_url ? (
                   <img src={mentionPopupUser.avatar_url} className="w-full h-full object-cover" />
                 ) : (
@@ -2278,7 +2511,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
               <p className="text-slate-500 dark:text-slate-400 text-sm mb-6 font-medium">
                 {mentionPopupUser.email}
               </p>
-              <div className="px-4 py-1.5 bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-100 dark:border-indigo-800/50 text-indigo-700 dark:text-indigo-300 rounded-full text-xs font-bold uppercase tracking-wider">
+              <div className="px-4 py-1.5 bg-[#F4F1FE] dark:bg-indigo-900/30 border border-[#EAE6FE] dark:border-indigo-800/50 text-[#7C6AF2] dark:text-indigo-300 rounded-full text-xs font-bold uppercase tracking-wider">
                 {mentionPopupUser.role || 'Member'}
               </div>
             </div>

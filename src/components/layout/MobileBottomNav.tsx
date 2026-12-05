@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { Home, Sparkles, Plus, ListTodo, Menu, CheckSquare, FolderKanban } from 'lucide-react';
+import { Home, Sparkles, Plus, ListTodo, Bell, CheckSquare, FolderKanban } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useAppStore } from '../../store/appStore';
 
 export function MobileBottomNav() {
-  const { setMobileSidebarOpen } = useAppStore();
+  useAppStore();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -39,13 +39,13 @@ export function MobileBottomNav() {
       {/* Backdrop for FAB Menu */}
       {isFabOpen && (
         <div 
-          className="sm:hidden fixed inset-0 bg-[#0b1220]/45 backdrop-blur-sm z-[45]"
+          className="sm:hidden fixed inset-0 bg-[#0b1220]/45 backdrop-blur-sm z-[38]"
           onClick={() => setIsFabOpen(false)}
         />
       )}
 
       <nav
-        className="mobile-command-dock sm:hidden fixed z-50 flex justify-between items-end"
+        className="mobile-command-dock sm:hidden fixed z-40 flex justify-between items-center"
         aria-label="Quick navigation"
       >
       
@@ -55,7 +55,7 @@ export function MobileBottomNav() {
         end
         className={navItemClass}
       >
-        <Home size={20} strokeWidth={2.1} className={cn(location.pathname === '/dashboard' && "fill-white/10")} />
+        <Home size={18} strokeWidth={2.1} className={cn(location.pathname === '/dashboard' && "text-[#7C6AF2]")} />
         <span>Home</span>
       </NavLink>
 
@@ -64,7 +64,7 @@ export function MobileBottomNav() {
         to="/my-tasks"
         className={navItemClass}
       >
-        <ListTodo size={20} strokeWidth={2.2} />
+        <ListTodo size={18} strokeWidth={2.1} />
         <span>Tasks</span>
       </NavLink>
 
@@ -72,33 +72,33 @@ export function MobileBottomNav() {
       <div className="relative flex min-w-0 flex-1 flex-col items-center justify-center">
         {/* Bubble Menu */}
         {isFabOpen && (
-          <div className="absolute bottom-[4.6rem] flex flex-col gap-2 animate-in fade-in zoom-in-95 duration-200 w-56">
+          <div className="absolute bottom-[4.6rem] flex flex-col gap-2 animate-in fade-in zoom-in-95 duration-200 w-60">
             <button type="button" 
               onClick={() => handleAction('task')}
-              className="mobile-create-action flex items-center gap-3 bg-white dark:bg-slate-800 p-3 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-800 dark:text-white hover:bg-slate-50 transition-colors"
+              className="mobile-create-action flex items-center gap-3 bg-white dark:bg-slate-800 px-3.5 py-3 border border-[#EAECEF] dark:border-slate-700 text-sm font-semibold text-[#14151A] dark:text-white hover:bg-[#F8F9FB] transition-colors"
             >
-              <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <CheckSquare size={16} strokeWidth={2.5} />
+              <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <CheckSquare size={15} strokeWidth={2.5} />
               </div>
               New Assignment
             </button>
             <button type="button" 
               onClick={() => handleAction('campaign')}
-              className="mobile-create-action flex items-center gap-3 bg-white dark:bg-slate-800 p-3 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-800 dark:text-white hover:bg-slate-50 transition-colors"
+              className="mobile-create-action flex items-center gap-3 bg-white dark:bg-slate-800 px-3.5 py-3 border border-[#EAECEF] dark:border-slate-700 text-sm font-semibold text-[#14151A] dark:text-white hover:bg-[#F8F9FB] transition-colors"
             >
-              <div className="w-8 h-8 rounded-full bg-purple-100 dark:bg-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
-                <FolderKanban size={16} strokeWidth={2.5} />
+              <div className="w-8 h-8 rounded-full bg-[#ECE8FD] dark:bg-[#7C6AF2]/20 text-[#7C6AF2] dark:text-[#7C6AF2] flex items-center justify-center shrink-0">
+                <FolderKanban size={15} strokeWidth={2.5} />
               </div>
               New Campaign
             </button>
             <button type="button" 
               onClick={() => handleAction('ai')}
-              className="mobile-create-action flex items-center gap-3 bg-white dark:bg-slate-800 p-3 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-800 dark:text-white hover:bg-slate-50 transition-colors"
+              className="mobile-create-action flex items-center gap-3 bg-white dark:bg-slate-800 px-3.5 py-3 border border-[#EAECEF] dark:border-slate-700 text-sm font-semibold text-[#14151A] dark:text-white hover:bg-[#F8F9FB] transition-colors"
             >
-              <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                <Sparkles size={16} strokeWidth={2.5} />
+              <div className="w-8 h-8 rounded-full bg-violet-100 dark:bg-violet-500/20 text-violet-700 dark:text-violet-400 flex items-center justify-center shrink-0">
+                <Sparkles size={15} strokeWidth={2.5} />
               </div>
-              Ask AI Assistant
+              AI Content Assistant
             </button>
           </div>
         )}
@@ -110,33 +110,31 @@ export function MobileBottomNav() {
           className={cn(
             "mobile-fab flex items-center justify-center self-center transition-all duration-300",
             isFabOpen 
-              ? "text-slate-950 rotate-45"
-              : "text-indigo-600 hover:text-indigo-500 active:text-indigo-700 active:scale-95"
+              ? "bg-[#18181B] text-white rotate-45"
+              : "bg-[#18181B] text-white hover:bg-[#27272A] active:scale-95"
           )}
         >
-          <Plus size={21} strokeWidth={2.8} />
+          <Plus size={19} strokeWidth={2.6} />
         </button>
       </div>
 
-      {/* Calendar / Projects */}
+      {/* Board / Campaigns */}
       <NavLink 
         to="/projects"
         className={navItemClass}
       >
-        <FolderKanban size={20} strokeWidth={2.2} />
-        <span>Campaigns</span>
+        <FolderKanban size={18} strokeWidth={2.1} className={cn(location.pathname.startsWith('/projects') && "text-[#7C6AF2]")} />
+        <span>Board</span>
       </NavLink>
 
-      {/* Full menu */}
-      <button
-        type="button"
-        onClick={() => setMobileSidebarOpen(true)}
-        className="mobile-nav-entry group flex min-w-0 flex-1 flex-col items-center justify-center gap-1 py-1 text-[9px] font-semibold tracking-tight transition-colors hover:text-slate-900 dark:hover:text-white"
-        aria-label="Open all features"
+      {/* Inbox */}
+      <NavLink
+        to="/inbox"
+        className={navItemClass}
       >
-        <Menu size={20} strokeWidth={2.2} />
-        <span>More</span>
-      </button>
+        <Bell size={18} strokeWidth={2.1} className={cn(location.pathname === '/inbox' && "text-[#7C6AF2]")} />
+        <span>Inbox</span>
+      </NavLink>
 
     </nav>
     </>

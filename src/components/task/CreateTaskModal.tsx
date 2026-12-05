@@ -1,3 +1,4 @@
+import { CustomSelect } from '../ui/CustomSelect';
 import { useDemoStore } from '../../store/demoStore';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -11,6 +12,7 @@ import { profileService } from '../../services/profileService';
 import { campaignService } from '../../services/campaignService';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { Section, UserProfile, Task, Project } from '../../types';
+import { getTaskStatusForSection, getTaskWorkflowCategory, resolveSectionCategory } from '../../utils/sectionUtils';
 
 interface CreateTaskModalProps {
   isOpen: boolean;
@@ -122,10 +124,10 @@ export function CreateTaskModal({
           if (defaultSectionId && validIds.includes(defaultSectionId)) {
             setSectionId(defaultSectionId);
             const sec = data.find(s => s.id === defaultSectionId);
-            if (sec && isStatusName(sec.name)) setStatus(sec.name as Task['status']);
+            if (sec) setStatus(getTaskStatusForSection(sec));
           } else if (!sectionId || !validIds.includes(sectionId)) {
             setSectionId(data[0].id);
-            if (isStatusName(data[0].name)) setStatus(data[0].name as Task['status']);
+            setStatus(getTaskStatusForSection(data[0]));
           }
         }
       } catch (err) {
@@ -186,7 +188,7 @@ export function CreateTaskModal({
   if (!isOpen) return null;
 
   const selectClass =
-    'w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm text-slate-800 dark:text-slate-100 truncate';
+    'w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-[#7C6AF2] text-sm text-slate-800 dark:text-slate-100 truncate';
 
   return createPortal(
     <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-sm z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4">
@@ -209,7 +211,7 @@ export function CreateTaskModal({
               type="text"
               value={title}
               onChange={e => setTitle(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
+              className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-[#7C6AF2] text-sm"
               placeholder="e.g. Design hero graphic"
               required
             />
@@ -221,7 +223,7 @@ export function CreateTaskModal({
             <textarea
               value={description}
               onChange={e => setDescription(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[80px] resize-y text-sm"
+              className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-[#7C6AF2] min-h-[80px] resize-y text-sm"
               placeholder="Provide more context..."
             />
           </div>
@@ -237,7 +239,7 @@ export function CreateTaskModal({
                   <Loader2 size={14} className="animate-spin" /> Loading...
                 </div>
               ) : (
-                <select
+                <CustomSelect
                   value={projectId}
                   onChange={e => {
                     if (e.target.value === 'CREATE_NEW') {
@@ -255,8 +257,8 @@ export function CreateTaskModal({
                   {campaigns.map(p => (
                     <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
-                  <option value="CREATE_NEW" className="font-semibold text-indigo-600">+ Create new campaign...</option>
-                </select>
+                  <option value="CREATE_NEW" className="font-semibold text-[#7C6AF2]">+ Create new campaign...</option>
+                </CustomSelect>
               )}
             </div>
 
@@ -273,12 +275,12 @@ export function CreateTaskModal({
                   No sections yet. Select a campaign first.
                 </div>
               ) : (
-                <select
+                <CustomSelect
                   value={sectionId}
                   onChange={e => {
                     setSectionId(e.target.value);
                     const sec = projectSections.find(s => s.id === e.target.value);
-                    if (sec && isStatusName(sec.name)) setStatus(sec.name as Task['status']);
+                    if (sec) setStatus(getTaskStatusForSection(sec));
                   }}
                   className={selectClass}
                   required
@@ -286,7 +288,7 @@ export function CreateTaskModal({
                   {projectSections.map(s => (
                     <option key={s.id} value={s.id}>{s.name}</option>
                   ))}
-                </select>
+                </CustomSelect>
               )}
             </div>
           </div>
@@ -295,35 +297,62 @@ export function CreateTaskModal({
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Status</label>
-              <select value={status} onChange={e => setStatus(e.target.value as any)} className={selectClass}>
-                <option value="Idea">Idea</option>
-                <option value="Draft">Draft</option>
-                <option value="In Design">In Design</option>
-                <option value="In Review">In Review</option>
-                <option value="Needs Revision">Needs Revision</option>
-                <option value="Approved">Approved</option>
-                <option value="Scheduled">Scheduled</option>
-                <option value="Published">Published</option>
-                <option value="Archived">Archived</option>
-              </select>
+              {projectSections.length > 0 ? (
+                <CustomSelect
+                  value={sectionId}
+                  onChange={e => {
+                    const sec = projectSections.find(s => s.id === e.target.value);
+                    if (!sec) return;
+                    setSectionId(sec.id);
+                    setStatus(getTaskStatusForSection(sec));
+                  }}
+                  className={selectClass}
+                >
+                  {projectSections.map(s => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </CustomSelect>
+              ) : (
+                <CustomSelect
+                  value={status}
+                  onChange={e => {
+                    const nextStatus = e.target.value as Task['status'];
+                    setStatus(nextStatus);
+                    const targetCat = getTaskWorkflowCategory({ status: nextStatus });
+                    const matchingSec = projectSections.find(s => resolveSectionCategory(s) === targetCat);
+                    if (matchingSec) setSectionId(matchingSec.id);
+                  }}
+                  className={selectClass}
+                >
+                  <option value="Idea">Idea</option>
+                  <option value="Draft">Draft</option>
+                  <option value="In Design">In Design</option>
+                  <option value="In Review">In Review</option>
+                  <option value="Needs Revision">Needs Revision</option>
+                  <option value="Approved">Approved</option>
+                  <option value="Scheduled">Scheduled</option>
+                  <option value="Published">Published</option>
+                  <option value="Archived">Archived</option>
+                </CustomSelect>
+              )}
             </div>
             <div>
               <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Priority</label>
-              <select value={priority} onChange={e => setPriority(e.target.value as any)} className={selectClass}>
+              <CustomSelect value={priority} onChange={e => setPriority(e.target.value as any)} className={selectClass}>
                 <option value="Low">Low</option>
                 <option value="Medium">Medium</option>
                 <option value="High">High</option>
                 <option value="Urgent">Urgent</option>
-              </select>
+              </CustomSelect>
             </div>
             <div className="col-span-2 sm:col-span-1">
               <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Assignee</label>
-              <select value={assigneeId} onChange={e => setAssigneeId(e.target.value)} className={selectClass}>
+              <CustomSelect value={assigneeId} onChange={e => setAssigneeId(e.target.value)} className={selectClass}>
                 <option value="">Unassigned</option>
                 {users.map(u => (
                   <option key={u.id} value={u.id}>{u.full_name || u.email}</option>
                 ))}
-              </select>
+              </CustomSelect>
             </div>
           </div>
 
@@ -340,14 +369,14 @@ export function CreateTaskModal({
             </div>
             <div>
               <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Approval Status</label>
-              <select value={approvalStatus} onChange={e => setApprovalStatus(e.target.value)} className={selectClass}>
+              <CustomSelect value={approvalStatus} onChange={e => setApprovalStatus(e.target.value)} className={selectClass}>
                 <option value="Draft">Draft</option>
                 <option value="Review Requested">Review Requested</option>
                 <option value="Needs Revision">Needs Revision</option>
                 <option value="Approved">Approved</option>
                 <option value="Scheduled">Scheduled</option>
                 <option value="Published">Published</option>
-              </select>
+              </CustomSelect>
             </div>
           </div>
 
@@ -355,7 +384,7 @@ export function CreateTaskModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Channel</label>
-              <select value={channel} onChange={e => setChannel(e.target.value)} className={selectClass}>
+              <CustomSelect value={channel} onChange={e => setChannel(e.target.value)} className={selectClass}>
                 <option value="">Select Channel...</option>
                 <option value="Instagram">Instagram</option>
                 <option value="TikTok">TikTok</option>
@@ -364,11 +393,11 @@ export function CreateTaskModal({
                 <option value="Press Release">Press Release</option>
                 <option value="WhatsApp Channel">WhatsApp Channel</option>
                 <option value="Newsletter">Newsletter</option>
-              </select>
+              </CustomSelect>
             </div>
             <div>
               <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Content Type</label>
-              <select value={contentType} onChange={e => setContentType(e.target.value)} className={selectClass}>
+              <CustomSelect value={contentType} onChange={e => setContentType(e.target.value)} className={selectClass}>
                 <option value="">Select Content Type...</option>
                 <option value="Carousel">Carousel</option>
                 <option value="Feed Post">Feed Post</option>
@@ -380,7 +409,7 @@ export function CreateTaskModal({
                 <option value="Announcement">Announcement</option>
                 <option value="Photo Documentation">Photo Documentation</option>
                 <option value="Report">Report</option>
-              </select>
+              </CustomSelect>
             </div>
           </div>
 
@@ -405,7 +434,7 @@ export function CreateTaskModal({
               <button
                 type="submit"
                 disabled={isSaving || !projectId || !sectionId || !title.trim() || !canCreateTask}
-                className="w-full sm:w-auto justify-center px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-sm shadow-indigo-600/20 flex items-center gap-2 transition-all active:scale-[0.98]"
+                className="w-full sm:w-auto min-h-11 sm:min-h-9 justify-center px-5 py-2 text-[13px] font-medium text-white bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] disabled:opacity-50 disabled:cursor-not-allowed rounded-[10px] flex items-center gap-2 transition-colors active:scale-[0.98] cursor-pointer"
               >
                 {isSaving && <Loader2 size={16} className="animate-spin" />}
                 Create Task

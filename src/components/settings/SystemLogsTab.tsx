@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { errorLogService } from '../../services/errorLogService';
 import { systemLogService, type SystemTimelineEntry } from '../../services/systemLogService';
 import { useAuthStore } from '../../store/authStore';
-import { AlertTriangle, Copy, CheckCircle2, Clock, Trash2, ChevronDown, ChevronUp, Activity, RefreshCw, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, Copy, CheckCircle2, Clock, Trash2, ChevronDown, ChevronUp, Activity, RefreshCw, ShieldAlert, Search } from 'lucide-react';
 
 export function SystemLogsTab() {
   const { workspace } = useAuthStore();
@@ -12,6 +12,8 @@ export function SystemLogsTab() {
   const [expandedLog, setExpandedLog] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [kindFilter, setKindFilter] = useState<'all' | 'activity' | 'error' | 'unresolved'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
@@ -34,9 +36,27 @@ export function SystemLogsTab() {
     fetchLogs();
   }, [workspace]);
 
+  const filteredLogs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return logs.filter(log => {
+      if (kindFilter === 'activity' && log.kind !== 'activity') return false;
+      if (kindFilter === 'error' && log.kind !== 'error') return false;
+      if (kindFilter === 'unresolved' && !(log.kind === 'error' && !log.resolved)) return false;
+      if (!q) return true;
+      return (
+        (log.title || '').toLowerCase().includes(q) ||
+        (log.description || '').toLowerCase().includes(q) ||
+        (log.actor_name || '').toLowerCase().includes(q) ||
+        (log.actor_email || '').toLowerCase().includes(q) ||
+        (log.action || '').toLowerCase().includes(q) ||
+        (log.url || '').toLowerCase().includes(q)
+      );
+    });
+  }, [logs, kindFilter, searchQuery]);
+
   useEffect(() => {
     setCurrentPage(1);
-  }, [logs.length]);
+  }, [logs.length, kindFilter, searchQuery]);
 
   const handleCopyLog = (log: SystemTimelineEntry) => {
     const textToCopy = log.kind === 'error'
@@ -83,212 +103,301 @@ Metadata: ${JSON.stringify(log.metadata || {}, null, 2)}`;
   };
 
   if (loading) {
-    return <div className="p-8 text-center text-slate-500">Loading system logs...</div>;
+    return <div className="p-8 text-center text-[13px] text-[#666D7C]">Loading system logs...</div>;
   }
 
   if (error) {
-    return <div className="p-8 text-center text-rose-500">{error}</div>;
+    return <div className="p-8 text-center text-[13px] text-[#DC2626]">{error}</div>;
   }
 
   if (logs.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center p-12 text-center bg-slate-50 dark:bg-slate-800/30 rounded-2xl border border-slate-200 dark:border-slate-800">
-        <CheckCircle2 className="w-12 h-12 text-emerald-500 mb-4" />
-        <h3 className="text-lg font-semibold text-slate-900 dark:text-white">No Events Recorded</h3>
-        <p className="text-slate-500 dark:text-slate-400 mt-2">Your system has not captured any errors or activity events yet.</p>
-        <button type="button" onClick={fetchLogs} className="mt-6 px-4 py-2 text-sm font-medium text-indigo-600 bg-indigo-50 dark:bg-indigo-500/10 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-500/20">
+      <div className="flex flex-col items-center justify-center p-12 text-center bg-white dark:bg-slate-900 rounded-xl border border-[#EAECEF] dark:border-slate-800">
+        <CheckCircle2 className="w-10 h-10 text-[#16A34A] mb-3" />
+        <h3 className="text-[15px] font-bold text-[#14151A] dark:text-white">No Events Recorded</h3>
+        <p className="text-[12.5px] text-[#666D7C] dark:text-slate-400 mt-1">Your system has not captured any errors or activity events yet.</p>
+        <button type="button" onClick={fetchLogs} className="mt-5 px-4 py-2 text-[12px] font-semibold text-[#4338CA] bg-[#EEF2FF] rounded-lg hover:bg-[#E0E7FF] transition-colors cursor-pointer">
           Refresh Timeline
         </button>
       </div>
     );
   }
 
-  const totalPages = Math.ceil(logs.length / itemsPerPage);
-  const paginatedLogs = logs.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const totalPages = Math.ceil(filteredLogs.length / itemsPerPage);
+  const paginatedLogs = filteredLogs.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
   const errorCount = logs.filter(log => log.kind === 'error').length;
+  const unresolvedCount = logs.filter(log => log.kind === 'error' && !log.resolved).length;
   const activityCount = logs.filter(log => log.kind === 'activity').length;
 
   return (
-    <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4 shadow-sm">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">Total events</p>
-          <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">{logs.length}</p>
+    <div className="space-y-4">
+      {/* KPI Summary Row matching Pendev gcvWr */}
+      <div className="grid gap-3.5 grid-cols-1 sm:grid-cols-3">
+        <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2">
+          <p className="text-[12px] font-semibold text-[#666D7C]">Total Recorded Events</p>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[20px] font-bold text-[#14151A] dark:text-white tabular-nums">{logs.length}</span>
+            <span className="px-2.5 py-0.5 rounded-full bg-[#F4F5F7] text-[#14151A] text-[10.5px] font-semibold">Live</span>
+          </div>
+          <p className="text-[11px] text-[#949BA8]">Workspace audit timeline active</p>
         </div>
-        <div className="rounded-2xl border border-rose-200 dark:border-rose-900/40 bg-rose-50/70 dark:bg-rose-950/20 p-4 shadow-sm">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-rose-500">Errors</p>
-          <p className="mt-2 text-2xl font-bold text-rose-700 dark:text-rose-300">{errorCount}</p>
+
+        <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2">
+          <p className="text-[12px] font-semibold text-[#666D7C]">Errors Tracked</p>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[20px] font-bold text-[#14151A] dark:text-white tabular-nums">{errorCount} Errors</span>
+            <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold ${unresolvedCount > 0 ? 'bg-[#FEE2E2] text-[#DC2626]' : 'bg-[#DCFCE7] text-[#15803D]'}`}>
+              {unresolvedCount > 0 ? `${unresolvedCount} Open` : 'Healthy'}
+            </span>
+          </div>
+          <p className="text-[11px] text-[#949BA8]">{logs.filter(l => l.resolved).length} resolved errors logged</p>
         </div>
-        <div className="rounded-2xl border border-indigo-200 dark:border-indigo-900/40 bg-indigo-50/70 dark:bg-indigo-950/20 p-4 shadow-sm">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-indigo-500">Activity</p>
-          <p className="mt-2 text-2xl font-bold text-indigo-700 dark:text-indigo-300">{activityCount}</p>
-        </div>
-        <div className="rounded-2xl border border-emerald-200 dark:border-emerald-900/40 bg-emerald-50/70 dark:bg-emerald-950/20 p-4 shadow-sm">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-500">Resolved</p>
-          <p className="mt-2 text-2xl font-bold text-emerald-700 dark:text-emerald-300">{logs.filter(log => log.resolved).length}</p>
+
+        <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2">
+          <p className="text-[12px] font-semibold text-[#666D7C]">Activity Events</p>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[20px] font-bold text-[#14151A] dark:text-white tabular-nums">{activityCount} Events</span>
+            <span className="px-2.5 py-0.5 rounded-full bg-[#EEF2FF] text-[#4338CA] text-[10.5px] font-semibold">Live</span>
+          </div>
+          <p className="text-[11px] text-[#949BA8]">Navigation &amp; mutation audit trail</p>
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
-        <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
-          Showing <span className="font-bold text-slate-900 dark:text-white">{logs.length}</span> recorded events and errors
-        </p>
-        <div className="flex w-full sm:w-auto items-center gap-3">
-          {errorCount > 0 && (
-            <button type="button" onClick={() => setShowConfirm(true)} className="flex-1 sm:flex-none justify-center px-4 py-2.5 text-sm font-semibold text-rose-600 bg-rose-50 dark:bg-rose-500/10 dark:text-rose-400 border border-rose-100 dark:border-rose-500/20 rounded-xl shadow-sm hover:bg-rose-100 dark:hover:bg-rose-500/30 transition-colors flex items-center gap-2">
-              <Trash2 size={16} /> Clear Error Logs
-            </button>
-          )}
-          <button type="button" onClick={fetchLogs} className="flex-1 sm:flex-none justify-center px-4 py-2.5 text-sm font-semibold text-indigo-600 bg-indigo-50 dark:bg-indigo-500/10 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-500/20 rounded-xl shadow-sm hover:bg-indigo-100 dark:hover:bg-indigo-500/30 transition-colors flex items-center gap-2">
-            <RefreshCw size={16} /> Refresh Timeline
-          </button>
-        </div>
-      </div>
+      {/* System Debug Logs Stream Card */}
+      <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3.5">
+        {/* Filter Toolbar */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'all', label: `All Events (${logs.length})`, activeCls: 'bg-[#18181B] text-white', idleCls: 'bg-[#F4F5F7] text-[#666D7C]' },
+              { id: 'activity', label: `Activity (${activityCount})`, activeCls: 'bg-[#18181B] text-white', idleCls: 'bg-[#F4F5F7] text-[#666D7C]' },
+              { id: 'unresolved', label: `Unresolved (${unresolvedCount})`, activeCls: 'bg-[#EA580C] text-white', idleCls: 'bg-[#FFEDD5] text-[#EA580C]' },
+              { id: 'error', label: `Errors (${errorCount})`, activeCls: 'bg-[#DC2626] text-white', idleCls: 'bg-[#FEE2E2] text-[#DC2626]' },
+            ].map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setKindFilter(tab.id as any)}
+                className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                  kindFilter === tab.id ? tab.activeCls : tab.idleCls
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
 
-      <div className="space-y-4">
-        {paginatedLogs.map((log) => (
-          <div key={log.id} className={`rounded-xl border overflow-hidden transition-all shadow-sm ${log.kind === 'error' ? (log.resolved ? 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-900/30 dark:bg-emerald-900/10' : 'border-rose-200 bg-white dark:border-rose-900/50 dark:bg-slate-900') : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900'}`}>
-            <div
-              className="flex items-start justify-between p-5 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50"
-              onClick={() => setExpandedLog(expandedLog === log.id ? null : log.id)}
-            >
-              <div className="flex gap-4 items-start w-full pr-4">
-                <div className={`mt-0.5 flex-shrink-0 p-2 rounded-lg ${log.kind === 'error' ? (log.resolved ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400') : 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400'}`}>
-                  {log.kind === 'error' ? (log.resolved ? <CheckCircle2 size={20} /> : <AlertTriangle size={20} />) : <Activity size={20} />}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h4 className="text-base font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug">{log.title}</h4>
-                    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.15em] ${log.kind === 'error' ? 'bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-300' : 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-300'}`}>
-                      {log.kind}
-                    </span>
-                  </div>
-                  {log.description && (
-                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400 line-clamp-2">{log.description}</p>
-                  )}
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-                    <span className="flex items-center gap-1.5 px-2 py-1 bg-slate-100 dark:bg-slate-800 rounded-md">
-                      <Clock size={12} />
-                      {new Date(log.created_at || '').toLocaleString()}
-                    </span>
-                    {log.url && <span className="truncate max-w-[250px] sm:max-w-xs px-2 py-1 bg-slate-100 dark:bg-slate-800 rounded-md" title={log.url}>URL: {log.url}</span>}
-                    {log.actor_name && <span className="px-2 py-1 bg-slate-100 dark:bg-slate-800 rounded-md">Actor: {log.actor_name}</span>}
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); handleCopyLog(log); }}
-                  className="p-2 text-slate-400 hover:text-indigo-600 bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-500/20 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors shadow-sm"
-                  title="Copy Log Data"
-                >
-                  {copiedId === log.id ? <CheckCircle2 size={16} className="text-emerald-500" /> : <Copy size={16} />}
-                </button>
-                <div className="p-2 bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-lg text-slate-400">
-                  {expandedLog === log.id ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                </div>
-              </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 sm:flex-none">
+              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#949BA8]" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter event or actor..."
+                className="h-9 w-full sm:w-52 pl-8 pr-3 rounded-[9px] border border-[#EAECEF] dark:border-slate-700 bg-[#F8F9FB] dark:bg-slate-800 text-[12px] text-[#14151A] dark:text-white outline-none focus:border-[#7C6AF2]"
+              />
             </div>
-
-            {expandedLog === log.id && (
-              <div className="p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 space-y-5 text-sm animate-in slide-in-from-top-2 duration-200">
-                {log.kind === 'error' && !log.resolved && (
-                  <div className="flex justify-between items-center bg-white dark:bg-slate-800 p-3 rounded-lg border border-slate-200 dark:border-slate-700">
-                    <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Status: Unresolved</span>
-                    <button
-                      type="button"
-                      onClick={() => handleResolve(log.id)}
-                      className="px-4 py-2 bg-emerald-500 text-white rounded-lg text-xs font-bold hover:bg-emerald-600 transition-colors shadow-sm flex items-center gap-1.5"
-                    >
-                      <CheckCircle2 size={14} /> Mark as Resolved
-                    </button>
-                  </div>
-                )}
-
-                <div>
-                  <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 block">Context Details</span>
-                  <pre className="p-4 rounded-xl bg-slate-900 text-slate-300 text-xs overflow-x-auto border border-slate-800 shadow-inner">
-                    {JSON.stringify(log.metadata || {}, null, 2)}
-                  </pre>
-                </div>
-
-                {log.kind === 'error' && log.description && (
-                  <div>
-                    <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 block">Stack Trace</span>
-                    <pre className="p-4 rounded-xl bg-rose-950/40 text-rose-300 border border-rose-900/50 text-xs overflow-x-auto whitespace-pre-wrap shadow-inner">
-                      {log.description}
-                    </pre>
-                  </div>
-                )}
-
-                {log.user_id && (
-                  <div className="text-xs font-medium text-slate-500 flex items-center gap-2">
-                    Affected User ID: <code className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-1 rounded-md text-slate-700 dark:text-slate-300">{log.user_id}</code>
-                  </div>
-                )}
-
-                {log.kind === 'activity' && (
-                  <div className="text-xs font-medium text-slate-500 flex items-center gap-2">
-                    Action: <code className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-1 rounded-md text-slate-700 dark:text-slate-300">{log.action}</code>
-                  </div>
-                )}
-              </div>
+            {errorCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowConfirm(true)}
+                className="h-9 px-3 text-[11.5px] font-semibold text-[#DC2626] bg-white border border-[#EAECEF] rounded-[9px] hover:bg-[#FEF2F2] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 size={13} /> Clear Errors
+              </button>
             )}
-          </div>
-        ))}
-      </div>
-
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-700 pt-6">
-          <div className="text-sm font-medium text-slate-500 dark:text-slate-400">
-            Page {currentPage} of {totalPages}
-          </div>
-          <div className="flex gap-2">
             <button
               type="button"
-              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-              className="px-4 py-2 text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              onClick={fetchLogs}
+              className="h-9 px-3 text-[11.5px] font-semibold text-white bg-[#18181B] hover:bg-[#27272A] rounded-[9px] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
             >
-              Previous
-            </button>
-            <button
-              type="button"
-              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
-              className="px-4 py-2 text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            >
-              Next
+              <RefreshCw size={13} /> Refresh
             </button>
           </div>
         </div>
-      )}
+
+        {/* Desktop Table Column Header */}
+        <div className="hidden lg:grid grid-cols-[128px_175px_86px_150px_minmax(0,1fr)_68px] gap-3 bg-[#F8F9FB] dark:bg-slate-800/50 rounded-lg px-3.5 py-2 text-[10.5px] font-bold uppercase tracking-[0.06em] text-[#949BA8]">
+          <div>Timestamp</div>
+          <div>Event Code</div>
+          <div>Severity</div>
+          <div>Actor</div>
+          <div>Trace Details</div>
+          <div className="text-right">Actions</div>
+        </div>
+
+        <div className="space-y-2">
+          {paginatedLogs.length === 0 ? (
+            <div className="py-10 text-center text-[12.5px] text-[#666D7C]">
+              No matching log entries for current filter.
+            </div>
+          ) : paginatedLogs.map((log) => {
+            const eventCode = (log.action || log.title || log.kind).toUpperCase().replace(/[^A-Z0-9_]/g, '_').slice(0, 24);
+            const sevLabel = log.kind === 'error' ? (log.resolved ? 'FIXED' : 'ERROR') : 'INFO';
+            const sevClass =
+              log.kind === 'error'
+                ? log.resolved
+                  ? 'bg-[#DCFCE7] text-[#15803D]'
+                  : 'bg-[#FEE2E2] text-[#DC2626]'
+                : 'bg-[#EEF2FF] text-[#4338CA]';
+
+            return (
+              <div key={log.id} className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden transition-colors">
+                <div
+                  className="px-3.5 py-3 cursor-pointer hover:bg-[#F8F9FB] dark:hover:bg-slate-800/40"
+                  onClick={() => setExpandedLog(expandedLog === log.id ? null : log.id)}
+                >
+                  {/* Desktop Grid Row */}
+                  <div className="hidden lg:grid grid-cols-[128px_175px_86px_150px_minmax(0,1fr)_68px] gap-3 items-center">
+                    <div className="text-[11.5px] font-medium text-[#666D7C] tabular-nums truncate">
+                      {new Date(log.created_at || '').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                    </div>
+                    <div className="text-[11.5px] font-bold text-[#14151A] dark:text-white truncate">
+                      {eventCode}
+                    </div>
+                    <div>
+                      <span className={`inline-flex px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${sevClass}`}>
+                        {sevLabel}
+                      </span>
+                    </div>
+                    <div className="text-[11.5px] text-[#666D7C] truncate">
+                      {log.actor_name || log.actor_email || 'system'}
+                    </div>
+                    <div className="text-[12px] text-[#14151A] dark:text-slate-200 truncate">
+                      {log.title}
+                    </div>
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); handleCopyLog(log); }}
+                        className="p-1.5 text-[#949BA8] hover:text-[#7C6AF2] rounded-lg transition-colors cursor-pointer"
+                        title="Copy Log Data"
+                      >
+                        {copiedId === log.id ? <CheckCircle2 size={14} className="text-[#16A34A]" /> : <Copy size={14} />}
+                      </button>
+                      <span className="p-1.5 text-[#949BA8]">
+                        {expandedLog === log.id ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Mobile / Tablet Stacked Row */}
+                  <div className="lg:hidden flex items-start justify-between gap-3">
+                    <div className="flex gap-3 items-start min-w-0 flex-1">
+                      <div className={`mt-0.5 shrink-0 p-1.5 rounded-lg ${log.kind === 'error' ? (log.resolved ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#FEE2E2] text-[#DC2626]') : 'bg-[#EEF2FF] text-[#4338CA]'}`}>
+                        {log.kind === 'error' ? (log.resolved ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />) : <Activity size={16} />}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="text-[13px] font-bold text-[#14151A] dark:text-white line-clamp-2">{log.title}</h4>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${sevClass}`}>{sevLabel}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11px] text-[#666D7C]">
+                          <span className="inline-flex items-center gap-1"><Clock size={11} /> {new Date(log.created_at || '').toLocaleString()}</span>
+                          {log.actor_name && <span>• {log.actor_name}</span>}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="p-1 text-[#949BA8] shrink-0">
+                      {expandedLog === log.id ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                    </span>
+                  </div>
+                </div>
+
+                {expandedLog === log.id && (
+                  <div className="p-4 border-t border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-900/50 space-y-4 text-xs">
+                    {log.kind === 'error' && !log.resolved && (
+                      <div className="flex justify-between items-center bg-white dark:bg-slate-800 p-3 rounded-lg border border-[#EAECEF] dark:border-slate-700">
+                        <span className="text-[11px] font-semibold text-[#666D7C] uppercase tracking-wider">Status: Unresolved</span>
+                        <button
+                          type="button"
+                          onClick={() => handleResolve(log.id)}
+                          className="px-3.5 py-1.5 bg-[#16A34A] text-white rounded-lg text-[11.5px] font-semibold hover:bg-[#15803D] transition-colors flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <CheckCircle2 size={13} /> Mark as Resolved
+                        </button>
+                      </div>
+                    )}
+
+                    <div>
+                      <span className="text-[10.5px] font-bold text-[#666D7C] uppercase tracking-wider mb-1.5 block">Context Details</span>
+                      <pre className="p-3 rounded-xl bg-[#14151A] text-slate-300 text-[11.5px] overflow-x-auto">
+                        {JSON.stringify(log.metadata || {}, null, 2)}
+                      </pre>
+                    </div>
+
+                    {log.kind === 'error' && log.description && (
+                      <div>
+                        <span className="text-[10.5px] font-bold text-[#666D7C] uppercase tracking-wider mb-1.5 block">Stack Trace</span>
+                        <pre className="p-3 rounded-xl bg-rose-950/90 text-rose-200 text-[11.5px] overflow-x-auto whitespace-pre-wrap">
+                          {log.description}
+                        </pre>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-3 text-[11.5px] text-[#666D7C]">
+                      {log.url && <span className="break-all">URL: <code className="bg-white dark:bg-slate-800 border border-[#EAECEF] px-2 py-0.5 rounded break-all">{log.url}</code></span>}
+                      {log.user_id && <span className="break-all">User ID: <code className="bg-white dark:bg-slate-800 border border-[#EAECEF] px-2 py-0.5 rounded break-all">{log.user_id}</code></span>}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between border-t border-[#EAECEF] dark:border-slate-800 pt-4">
+            <div className="text-[12px] font-medium text-[#666D7C]">
+              Page {currentPage} of {totalPages}
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="px-3.5 py-1.5 text-[12px] font-semibold rounded-lg border border-[#EAECEF] bg-white text-[#14151A] hover:bg-[#F4F5F7] disabled:opacity-45 cursor-pointer"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages}
+                className="px-3.5 py-1.5 text-[12px] font-semibold rounded-lg border border-[#EAECEF] bg-white text-[#14151A] hover:bg-[#F4F5F7] disabled:opacity-45 cursor-pointer"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {showConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 w-full max-w-sm overflow-hidden animate-in zoom-in-95 duration-200">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-[#EAECEF] dark:border-slate-700 w-full max-w-sm overflow-hidden animate-in zoom-in-95 duration-200">
             <div className="p-6">
-              <div className="w-12 h-12 bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 rounded-full flex items-center justify-center mb-4 mx-auto">
-                <ShieldAlert size={24} />
+              <div className="w-11 h-11 bg-[#FEE2E2] text-[#DC2626] rounded-full flex items-center justify-center mb-4 mx-auto">
+                <ShieldAlert size={22} />
               </div>
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white text-center mb-2">Clear Error Logs?</h3>
-              <p className="text-sm text-slate-500 dark:text-slate-400 text-center">
+              <h3 className="text-[16px] font-bold text-[#14151A] dark:text-white text-center mb-2">Clear Error Logs?</h3>
+              <p className="text-[12.5px] text-[#666D7C] dark:text-slate-400 text-center">
                 This will permanently delete only error logs for this workspace. Activity events remain in the audit timeline.
               </p>
             </div>
-            <div className="p-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-700 flex gap-3">
+            <div className="p-4 bg-[#F8F9FB] dark:bg-slate-800/50 border-t border-[#EAECEF] dark:border-slate-700 flex gap-2.5">
               <button
                 type="button"
                 onClick={() => setShowConfirm(false)}
-                className="flex-1 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+                className="flex-1 px-4 py-2 text-[12.5px] font-semibold text-[#14151A] bg-white border border-[#EAECEF] rounded-xl hover:bg-[#F4F5F7] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleClearLogs}
-                className="flex-1 px-4 py-2.5 text-sm font-semibold text-white bg-rose-600 border border-rose-600 rounded-xl hover:bg-rose-700 transition-colors shadow-sm shadow-rose-600/20"
+                className="flex-1 px-4 py-2 text-[12.5px] font-semibold text-white bg-[#DC2626] rounded-xl hover:bg-[#B91C1C] cursor-pointer"
               >
                 Yes, Delete
               </button>

@@ -117,9 +117,22 @@ serve(async (req) => {
       })
     });
 
-    const data = await response.json();
+    const rawText = await response.text();
+    let data: any = null;
+    try {
+      data = rawText ? JSON.parse(rawText) : null;
+    } catch {
+      data = null;
+    }
 
-    // Securely update the database using SERVICE_ROLE_KEY
+    if (!data || typeof data !== 'object' || response.status >= 500 || response.status === 404) {
+      return new Response(
+        JSON.stringify({ valid: false, transient: true, error: 'License server unavailable' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 502 }
+      );
+    }
+
+    // Securely update the database using SERVICE_ROLE_KEY only when license server returns explicit JSON decision
     if (response.ok && data.valid) {
       const { error: updateError } = await supabaseAdmin
         .from('workspaces')

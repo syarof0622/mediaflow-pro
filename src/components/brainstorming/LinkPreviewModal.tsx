@@ -32,7 +32,7 @@ export function LinkPreviewModal({ url, onClose }: LinkPreviewModalProps) {
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 shrink-0">
           <div className="flex items-center gap-3 overflow-hidden">
-            <div className="flex items-center justify-center w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 shrink-0">
+            <div className="flex items-center justify-center w-8 h-8 rounded-full bg-[#ECE8FD] dark:bg-indigo-900/30 text-[#7C6AF2] dark:text-[#7C6AF2] shrink-0">
               <ExternalLink size={16} />
             </div>
             <div className="truncate">
@@ -41,7 +41,7 @@ export function LinkPreviewModal({ url, onClose }: LinkPreviewModalProps) {
                 href={fullUrl} 
                 target="_blank" 
                 rel="noopener noreferrer"
-                className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline truncate block"
+                className="text-xs text-[#7C6AF2] dark:text-[#7C6AF2] hover:underline truncate block"
               >
                 {fullUrl}
               </a>
@@ -59,7 +59,7 @@ export function LinkPreviewModal({ url, onClose }: LinkPreviewModalProps) {
         <div className={`relative flex-1 bg-slate-100 dark:bg-slate-950 flex items-center justify-center overflow-hidden ${isPortrait ? '' : 'min-h-[30vh] sm:min-h-[500px]'}`}>
           {isLoading && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-slate-400">
-              <Loader2 size={32} className="animate-spin text-indigo-500" />
+              <Loader2 size={32} className="animate-spin text-[#7C6AF2]" />
               <p className="text-sm font-medium">Loading preview...</p>
             </div>
           )}
@@ -85,7 +85,7 @@ export function LinkPreviewModal({ url, onClose }: LinkPreviewModalProps) {
                 href={fullUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold transition-colors"
+                className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl font-semibold transition-colors"
               >
                 Open in New Tab <ExternalLink size={16} />
               </a>

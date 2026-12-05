@@ -1,5 +1,69 @@
 import React from 'react';
 
+export const PAGE_HEADER_TITLE_CLASS =
+  'text-[20px] sm:text-[22px] font-bold tracking-[-0.02em] leading-[1.25] text-[#14151A] dark:text-white flex items-center gap-2.5 flex-wrap min-w-0';
+
+export const PAGE_HEADER_SUBTITLE_CLASS =
+  'text-[12.5px] sm:text-[13px] leading-[1.45] text-[#666D7C] dark:text-slate-400 mt-0.5';
+
+export const PAGE_HEADER_BADGE_CLASS =
+  'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F4F5F7] dark:bg-slate-800 text-[#666D7C] dark:text-slate-300 tabular-nums leading-none';
+
+interface PageHeaderProps {
+  title: React.ReactNode;
+  badge?: React.ReactNode;
+  subtitle?: React.ReactNode;
+  subtitleClassName?: string;
+  actions?: React.ReactNode;
+  actionsClassName?: string;
+  breakpoint?: 'sm' | 'lg' | 'xl';
+  className?: string;
+}
+
+export function PageHeader({
+  title,
+  badge,
+  subtitle,
+  subtitleClassName = '',
+  actions,
+  actionsClassName,
+  breakpoint = 'sm',
+  className = '',
+}: PageHeaderProps) {
+  const rowLayout =
+    breakpoint === 'xl'
+      ? 'flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4'
+      : breakpoint === 'lg'
+        ? 'flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4'
+        : 'flex-col sm:flex-row sm:items-center justify-between gap-3';
+
+  return (
+    <div className={`flex ${rowLayout} ${className}`}>
+      <div className="min-w-0">
+        <h1 className={PAGE_HEADER_TITLE_CLASS}>
+          <span>{title}</span>
+          {badge}
+        </h1>
+        {subtitle && (
+          <p className={`${PAGE_HEADER_SUBTITLE_CLASS} ${subtitleClassName}`.trim()}>
+            {subtitle}
+          </p>
+        )}
+      </div>
+      {actions && (
+        <div
+          className={
+            actionsClassName ||
+            'flex flex-wrap items-center gap-2 sm:gap-2.5 flex-shrink-0 w-full sm:w-auto'
+          }
+        >
+          {actions}
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface PageShellProps {
   title?: string | React.ReactNode;
   subtitle?: string | React.ReactNode;
@@ -10,12 +74,14 @@ interface PageShellProps {
 
 export function PageShell({ title, subtitle, actions, children, className = '' }: PageShellProps) {
   return (
-    <div className={`mobile-page-shell mobile-page-canvas h-full overflow-y-auto overscroll-contain w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 space-y-4 sm:space-y-6 pb-8 sm:pb-10 ${className}`}>
+    <div
+      className={`mobile-page-shell mobile-page-canvas h-full overflow-y-auto overscroll-contain w-full px-4 sm:px-7 pt-4 sm:pt-6 space-y-4 sm:space-y-5 pb-6 sm:pb-10 ${className}`}
+    >
       {(title || actions) && (
         <div className={`${title && !actions ? 'hidden sm:flex' : 'flex'} flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4`}>
           <div className="hidden sm:block min-w-0">
-            {title && <h1 className="text-xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2 min-w-0">{title}</h1>}
-            {subtitle && <p className="text-sm sm:text-base text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-2">{subtitle}</p>}
+            {title && <h1 className={PAGE_HEADER_TITLE_CLASS}>{title}</h1>}
+            {subtitle && <p className={PAGE_HEADER_SUBTITLE_CLASS}>{subtitle}</p>}
           </div>
           {actions && (
             <div className="mobile-page-actions flex flex-wrap items-center gap-2 sm:gap-3">

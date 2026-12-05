@@ -1,6 +1,7 @@
 import { clearQueryCache } from '../lib/queryCache';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { UserProfile, Workspace } from '../types';
+import { setSelectedAiModel, DEFAULT_AI_MODEL } from './aiAgentService';
 
 export interface UserPreferences {
   email_notifications?: boolean;
@@ -12,18 +13,29 @@ export interface UserPreferences {
   approval_updates?: boolean;
   weekly_summary?: boolean;
   theme?: string;
+  theme_color?: string;
   compact_mode?: boolean;
+  ai_model?: string;
+  ai_skills?: any[];
   gemini_api_key?: string;
   gemini_relay_enabled?: boolean;
   gemini_relay_keys?: string[];
   gemini_configured?: boolean;
   gemini_relay_key_count?: number;
+  deepseek_configured?: boolean;
 }
 
 export const SERVER_MANAGED_GEMINI_KEY = '__server_managed__';
 
+export interface AiServiceStatus {
+  configured: boolean;
+  gemini_configured?: boolean;
+  deepseek_configured?: boolean;
+  message?: string;
+}
+
 export const settingsService = {
-  getAiServiceStatus: async (workspaceId: string): Promise<{ configured: boolean; message?: string }> => {
+  getAiServiceStatus: async (workspaceId: string): Promise<AiServiceStatus> => {
     if (!isSupabaseConfigured || !supabase) return { configured: false, message: 'Supabase session is unavailable' };
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.access_token) return { configured: false, message: 'Not authenticated' };
@@ -38,11 +50,48 @@ export const settingsService = {
         return { configured: false, message: 'AI Proxy terhalang proteksi WAF / Cloudflare bot challenge (non-JSON response).' };
       }
       const data = await response.json().catch(() => null);
-      if (response.ok && data?.configured === true) return { configured: true };
+      if (response.ok && data && typeof data.configured === 'boolean') {
+        return {
+          configured: data.configured,
+          gemini_configured: Boolean(data.gemini_configured ?? data.configured),
+          deepseek_configured: Boolean(data.deepseek_configured),
+          message: data.message || undefined,
+        };
+      }
       if (response.status === 400 && data?.error === 'Invalid request') return { configured: true };
       return { configured: false, message: data?.message || data?.error?.message || data?.error || `HTTP ${response.status}` };
     } catch {
       return { configured: false, message: 'AI proxy is unreachable' };
+    }
+  },
+
+  saveDeepSeekApiKey: async (workspaceId: string, apiKey: string): Promise<void> => {
+    if (!isSupabaseConfigured || !supabase) throw new Error('Supabase session is unavailable');
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) throw new Error('Not authenticated');
+    const response = await fetch('/api/ai-proxy.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ workspace_id: workspaceId, operation: 'saveSecret', provider: 'deepseek', api_key: apiKey.trim() })
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data?.saved) {
+      throw new Error(data?.error?.message || data?.error || `HTTP ${response.status}`);
+    }
+  },
+
+  clearDeepSeekApiKey: async (workspaceId: string): Promise<void> => {
+    if (!isSupabaseConfigured || !supabase) throw new Error('Supabase session is unavailable');
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) throw new Error('Not authenticated');
+    const response = await fetch('/api/ai-proxy.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ workspace_id: workspaceId, operation: 'clearSecret', provider: 'deepseek' })
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data?.cleared) {
+      throw new Error(data?.error?.message || data?.error || `HTTP ${response.status}`);
     }
   },
 
@@ -126,9 +175,13 @@ export const settingsService = {
       return {};
     }
     const preferences = data?.preferences || {};
+    if (preferences.ai_model) {
+      setSelectedAiModel(preferences.ai_model, workspaceId);
+    }
     if (geminiStatusError) return preferences;
     return {
       ...preferences,
+      ai_model: preferences.ai_model || DEFAULT_AI_MODEL,
       gemini_api_key: geminiStatus?.configured ? SERVER_MANAGED_GEMINI_KEY : '',
       gemini_configured: Boolean(geminiStatus?.configured),
       gemini_relay_enabled: Boolean(geminiStatus?.relay_enabled),
@@ -148,8 +201,13 @@ export const settingsService = {
       gemini_relay_keys: geminiRelayKeys,
       gemini_configured: geminiConfigured,
       gemini_relay_key_count: geminiRelayKeyCount,
+      deepseek_configured: _deepseekConfigured,
       ...safePreferences
     } = preferences;
+
+    if (safePreferences.ai_model) {
+      setSelectedAiModel(safePreferences.ai_model, workspaceId);
+    }
 
     if (geminiApiKey === '' && geminiConfigured) {
       const { error: clearError } = await supabase.rpc('clear_my_gemini_credentials', {
@@ -190,9 +248,10 @@ export const settingsService = {
     return true;
   },
 
-  getIntegrationStatus: (preferences?: UserPreferences, aiService?: { configured: boolean; message?: string }) => {
+  getIntegrationStatus: (preferences?: UserPreferences, aiService?: AiServiceStatus) => {
     const isGeminiConfigured = Boolean(preferences?.gemini_configured || preferences?.gemini_api_key);
-    const isGeminiReady = isGeminiConfigured && aiService?.configured !== false;
+    const isGeminiReady = isGeminiConfigured && aiService?.gemini_configured !== false;
+    const isDeepSeekReady = Boolean(aiService?.deepseek_configured || preferences?.deepseek_configured);
     const relayEnabled = preferences?.gemini_relay_enabled;
     const relayKeyCount = preferences?.gemini_relay_key_count || 0;
     
@@ -204,12 +263,18 @@ export const settingsService = {
       gemini: {
         status: isGeminiReady ? 'Connected' : 'Not configured',
         description: !isGeminiConfigured
-          ? 'Gemini API key has not been connected.'
-          : aiService?.configured === false
-          ? `Gemini key is stored, but the cPanel AI proxy is not ready: ${aiService.message || 'server credential missing'}`
+          ? 'Connect a free Google AI Studio API key to use Gemini 4 Hydrogen, 3.x Flash, and Gemma 4.'
+          : aiService?.gemini_configured === false && aiService?.configured === false
+          ? `Gemini key is stored, but the AI proxy is not ready: ${aiService.message || 'server credential missing'}`
           : relayEnabled
           ? `AI Content Assistant (${relayKeyCount} Relay Keys Active)`
-          : 'AI Content Assistant (server-managed credentials)'
+          : 'Google Gemini Free Tier & Gemma 4 (server-managed credentials)'
+      },
+      deepseek: {
+        status: isDeepSeekReady ? 'Connected' : 'Not configured',
+        description: isDeepSeekReady
+          ? 'DeepSeek V4.1 Flash & V4 Pro active via server-managed proxy.'
+          : 'Connect your DeepSeek API key to run DeepSeek V4.1 Flash and V4 Pro.'
       },
       realtime: {
         status: isSupabaseConfigured ? 'Connected' : 'Not configured',

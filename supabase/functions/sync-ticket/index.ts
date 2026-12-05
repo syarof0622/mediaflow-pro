@@ -120,7 +120,7 @@ serve(async (req) => {
     });
 
     // [SECURITY] Read secrets from server-side env (NOT VITE_ prefixed)
-    const centralUrl = Deno.env.get('CENTRAL_API_URL') || 'https://management.mdrsh.web.id/functions/v1/receive-ticket';
+    const centralUrl = Deno.env.get('CENTRAL_API_URL') || 'https://media.jtrends.web.id/functions/v1/receive-ticket';
     const webhookSecret = Deno.env.get('CENTRAL_WEBHOOK_SECRET') || '';
 
     if (!webhookSecret) {

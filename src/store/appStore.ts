@@ -1,4 +1,12 @@
 import { create } from 'zustand';
+import {
+  applyCompactMode,
+  applyThemeMode,
+  getStoredAccentColor,
+  getStoredCompactMode,
+  getStoredThemeMode,
+  type ThemeMode,
+} from '../lib/theme';
 
 export type LandingPageTemplate = 'default' | 'split' | 'minimalist';
 
@@ -58,8 +66,12 @@ selectedTaskId: string | null;
 isMobileSidebarOpen: boolean;
 isFloatingTimerOpen: boolean;
 toast: { message: string; type: 'success' | 'error' | 'info'; id: string } | null;
+themeMode: ThemeMode;
+compactMode: boolean;
 themeColor: string;
 landingPageConfig: LandingPageConfig;
+setThemeMode: (mode: ThemeMode) => void;
+setCompactMode: (enabled: boolean) => void;
 setThemeColor: (color: string) => void;
 updateLandingPageConfig: (config: Partial<AppState['landingPageConfig']>) => void;
 toggleAIPanel: () => void;
@@ -79,11 +91,28 @@ export const useAppStore = create<AppState>((set)=>({
 isAIPanelOpen: false,
 selectedTaskId: null,
 isMobileSidebarOpen: false,
-isFloatingTimerOpen: false,
+isFloatingTimerOpen: (() => {
+  try {
+    if (localStorage.getItem('floating_timer_open') === 'true') return true;
+    const rawTimer = localStorage.getItem('mfp_floating_timer_state');
+    if (rawTimer) {
+      const parsed = JSON.parse(rawTimer) as { isRunning?: boolean; endTimeMs?: number | null };
+      if (parsed?.isRunning && typeof parsed.endTimeMs === 'number' && parsed.endTimeMs > Date.now()) {
+        localStorage.setItem('floating_timer_open', 'true');
+        return true;
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+})(),
 toast: null,
 pinnedProjectIds: [],
 pinnedTaskIds: [],
-themeColor: localStorage.getItem('themeColor') || '#4f46e5',
+themeMode: getStoredThemeMode(),
+compactMode: getStoredCompactMode(),
+themeColor: getStoredAccentColor(),
 landingPageConfig: (() => {
     try {
       const stored = localStorage.getItem('landingPageConfig');
@@ -93,8 +122,20 @@ landingPageConfig: (() => {
       return DEFAULT_LANDING_PAGE_CONFIG;
     }
   })(),
+setThemeMode: (mode) => {
+    applyThemeMode(mode, true);
+    set({ themeMode: mode });
+  },
+setCompactMode: (enabled) => {
+    applyCompactMode(enabled, true);
+    set({ compactMode: enabled });
+  },
 setThemeColor: (color) => {
-    localStorage.setItem('themeColor', color);
+    try {
+      localStorage.setItem('themeColor', color);
+    } catch {
+      // ignore
+    }
     set({ themeColor: color });
   },
 updateLandingPageConfig: (updates) => set((state) => {
@@ -105,8 +146,23 @@ updateLandingPageConfig: (updates) => set((state) => {
 toggleAIPanel: () => set((state) => ({ isAIPanelOpen: !state.isAIPanelOpen })),
 setSelectedTask: (id) => set({ selectedTaskId: id }),
 setMobileSidebarOpen: (isOpen) => set({ isMobileSidebarOpen: isOpen }),
-toggleFloatingTimer: () => set((state) => ({ isFloatingTimerOpen: !state.isFloatingTimerOpen })),
-setFloatingTimerOpen: (isOpen) => set({ isFloatingTimerOpen: isOpen }),
+toggleFloatingTimer: () => set((state) => {
+    const next = !state.isFloatingTimerOpen;
+    try {
+      localStorage.setItem('floating_timer_open', next ? 'true' : 'false');
+    } catch {
+      // ignore
+    }
+    return { isFloatingTimerOpen: next };
+  }),
+setFloatingTimerOpen: (isOpen) => {
+    try {
+      localStorage.setItem('floating_timer_open', isOpen ? 'true' : 'false');
+    } catch {
+      // ignore
+    }
+    set({ isFloatingTimerOpen: isOpen });
+  },
 showToast: (message, type = 'success') => set({ toast: { message, type, id: `${Date.now()}` } }),
 hideToast: () => set({ toast: null }),
 togglePinProject: (id) => set((state) => ({

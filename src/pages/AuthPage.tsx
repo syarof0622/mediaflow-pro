@@ -2,6 +2,7 @@ import { useDemoStore } from '../store/demoStore';
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { getPublicAppOrigin } from '../lib/runtimeConfig';
 import { Layers, Loader2, KeyRound, Mail, User } from 'lucide-react';
 import { getLicenseServerUrl } from '../contexts/LicenseContext';
 
@@ -40,7 +41,7 @@ export function AuthPage() {
     try {
       if (mode === 'forgot_password') {
         const { error } = await supabase!.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/update-password`,
+          redirectTo: `${getPublicAppOrigin()}/update-password`,
         });
         if (error) throw error;
         setSuccess('Password reset link sent! Check your email.');
@@ -87,24 +88,24 @@ export function AuthPage() {
   };
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-[#FAF9F6]">
+    <div className="h-full overflow-y-auto grid grid-cols-1 lg:grid-cols-2 bg-[#F8F9FB]">
       {/* Left side - Editorial Workspace Summary */}
-      <div className="hidden lg:flex flex-col justify-between p-12 text-slate-100 bg-slate-950 border-r border-slate-800">
+      <div className="hidden lg:flex flex-col justify-between p-12 text-slate-100 bg-[#14151A] border-r border-[#262933]">
         <Link to="/" className="inline-flex items-center gap-2.5 font-bold text-xl tracking-tight text-white w-fit">
-          <span className="w-9 h-9 rounded-lg bg-indigo-700 flex items-center justify-center">
+          <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#7C6AF2] via-[#EC4899] to-[#F59E0B] flex items-center justify-center">
             <Layers size={19} strokeWidth={2.25} aria-hidden="true" />
           </span>
           <span className="font-display">MediaFlow Pro</span>
         </Link>
 
         <div className="max-w-lg space-y-6">
-          <p className="font-data text-xs font-semibold uppercase tracking-wider text-indigo-300">
+          <p className="font-data text-xs font-semibold uppercase tracking-wider text-violet-300">
             Media Operations Workspace
           </p>
-          <h2 className="text-3xl xl:text-4xl font-bold leading-tight text-white">
+          <h2 className="text-3xl xl:text-4xl font-bold leading-tight text-white tracking-[-0.02em]">
             Keep campaign briefs, editorial schedules, asset reviews, and team approvals in one place.
           </h2>
-          <ul className="space-y-3 text-sm text-slate-300 border-t border-slate-800 pt-6">
+          <ul className="space-y-3 text-sm text-slate-300 border-t border-white/10 pt-6">
             <li>01. Plan campaigns across Kanban, list, timeline, and calendar views</li>
             <li>02. Route drafts through explicit review and sign-off stages</li>
             <li>03. Store campaign assets in isolated per-workspace folders</li>
@@ -117,19 +118,19 @@ export function AuthPage() {
       </div>
 
       {/* Right side - Form */}
-      <main className="flex flex-col justify-center px-6 sm:px-12 lg:px-16 xl:px-24 py-10 bg-white">
+      <main className="flex flex-col justify-center px-6 sm:px-12 lg:px-16 xl:px-24 py-10 bg-white dark:bg-slate-950">
         <div className="w-full max-w-md mx-auto">
           {!isSupabaseConfigured && (
-             <div className="mb-6 bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-lg text-sm font-medium text-center">
+             <div className="mb-6 bg-[#FFEDD5] dark:bg-amber-950/50 border border-[#FED7AA] dark:border-amber-800/60 text-[#EA580C] dark:text-amber-300 px-4 py-3 rounded-xl text-sm font-medium text-center">
                Demo Mode Active. No Supabase credentials found. Authentication is simulated.
              </div>
           )}
 
           <div className="mb-8">
-            <h1 className="text-3xl font-bold text-slate-950 mb-2">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-[#14151A] dark:text-white mb-2">
               {mode === 'login' ? 'Sign in to your workspace' : mode === 'register' ? 'Create a workspace account' : 'Reset your password'}
             </h1>
-            <p className="text-slate-600 text-sm">
+            <p className="text-[#666D7C] dark:text-slate-400 text-sm">
               {mode === 'login' 
                 ? 'Enter your email and password to open your workspace.' 
                 : mode === 'register' ? 'Fill in your details to register a new account.' 
@@ -139,21 +140,21 @@ export function AuthPage() {
 
           <form className="space-y-5" onSubmit={handleAuth}>
             {error && (
-              <div role="alert" className="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-lg text-sm font-medium text-center">
+              <div role="alert" className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-200 px-4 py-3 rounded-lg text-sm font-medium text-center">
                 {error}
               </div>
             )}
             {success && (
-              <div role="status" className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-lg text-sm font-medium text-center">
+              <div role="status" className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-200 px-4 py-3 rounded-lg text-sm font-medium text-center">
                 {success}
               </div>
             )}
 
             {mode === 'register' && (
               <div>
-                <label htmlFor="auth-full-name" className="block text-sm font-semibold text-slate-800 mb-1.5">Full Name</label>
+                <label htmlFor="auth-full-name" className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1.5">Full Name</label>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500 dark:text-slate-400">
                      <User size={18} aria-hidden="true" />
                   </div>
                   <input
@@ -162,7 +163,7 @@ export function AuthPage() {
                     required
                     value={name}
                     onChange={e => setName(e.target.value)}
-                    className="block w-full pl-10 pr-3 py-3 border border-slate-300 bg-white rounded-lg text-slate-900 placeholder-slate-400 focus:ring-2 focus:ring-indigo-600 focus:border-indigo-600 sm:text-sm font-medium"
+                    className="block w-full pl-10 pr-3 py-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-lg text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:ring-2 focus:ring-[#7C6AF2] focus:border-[#7C6AF2] sm:text-sm font-medium"
                     placeholder="Your Full Name"
                   />
                 </div>
@@ -170,9 +171,9 @@ export function AuthPage() {
             )}
 
             <div>
-              <label htmlFor="auth-email" className="block text-sm font-semibold text-slate-800 mb-1.5">Email Address</label>
+              <label htmlFor="auth-email" className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1.5">Email Address</label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500 dark:text-slate-400">
                    <Mail size={18} aria-hidden="true" />
                 </div>
                 <input
@@ -181,7 +182,7 @@ export function AuthPage() {
                   required
                   value={email}
                   onChange={e => setEmail(e.target.value)}
-                  className="block w-full pl-10 pr-3 py-3 border border-slate-300 bg-white rounded-lg text-slate-900 placeholder-slate-400 focus:ring-2 focus:ring-indigo-600 focus:border-indigo-600 sm:text-sm font-medium"
+                  className="block w-full pl-10 pr-3 py-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-lg text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:ring-2 focus:ring-[#7C6AF2] focus:border-[#7C6AF2] sm:text-sm font-medium"
                   placeholder="name@email.com"
                 />
               </div>
@@ -190,15 +191,15 @@ export function AuthPage() {
             {mode !== 'forgot_password' && (
               <div>
                 <div className="flex justify-between items-center mb-1.5">
-                  <label htmlFor="auth-password" className="block text-sm font-semibold text-slate-800">Password</label>
+                  <label htmlFor="auth-password" className="block text-sm font-semibold text-slate-800 dark:text-slate-200">Password</label>
                   {mode === 'login' && (
-                    <button type="button" onClick={() => setMode('forgot_password')} className="text-xs font-semibold text-indigo-700 hover:text-indigo-800">
+                    <button type="button" onClick={() => setMode('forgot_password')} className="text-xs font-semibold text-[#7C6AF2] hover:text-[#7C6AF2]">
                       Forgot Password?
                     </button>
                   )}
                 </div>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500 dark:text-slate-400">
                      <KeyRound size={18} aria-hidden="true" />
                   </div>
                   <input
@@ -207,7 +208,7 @@ export function AuthPage() {
                     required
                     value={password}
                     onChange={e => setPassword(e.target.value)}
-                    className="block w-full pl-10 pr-3 py-3 border border-slate-300 bg-white rounded-lg text-slate-900 placeholder-slate-400 focus:ring-2 focus:ring-indigo-600 focus:border-indigo-600 sm:text-sm font-medium"
+                    className="block w-full pl-10 pr-3 py-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-lg text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:ring-2 focus:ring-[#7C6AF2] focus:border-[#7C6AF2] sm:text-sm font-medium"
                     placeholder="Enter your password"
                   />
                 </div>
@@ -222,9 +223,9 @@ export function AuthPage() {
                   type="checkbox"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="h-4 w-4 text-indigo-700 focus:ring-indigo-600 border-slate-300 rounded"
+                  className="h-4 w-4 text-[#7C6AF2] focus:ring-[#7C6AF2] border-slate-300 dark:border-slate-600 rounded"
                 />
-                <label htmlFor="remember-me" className="ml-2 block text-sm text-slate-700">
+                <label htmlFor="remember-me" className="ml-2 block text-sm text-slate-700 dark:text-slate-300">
                   Remember me
                 </label>
               </div>
@@ -234,7 +235,7 @@ export function AuthPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg text-sm font-semibold text-white bg-indigo-700 hover:bg-indigo-800 disabled:opacity-50 transition-colors min-h-[44px] items-center"
+                className="w-full flex justify-center py-3 px-4 border border-transparent rounded-[10px] text-sm font-semibold text-white bg-[#18181B] hover:bg-[#27272A] disabled:opacity-50 transition-colors min-h-[44px] items-center cursor-pointer"
               >
                 {loading ? <Loader2 size={20} className="animate-spin" aria-label="Submitting" /> : (mode === 'login' ? 'Sign In' : mode === 'register' ? 'Create Account' : 'Send Reset Link')}
               </button>
@@ -243,21 +244,21 @@ export function AuthPage() {
 
           <div className="mt-8 text-center">
             {mode === 'forgot_password' ? (
-              <p className="text-sm text-slate-700">
+              <p className="text-sm text-slate-700 dark:text-slate-300">
                 Remember your password?{' '}
                 <button type="button"
                   onClick={() => setMode('login')}
-                  className="font-semibold text-indigo-700 hover:text-indigo-800 transition-colors"
+                  className="font-semibold text-[#7C6AF2] hover:text-[#7C6AF2] transition-colors"
                 >
                   Back to Sign In
                 </button>
               </p>
             ) : (
-              <p className="text-sm text-slate-700">
+              <p className="text-sm text-slate-700 dark:text-slate-300">
                 {mode === 'login' ? "Don't have an account? " : "Already have an account? "}
                 <button type="button"
                   onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
-                  className="font-semibold text-indigo-700 hover:text-indigo-800 transition-colors"
+                  className="font-semibold text-[#7C6AF2] hover:text-[#7C6AF2] transition-colors"
                 >
                   {mode === 'login' ? 'Create Account' : 'Sign In'}
                 </button>

@@ -8,8 +8,13 @@ RemoveType .php .phtml .php3 .php4 .php5 .pht .phar
 AddType text/plain .php .phtml .php3 .php4 .php5 .pht .phar
 
 <IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
   Header set Access-Control-Allow-Origin "*"
   Header set Access-Control-Allow-Methods "GET, OPTIONS"
+  <FilesMatch "\.(svg|svgz|html|htm|xhtml|xml)$">
+    Header set Content-Disposition "attachment"
+    Header set Content-Security-Policy "default-src 'none'; sandbox"
+  </FilesMatch>
   <FilesMatch "\.(pdf|PDF)$">
     Header set Content-Type "application/pdf"
     Header set Content-Disposition "inline"

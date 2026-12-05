@@ -1,4 +1,6 @@
+import { CustomSelect } from '../ui/CustomSelect';
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   format, 
   startOfMonth, 
@@ -19,6 +21,7 @@ import { taskService } from '../../services/taskService';
 import { profileService } from '../../services/profileService';
 import { meetingService, Meeting } from '../../services/meetingService';
 import { Task, UserProfile } from '../../types';
+import { ProjectSubViewSkeleton } from '../layout/LoadingSkeleton';
 
 interface ProjectCalendarViewProps {
   projectId: string;
@@ -30,15 +33,16 @@ const getChannelColor = (channel?: string) => {
     case 'Instagram': return 'bg-pink-100 text-pink-700 dark:bg-pink-500/10 dark:text-pink-400 border-pink-200 dark:border-pink-500/20';
     case 'TikTok': return 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700';
     case 'YouTube': return 'bg-red-100 text-red-700 dark:bg-red-500/10 dark:text-red-400 border-red-200 dark:border-red-500/20';
-    case 'Website': return 'bg-blue-100 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400 border-blue-200 dark:border-blue-500/20';
+    case 'Website': return 'bg-[#F4F1FE] text-[#7C6AF2] dark:bg-violet-500/10 dark:text-violet-400 border-[#E5DEFC] dark:border-violet-500/20';
     case 'Press Release': return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/20';
     case 'WhatsApp Channel': return 'bg-green-100 text-green-700 dark:bg-green-500/10 dark:text-green-400 border-green-200 dark:border-green-500/20';
     case 'Newsletter': return 'bg-orange-100 text-orange-700 dark:bg-orange-500/10 dark:text-orange-400 border-orange-200 dark:border-orange-500/20';
-    default: return 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-400 border-indigo-200 dark:border-indigo-500/20';
+    default: return 'bg-[#ECE8FD] text-[#7C6AF2] dark:bg-[#7C6AF2]/10 dark:text-[#7C6AF2] border-[#E5DEFC] dark:border-[#7C6AF2]/20';
   }
 };
 
 export function ProjectCalendarView({ projectId, filterText = '' }: ProjectCalendarViewProps) {
+  const navigate = useNavigate();
   const { setSelectedTask } = useAppStore();
   const { workspace: authWorkspace } = useAuthStore();
   
@@ -133,60 +137,56 @@ export function ProjectCalendarView({ projectId, filterText = '' }: ProjectCalen
   const statuses = Array.from(new Set([...DEFAULT_STATUSES, ...tasks.map(t => t.status).filter(Boolean)])) as string[];
 
   if (isLoading) {
-    return (
-      <div className="flex-1 h-full flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-      </div>
-    );
+    return <ProjectSubViewSkeleton mode="calendar" label="Loading calendar view..." />;
   }
 
   return (
     <div className="flex flex-col h-full bg-white dark:bg-slate-900 overflow-hidden">
       {/* Calendar Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
-        <div className="flex flex-wrap items-center gap-4">
-          <h2 className="text-xl font-bold text-slate-800 dark:text-white min-w-[200px]">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 px-3 sm:px-7 py-3.5 sm:py-4 border-b border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2.5 sm:gap-4">
+          <h2 className="text-[17px] sm:text-[18px] font-bold text-[#14151A] dark:text-white min-w-0">
             {format(currentDate, dateFormat)}
           </h2>
-          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
-            <button type="button" onClick={prevMonth} className="p-1.5 hover:bg-white dark:hover:bg-slate-700 rounded-md text-slate-600 dark:text-slate-300 transition-colors">
-              <ChevronLeft size={18} />
+          <div className="flex items-center gap-1 bg-[#F4F5F7] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 p-1 rounded-xl">
+            <button type="button" onClick={prevMonth} className="p-1.5 hover:bg-white dark:hover:bg-slate-700 rounded-lg text-[#666D7C] dark:text-slate-300 transition-colors cursor-pointer">
+              <ChevronLeft size={16} />
             </button>
-            <button type="button" onClick={today} className="px-3 py-1.5 text-sm font-medium hover:bg-white dark:hover:bg-slate-700 rounded-md text-slate-600 dark:text-slate-300 transition-colors">
+            <button type="button" onClick={today} className="px-3 py-1 text-xs font-semibold hover:bg-white dark:hover:bg-slate-700 rounded-lg text-[#14151A] dark:text-slate-200 transition-colors cursor-pointer">
               Today
             </button>
-            <button type="button" onClick={nextMonth} className="p-1.5 hover:bg-white dark:hover:bg-slate-700 rounded-md text-slate-600 dark:text-slate-300 transition-colors">
-              <ChevronRight size={18} />
+            <button type="button" onClick={nextMonth} className="p-1.5 hover:bg-white dark:hover:bg-slate-700 rounded-lg text-[#666D7C] dark:text-slate-300 transition-colors cursor-pointer">
+              <ChevronRight size={16} />
             </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <select 
+        <div className="flex flex-wrap items-center gap-2.5">
+          <CustomSelect 
             value={channelFilter}
             onChange={(e) => setChannelFilter(e.target.value)}
-            className="px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-1 focus:ring-indigo-500 dark:text-slate-200 cursor-pointer font-medium"
+            className="min-h-9 px-3 py-1.5 text-[13px] bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-[10px] outline-none focus:border-[#7C6AF2] text-[#14151A] dark:text-slate-200 cursor-pointer font-medium"
           >
              <option value="All">All Channels</option>
              {channels.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
-          <select 
+          </CustomSelect>
+          <CustomSelect 
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-1 focus:ring-indigo-500 dark:text-slate-200 cursor-pointer font-medium"
+            className="min-h-9 px-3 py-1.5 text-[13px] bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-[10px] outline-none focus:border-[#7C6AF2] text-[#14151A] dark:text-slate-200 cursor-pointer font-medium"
           >
              <option value="All">All Statuses</option>
              {statuses.map(s => <option key={s} value={s}>{s}</option>)}
-          </select>
+          </CustomSelect>
         </div>
       </div>
 
       {/* Calendar Grid */}
       <div className="flex-1 flex flex-col overflow-hidden relative">
         {filteredTasks.filter(t => t.due_date).length === 0 && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] pointer-events-none">
-             <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 text-center max-w-sm pointer-events-auto">
-                <div className="w-12 h-12 bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 rounded-full flex items-center justify-center mx-auto mb-4">
+          <div className="absolute inset-0 z-10 flex items-center justify-center p-4 bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] pointer-events-none">
+             <div className="bg-white dark:bg-slate-800 p-5 sm:p-6 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 text-center w-full max-w-sm pointer-events-auto">
+                <div className="w-12 h-12 bg-[#F4F1FE] dark:bg-[#7C6AF2]/10 text-[#7C6AF2] dark:text-[#7C6AF2] rounded-full flex items-center justify-center mx-auto mb-4">
                    <CalendarIcon size={24} />
                 </div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">
@@ -202,7 +202,7 @@ export function ProjectCalendarView({ projectId, filterText = '' }: ProjectCalen
                   <button 
                     type="button" 
                     onClick={() => { setStatusFilter('All'); setChannelFilter('All'); }}
-                    className="px-4 py-2 text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/40 dark:text-indigo-300 rounded-xl transition-colors cursor-pointer"
+                    className="px-4 py-2 text-xs font-bold text-[#7C6AF2] bg-[#F4F1FE] hover:bg-[#ECE8FD] dark:bg-indigo-900/40 dark:text-indigo-300 rounded-xl transition-colors cursor-pointer"
                   >
                     Reset Filters
                   </button>
@@ -224,7 +224,7 @@ export function ProjectCalendarView({ projectId, filterText = '' }: ProjectCalen
         </div>
 
         {/* Days grid */}
-        <div className="flex-1 min-h-0 grid grid-cols-7 grid-rows-5 overflow-y-auto">
+        <div className="flex-1 min-h-0 grid grid-cols-7 auto-rows-[minmax(92px,1fr)] overflow-y-auto">
           {days.map((day, i) => {
             const isCurrentMonth = isSameMonth(day, monthStart);
             const isTodayDate = isSameDay(day, new Date());
@@ -247,14 +247,14 @@ export function ProjectCalendarView({ projectId, filterText = '' }: ProjectCalen
                 <div className="flex items-center justify-between mb-1 sm:mb-2 flex-shrink-0">
                   <div className={`w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center rounded-full text-xs sm:text-sm ${
                     isTodayDate 
-                      ? 'bg-indigo-600 text-white font-bold' 
+                      ? 'bg-[#18181B] dark:bg-[#7C6AF2] text-white font-bold' 
                       : !isCurrentMonth 
-                        ? 'text-slate-400 dark:text-slate-500 cursor-pointer pointer-events-none'
-                        : 'text-slate-700 dark:text-slate-300 font-medium cursor-pointer pointer-events-none'
+                        ? 'text-[#949BA8] dark:text-slate-500 cursor-pointer pointer-events-none'
+                        : 'text-[#14151A] dark:text-slate-300 font-medium cursor-pointer pointer-events-none'
                   }`}>
                     {format(day, 'd')}
                   </div>
-                  <button type="button" onClick={() => handleEmptyDateClick(day)} className="day-empty-area w-5 h-5 sm:w-6 sm:h-6 rounded-md hover:bg-indigo-50 text-indigo-500 dark:hover:bg-slate-700 flex items-center justify-center opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
+                  <button type="button" onClick={() => handleEmptyDateClick(day)} className="day-empty-area w-5 h-5 sm:w-6 sm:h-6 rounded-md hover:bg-[#F4F1FE] text-[#7C6AF2] dark:hover:bg-slate-700 flex items-center justify-center opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
                      <Plus size={12} className="pointer-events-none" />
                   </button>
                 </div>
@@ -265,7 +265,7 @@ export function ProjectCalendarView({ projectId, filterText = '' }: ProjectCalen
                       key={meeting.id}
                       onClick={(e) => { 
                         e.stopPropagation(); 
-                        window.location.href = `/chat?meeting=${meeting.id}`;
+                        navigate(`/chat?meeting=${meeting.id}`);
                       }}
                       className="px-1.5 py-1 rounded-md border text-[10px] sm:text-xs cursor-pointer truncate transition-transform hover:-translate-y-px hover:shadow-sm flex flex-col gap-0.5 sm:gap-1 bg-purple-50 text-purple-750 dark:bg-purple-950/20 dark:text-purple-400 border-purple-200 dark:border-purple-900/30 font-semibold"
                     >
@@ -292,7 +292,7 @@ export function ProjectCalendarView({ projectId, filterText = '' }: ProjectCalen
                          {task.status === 'Approved' || task.status === 'Published' 
                             ? <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
                             : task.status === 'In Review'
-                            ? <div className="w-1.5 h-1.5 rounded-full bg-amber-500 flex-shrink-0" />
+                            ? <div className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] flex-shrink-0" />
                             : <div className="w-1.5 h-1.5 rounded-full bg-current opacity-40 flex-shrink-0" />
                          }
                          <span className="font-semibold truncate flex-1">{task.title}</span>

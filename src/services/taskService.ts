@@ -1,25 +1,32 @@
 import { refreshStorageUrl, parseSupabaseFile } from './storageFallback';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { cachedQuery, invalidateQueryCachePrefix } from '../lib/queryCache';
 import { Task } from '../types';
 import { mockTasks } from '../data/mockData';
 import { notificationService } from './notificationService';
 import { workflowAutomationService } from './workflowAutomationService';
 import { campaignService } from './campaignService';
 
+// Omit large HTML/Base64 `description`, `content_brief`, `caption`, `revision_notes` columns from multi-row list queries;
+// `getTaskById` fetches full `select('*')` when opening a specific task drawer.
+const TASK_LIST_COLUMNS =
+  'id,workspace_id,campaign_id,parent_task_id,section_id,title,status,priority,approval_status,assignee_id,creator_id,reviewer_id,start_date,due_date,scheduled_at,published_at,position,content_type,channel,hashtags,archived,created_at,updated_at';
 
 export const taskService = {
   listTasks: async (workspaceId: string): Promise<Task[]> => {
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
-        .from('content_tasks')
-        .select('*')
-        .eq('workspace_id', workspaceId)
-        .is('parent_task_id', null)
-        .order('position', { ascending: true })
-        .limit(500);
-        
-      if (error) throw error;
-      return data.map(t => ({...t, project_id: t.campaign_id}));
+      return cachedQuery(`tasks:ws:${workspaceId}`, async () => {
+        const { data, error } = await supabase
+          .from('content_tasks')
+          .select(TASK_LIST_COLUMNS)
+          .eq('workspace_id', workspaceId)
+          .is('parent_task_id', null)
+          .order('position', { ascending: true })
+          .limit(500);
+
+        if (error) throw error;
+        return (data || []).map(t => ({...t, project_id: t.campaign_id}));
+      }, 30_000);
     }
     return mockTasks.filter(t => t.workspace_id === workspaceId);
   },
@@ -32,28 +39,30 @@ export const taskService = {
    */
   listMyAssignedTasks: async (): Promise<Task[]> => {
     if (isSupabaseConfigured && supabase) {
-      // Try RPC first (migration 006)
-      const { data: rpcData, error: rpcError } = await supabase
-        .rpc('get_my_assigned_tasks')
-        .limit(200);
+      return cachedQuery('tasks:mine', async () => {
+        // Try RPC first (migration 006)
+        const { data: rpcData, error: rpcError } = await supabase
+          .rpc('get_my_assigned_tasks')
+          .limit(200);
 
-      if (!rpcError && rpcData) {
-        return (rpcData as any[]).map(t => ({...t, project_id: t.campaign_id}));
-      }
+        if (!rpcError && rpcData) {
+          return (rpcData as any[]).map(t => ({...t, project_id: t.campaign_id}));
+        }
 
-      // Fallback: query with OR filter
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return [];
+        // Fallback: query with OR filter
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return [];
 
-      const { data, error } = await supabase
-        .from('content_tasks')
-        .select('*')
-        .or(`assignee_id.eq.${user.id},creator_id.eq.${user.id},reviewer_id.eq.${user.id}`)
-        .order('created_at', { ascending: false })
-        .limit(200);
+        const { data, error } = await supabase
+          .from('content_tasks')
+          .select(TASK_LIST_COLUMNS)
+          .or(`assignee_id.eq.${user.id},creator_id.eq.${user.id},reviewer_id.eq.${user.id}`)
+          .order('created_at', { ascending: false })
+          .limit(200);
 
-      if (error) throw error;
-      return (data || []).map(t => ({...t, project_id: t.campaign_id}));
+        if (error) throw error;
+        return (data || []).map(t => ({...t, project_id: t.campaign_id}));
+      }, 30_000);
     }
     // Demo mode — filter mock tasks by current user id
     return mockTasks;
@@ -79,24 +88,27 @@ export const taskService = {
   
   listTasksByCampaign: async (campaignId: string): Promise<Task[]> => {
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
-        .from('content_tasks')
-        .select('*')
-        .eq('campaign_id', campaignId)
-        .is('parent_task_id', null)
-        .order('position', { ascending: true });
-        
-      if (error) throw error;
-      return data.map(t => ({...t, project_id: t.campaign_id}));
+      return cachedQuery(`tasks:camp:${campaignId}`, async () => {
+        const { data, error } = await supabase
+          .from('content_tasks')
+          .select(TASK_LIST_COLUMNS)
+          .eq('campaign_id', campaignId)
+          .is('parent_task_id', null)
+          .order('position', { ascending: true })
+          .limit(500);
+
+        if (error) throw error;
+        return (data || []).map(t => ({...t, project_id: t.campaign_id}));
+      }, 30_000);
     }
     return mockTasks.filter(t => t.project_id === campaignId && !t.parent_task_id);
   },
-  
+
   getSubtasks: async (taskId: string): Promise<Task[]> => {
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
         .from('content_tasks')
-        .select('*')
+        .select(TASK_LIST_COLUMNS)
         .eq('parent_task_id', taskId)
         .order('position', { ascending: true });
         
@@ -144,6 +156,7 @@ export const taskService = {
         .single();
         
       if (error) throw error;
+      invalidateQueryCachePrefix('tasks:');
 
       // The DB trigger (006_task_assignment_notification) handles the notification.
       // As belt-and-suspenders, also send from client if assignee differs from creator.
@@ -199,6 +212,7 @@ export const taskService = {
         .single();
         
       if (error) throw error;
+      invalidateQueryCachePrefix('tasks:');
 
       // Send notification if assignee changed to a different user
       if (updates.assignee_id && updates.assignee_id !== oldTask?.assignee_id) {
@@ -316,6 +330,7 @@ export const taskService = {
       if (!data || data.length === 0) {
         throw new Error("Failed to delete task. Make sure you have permission (Creator/Assignee).");
       }
+      invalidateQueryCachePrefix('tasks:');
       campaignService.recalculateCampaignProgress(data[0].campaign_id).catch(console.warn);
       return;
     }
@@ -335,6 +350,7 @@ export const taskService = {
           .eq('id', id);
         if (error) console.error("Failed to update task", u.id, error);
       }));
+      invalidateQueryCachePrefix('tasks:');
       return;
     }
     updates.forEach(u => {
@@ -477,6 +493,20 @@ export const taskService = {
     const { url: publicUrl, thumbnail_url: thumbnailUrl, storagePath } = await storage.uploadFile(file, workspaceId, resourcePath, onProgress);
     const filePath = storagePath || storage.getCpanelStoragePath(publicUrl) || `cpanel_upload_${Date.now()}`;
 
+    let resolvedThumbnailUrl = thumbnailUrl !== publicUrl ? thumbnailUrl : null;
+    if (!resolvedThumbnailUrl && fileExt.toLowerCase() === 'pdf') {
+      try {
+        const { renderPdfFileThumbnailFile } = await import('../utils/pdfThumbnail');
+        const pdfThumbFile = await renderPdfFileThumbnailFile(file);
+        if (pdfThumbFile) {
+          const thumbUpload = await storage.uploadFile(pdfThumbFile, workspaceId, 'thumbnails');
+          resolvedThumbnailUrl = thumbUpload.thumbnail_url || thumbUpload.url || null;
+        }
+      } catch (thumbErr) {
+        console.warn('PDF thumbnail generation skipped:', thumbErr);
+      }
+    }
+
     const { data: assetData, error: assetError } = await supabase
       .from('media_assets')
       .insert([{
@@ -486,7 +516,7 @@ export const taskService = {
         uploaded_by: uploaderId,
         file_name: file.name,
         file_url: publicUrl,
-        thumbnail_url: thumbnailUrl !== publicUrl ? thumbnailUrl : null,
+        thumbnail_url: resolvedThumbnailUrl,
         storage_path: filePath,
         file_type: fileExt,
         mime_type: file.type,
@@ -498,12 +528,15 @@ export const taskService = {
 
     if (assetError) {
       await storage.deleteFile(publicUrl, workspaceId).catch(() => false);
+      if (resolvedThumbnailUrl && resolvedThumbnailUrl !== publicUrl) {
+        await storage.deleteFile(resolvedThumbnailUrl, workspaceId).catch(() => false);
+      }
       throw assetError;
     }
     return assetData;
   },
 
-  deleteMediaAsset: async (id: string, storagePath?: string, fileUrl?: string) => {
+  deleteMediaAsset: async (id: string, storagePath?: string, fileUrl?: string, thumbnailUrl?: string | null) => {
     if (!isSupabaseConfigured || !supabase) return;
     
     const { storageService: storage } = await import('./storageService');
@@ -513,6 +546,9 @@ export const taskService = {
       } else if (storagePath) {
         await supabase.storage.from('media-assets').remove([storagePath]).catch(() => null);
         await supabase.storage.from('private-media').remove([storagePath]).catch(() => null);
+      }
+      if (thumbnailUrl && thumbnailUrl !== fileUrl && (parseSupabaseFile(thumbnailUrl) || storage.isCpanelFileUrl(thumbnailUrl))) {
+        await storage.deleteFile(thumbnailUrl).catch(e => console.warn('Thumbnail delete warning:', e));
       }
     } catch (e) {
       console.warn('Non-fatal error cleaning storage file:', e);
@@ -548,17 +584,18 @@ export const taskService = {
   },
 
   getTaskActivityLogsPage: async (taskId: string, offset: number, limit: number) => {
-    if (!isSupabaseConfigured || !supabase) return { data: [], hasMore: false };
-    const { data, error } = await supabase
+    if (!isSupabaseConfigured || !supabase) return { data: [], hasMore: false, total: 0 };
+    const { data, error, count } = await supabase
       .from('activity_logs')
-      .select('*, profiles(full_name, avatar_url, email)')
+      .select('*, profiles(full_name, avatar_url, email)', { count: 'exact' })
       .eq('entity_id', taskId)
       .eq('entity_type', 'task')
       .order('created_at', { ascending: false })
       .range(offset, offset + limit);
     if (error) throw error;
     const logs = data || [];
-    return { data: logs.slice(0, limit), hasMore: logs.length > limit };
+    const total = typeof count === 'number' ? count : offset + logs.length;
+    return { data: logs.slice(0, limit), hasMore: offset + limit < total || logs.length > limit, total };
   },
 
   createActivityLog: async (workspaceId: string, actorId: string, entityId: string, action: string, metadata: any = {}) => {

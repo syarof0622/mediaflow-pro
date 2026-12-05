@@ -1,3 +1,4 @@
+import { CustomSelect } from '../components/ui/CustomSelect';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect } from 'react';
@@ -14,7 +15,8 @@ import { profileService } from '../services/profileService';
 import { MediaProgram, Project, UserProfile } from '../types';
 import { showToast } from '../lib/toast';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
-import { PageGridSkeleton } from '../components/layout/LoadingSkeleton';
+import { MediaProgramsSkeleton } from '../components/layout/PageSkeletons';
+import { PageHeader, PAGE_HEADER_BADGE_CLASS } from '../components/layout/PageShell';
 
 export function MediaProgramsPage() {
   const { workspace: authWorkspace, initialized } = useAuthStore();
@@ -221,7 +223,7 @@ export function MediaProgramsPage() {
   };
 
   if (isLoading) {
-    return <PageGridSkeleton cards={6} label="Loading Media Programs..." />;
+    return <MediaProgramsSkeleton />;
   }
 
   if (error) {
@@ -230,7 +232,7 @@ export function MediaProgramsPage() {
         <AlertCircle className="w-12 h-12 text-rose-500 mb-4" />
         <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Error Loading Data</h3>
         <p className="text-slate-500 max-w-sm mb-6">{error}</p>
-        <button type="button" onClick={loadData} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold transition-colors">
+        <button type="button" onClick={loadData} className="px-5 py-2.5 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl font-semibold transition-colors">
           Try Again
         </button>
       </div>
@@ -238,40 +240,36 @@ export function MediaProgramsPage() {
   }
 
   return (
-    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-900/40 overflow-hidden">
-      {/* Header */}
-      <div className="page-command-bar flex-shrink-0 px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 z-10 relative">
-        <div className="page-command-title">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm shadow-indigo-500/20">
-              <Briefcase size={18} className="text-white" />
-            </div>
-            Media Programs
-          </h1>
-          <p className="text-slate-500 text-xs mt-1.5 ml-[46px]">
-            Group and manage various media campaigns into integrated strategic programs.
-          </p>
-        </div>
-        <button type="button" 
-          onClick={handleOpenCreate}
-          className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700 active:bg-indigo-800 transition-all flex items-center justify-center sm:justify-start gap-1.5 shadow-sm shadow-indigo-600/10 w-full sm:w-auto"
-        >
-          <Plus size={16} /> Create Program
-        </button>
+    <div className="mobile-page-canvas flex-1 flex flex-col h-full bg-[#F8F9FB] sm:bg-white dark:bg-slate-950 overflow-hidden">
+      {/* Crisp .pen Header */}
+      <div className="page-command-bar flex-shrink-0 px-4 sm:px-7 pt-4 sm:pt-6 pb-3 z-10 relative">
+        <PageHeader
+          title="Media Programs"
+          badge={<span className={PAGE_HEADER_BADGE_CLASS}>{(Array.isArray(programs) ? programs : []).length}</span>}
+          subtitle="Group campaigns into strategic initiatives and track portfolio health."
+          actions={
+            <button type="button" 
+              onClick={handleOpenCreate}
+              className="min-h-11 sm:min-h-9 px-4 py-2 bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] text-white rounded-[10px] text-[13px] font-medium transition-colors flex items-center justify-center gap-1.5 w-full sm:w-auto cursor-pointer"
+            >
+              <Plus size={15} /> Create Program
+            </button>
+          }
+        />
       </div>
 
       {/* Grid Content */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+      <div className="flex-1 overflow-y-auto px-4 sm:px-7 pt-2 sm:pt-3 pb-28 sm:pb-10">
         {(Array.isArray(programs) ? programs : []).length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center p-8 text-center">
             <div className="w-16 h-16 bg-slate-100 dark:bg-slate-800 text-slate-400 rounded-2xl flex items-center justify-center mb-4">
               <Briefcase size={32} />
             </div>
-            <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">No Media Programs</h3>
-            <p className="text-slate-500 max-w-sm mb-6">Create your first media program to group and monitor your campaigns efficiently.</p>
+            <h3 className="text-[18px] font-bold text-[#14151A] dark:text-white mb-2">No Media Programs</h3>
+            <p className="text-[#666D7C] text-[13px] max-w-sm mb-6">Create your first media program to group and monitor your campaigns efficiently.</p>
             <button type="button" 
               onClick={handleOpenCreate}
-              className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold transition-all hover:scale-105 active:scale-95 shadow-sm shadow-indigo-600/20"
+              className="px-5 py-2.5 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl font-semibold transition-all hover:scale-105 active:scale-95 shadow-sm shadow-none"
             >
               Create Program
             </button>
@@ -280,90 +278,98 @@ export function MediaProgramsPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {(Array.isArray(programs) ? programs : []).map((prog) => {
               const { count, avgProgress } = getProgramMetrics(prog.id);
+              const accent = prog.color || '#7C6AF2';
               return (
                 <div 
                   key={prog.id}
-                  className="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-800 rounded-2xl p-6 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden group"
+                  className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl p-5 hover:border-[#D4D6DC] transition-colors relative flex flex-col justify-between group"
                 >
-                  {/* Color strip on top */}
-                  <div className="absolute top-0 left-0 right-0 h-1.5" style={{ backgroundColor: prog.color }} />
-
-                  {/* Top Bar */}
-                  <div className="flex items-center justify-between mb-4">
-                    <span className={`text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full ${
-                      prog.health === 'On track' ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' :
-                      prog.health === 'At risk' ? 'bg-amber-50 text-amber-700 border border-amber-100' :
-                      'bg-rose-50 text-rose-700 border border-rose-100'
-                    }`}>
-                      {prog.health}
-                    </span>
-                    <div className="flex items-center gap-1.5 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
-                      <button type="button" 
-                        onClick={() => { setSelectedProgramForLink(prog); setIsLinkModalOpen(true); }}
-                        title="Link Campaigns"
-                        className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-slate-500 hover:text-indigo-600 transition-colors"
-                      >
-                        <Link2 size={15} />
-                      </button>
-                      <button type="button" 
-                        onClick={() => handleOpenEdit(prog)}
-                        className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition-colors"
-                      >
-                        <Edit2 size={15} />
-                      </button>
-                      <button type="button" 
-                        onClick={() => handleDeleteClick(prog.id)}
-                        className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-slate-500 hover:text-rose-600 transition-colors"
-                      >
-                        <Trash2 size={15} />
-                      </button>
+                  <div>
+                    {/* Top Bar matching NM4KD: Square colored icon badge + status pill */}
+                    <div className="flex items-center justify-between mb-3.5">
+                      <div className="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0" style={{ backgroundColor: accent }}>
+                        <FolderKanban size={17} />
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                          prog.health === 'On track' ? 'bg-[#DCFCE7] text-[#16A34A]' :
+                          prog.health === 'At risk' ? 'bg-[#FFEDD5] text-[#EA580C]' :
+                          'bg-[#FEE2E2] text-[#DC2626]'
+                        }`}>
+                          {prog.health}
+                        </span>
+                        <div className="flex items-center gap-0.5 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
+                          <button type="button" 
+                            onClick={() => { setSelectedProgramForLink(prog); setIsLinkModalOpen(true); }}
+                            title="Link Campaigns"
+                            className="p-1.5 hover:bg-[#F4F5F7] rounded-lg text-[#666D7C] hover:text-[#7C6AF2] transition-colors cursor-pointer"
+                          >
+                            <Link2 size={14} />
+                          </button>
+                          <button type="button" 
+                            onClick={() => handleOpenEdit(prog)}
+                            className="p-1.5 hover:bg-[#F4F5F7] rounded-lg text-[#666D7C] hover:text-[#14151A] transition-colors cursor-pointer"
+                          >
+                            <Edit2 size={14} />
+                          </button>
+                          <button type="button" 
+                            onClick={() => handleDeleteClick(prog.id)}
+                            className="p-1.5 hover:bg-[#FEE2E2] rounded-lg text-[#666D7C] hover:text-[#DC2626] transition-colors cursor-pointer"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
                     </div>
+
+                    {/* Title & Info */}
+                    <h3 className="text-[16px] font-bold text-[#14151A] dark:text-white truncate mb-1">
+                      {prog.name}
+                    </h3>
+                    <p className="text-[#666D7C] dark:text-slate-400 text-[12.5px] line-clamp-2 mb-5 min-h-[36px]">
+                      {prog.description || 'Cross-campaign editorial program and strategic deliverables.'}
+                    </p>
                   </div>
 
-                  {/* Title & Info */}
-                  <h3 className="text-lg font-bold text-slate-900 dark:text-white truncate mb-1">
-                    {prog.name}
-                  </h3>
-                  <p className="text-slate-400 dark:text-slate-500 text-xs line-clamp-2 mb-4 h-8">
-                    {prog.description || 'No description.'}
-                  </p>
-
-                  {/* Stats line */}
-                  <div className="grid grid-cols-2 gap-4 py-3 border-y border-slate-50 dark:border-slate-700/50 mb-4 text-xs font-medium text-slate-500">
-                    <div className="flex items-center gap-1.5">
-                      <FolderKanban size={14} className="text-indigo-500" />
-                      <span>{count} Campaigns</span>
+                  {/* Progress Bar matching NM4KD */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#666D7C]">
+                      <span className="truncate min-w-0">{count} Campaigns • {getOwnerName(prog.owner_id)}</span>
+                      <span className="font-bold text-[#14151A] dark:text-white tabular-nums shrink-0">{avgProgress}%</span>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <Users size={14} className="text-emerald-500" />
-                      <span className="truncate">{getOwnerName(prog.owner_id)}</span>
-                    </div>
-                  </div>
-
-                  {/* Progress Ring / Bar */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300">
-                      <span>Average Progress</span>
-                      <span>{avgProgress}%</span>
-                    </div>
-                    <div className="w-full h-2 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
+                    <div className="w-full h-1.5 bg-[#F4F5F7] dark:bg-slate-800 rounded-full overflow-hidden">
                       <div 
-                        className="h-full bg-indigo-600 transition-all duration-500"
-                        style={{ width: `${avgProgress}%` }}
+                        className="h-full rounded-full transition-all duration-500"
+                        style={{ width: `${avgProgress}%`, backgroundColor: accent }}
                       />
                     </div>
-                  </div>
-
-                  {/* Timeline Dates */}
-                  <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 dark:text-slate-500 mt-4">
-                    <Calendar size={12} />
-                    <span>
-                      {prog.start_date || '?'} — {prog.due_date || '?'}
-                    </span>
                   </div>
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {/* Linked Campaigns Table matching NM4KD */}
+        {programs.length > 0 && campaigns.length > 0 && (
+          <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl overflow-hidden mt-5">
+            <div className="px-5 py-3 bg-[#FAFAFB] dark:bg-slate-900/50 border-b border-[#EAECEF] dark:border-slate-800 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#949BA8]">
+              <span>Linked Campaigns</span>
+              <span>Program • Status • Progress</span>
+            </div>
+            <div className="divide-y divide-[#EAECEF] dark:divide-slate-800">
+              {campaigns.slice(0, 6).map(camp => {
+                const prog = programs.find(p => p.id === (camp as any).program_id);
+                return (
+                  <div key={camp.id} className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4 hover:bg-[#F8F9FB]">
+                    <span className="text-[13.5px] font-semibold text-[#14151A] dark:text-white truncate">{camp.name}</span>
+                    <span className="text-xs text-[#666D7C] truncate sm:shrink-0">
+                      {prog ? prog.name : 'Unassigned'} • {camp.status} • {camp.progress || 0}%
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>
@@ -371,24 +377,24 @@ export function MediaProgramsPage() {
       {/* Form Modal */}
       {isFormOpen && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-800 rounded-3xl max-w-[95vw] sm:max-w-md w-full p-4 sm:p-6 shadow-xl border border-slate-100 dark:border-slate-700 relative max-h-[90vh] flex flex-col">
+          <div className="bg-white dark:bg-slate-900 rounded-[16px] max-w-[95vw] sm:max-w-md w-full p-5 sm:p-6 shadow-[0_12px_36px_rgba(20,21,26,0.12)] border border-[#EAECEF] dark:border-slate-800 relative max-h-[90dvh] flex flex-col overflow-hidden">
             <button type="button" 
               onClick={() => setIsFormOpen(false)}
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
             >
               <X size={20} />
             </button>
-            <h3 className="text-xl font-bold mb-4 text-slate-900 dark:text-white">
+            <h3 className="text-[16px] font-bold mb-4 text-[#14151A] dark:text-white shrink-0 pr-8">
               {editingProgram ? 'Edit Media Program' : 'Create Media Program'}
             </h3>
-            <form onSubmit={handleSave} className="space-y-4 text-sm font-medium">
+            <form onSubmit={handleSave} className="space-y-4 text-sm font-medium overflow-y-auto flex-1 min-h-0 pr-1">
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Program Name</label>
                 <input 
                   type="text" 
                   value={name} 
                   onChange={e => setName(e.target.value)} 
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-1 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-1 focus:ring-[#7C6AF2] text-slate-900 dark:text-white"
                   required
                 />
               </div>
@@ -399,61 +405,61 @@ export function MediaProgramsPage() {
                   value={description} 
                   onChange={e => setDescription(e.target.value)} 
                   rows={3}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-1 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-1 focus:ring-[#7C6AF2] text-slate-900 dark:text-white"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Status</label>
-                  <select 
+                  <CustomSelect 
                     value={status} 
                     onChange={e => setStatus(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-1 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-1 focus:ring-[#7C6AF2] text-slate-900 dark:text-white"
                   >
                     <option value="Planning">Planning</option>
                     <option value="Active">Active</option>
                     <option value="On Hold">On Hold</option>
                     <option value="Completed">Completed</option>
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Health</label>
-                  <select 
+                  <CustomSelect 
                     value={health} 
                     onChange={e => setHealth(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-1 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-1 focus:ring-[#7C6AF2] text-slate-900 dark:text-white"
                   >
                     <option value="On track">On Track</option>
                     <option value="At risk">At Risk</option>
                     <option value="Off track">Off Track</option>
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Owner</label>
-                <select 
+                <CustomSelect 
                   value={ownerId} 
                   onChange={e => setOwnerId(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-1 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-1 focus:ring-[#7C6AF2] text-slate-900 dark:text-white"
                 >
                   <option value="">Select Owner...</option>
                   {(Array.isArray(users) ? users : []).map(u => (
                     <option key={u.id} value={u.id}>{u.full_name}</option>
                   ))}
-                </select>
+                </CustomSelect>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Start Date</label>
                   <input 
                     type="date" 
                     value={startDate} 
                     onChange={e => setStartDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-1 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-1 focus:ring-[#7C6AF2] text-slate-900 dark:text-white"
                   />
                 </div>
 
@@ -463,7 +469,7 @@ export function MediaProgramsPage() {
                     type="date" 
                     value={dueDate} 
                     onChange={e => setDueDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-1 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-1 focus:ring-[#7C6AF2] text-slate-900 dark:text-white"
                   />
                 </div>
               </div>
@@ -485,7 +491,7 @@ export function MediaProgramsPage() {
                 <button 
                   type="submit"
                   disabled={isSaving}
-                  className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold transition-all hover:scale-[1.01] active:scale-95 disabled:opacity-50 disabled:scale-100 flex items-center justify-center gap-2"
+                  className="w-full py-3 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl font-semibold transition-all hover:scale-[1.01] active:scale-95 disabled:opacity-50 disabled:scale-100 flex items-center justify-center gap-2"
                 >
                   {isSaving ? <Loader2 size={16} className="animate-spin" /> : 'Save Program'}
                 </button>
@@ -512,17 +518,17 @@ export function MediaProgramsPage() {
               {(Array.isArray(campaigns) ? campaigns : []).map(c => {
                 const isLinked = (linkages[selectedProgramForLink.id] || []).includes(c.id);
                 return (
-                  <div key={c.id} className="py-3 flex items-center justify-between">
-                    <div>
-                      <p className="font-semibold text-slate-800 dark:text-slate-200 text-sm">{c.name}</p>
+                  <div key={c.id} className="py-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-slate-800 dark:text-slate-200 text-sm truncate">{c.name}</p>
                       <p className="text-xs text-slate-500">{c.progress}% Completed</p>
                     </div>
                     <button type="button" 
                       onClick={() => handleToggleLinkCampaign(c.id)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                      className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
                         isLinked 
                           ? 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100 dark:bg-rose-950/20 dark:border-rose-900/30' 
-                          : 'bg-indigo-50 border-indigo-200 text-indigo-600 hover:bg-indigo-100 dark:bg-indigo-950/20 dark:border-indigo-900/30'
+                          : 'bg-[#F4F1FE] border-[#E5DEFC] text-[#7C6AF2] hover:bg-[#ECE8FD] dark:bg-indigo-950/20 dark:border-indigo-900/30'
                       }`}
                     >
                       {isLinked ? 'Unlink' : 'Link'}

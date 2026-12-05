@@ -63,16 +63,62 @@ export const inviteService = {
 
   /**
    * Permanently delete an invite link.
+   * Verifies at least one row was deleted via `.select('id')` and falls back to
+   * the authenticated `/api/invite-manage.php` endpoint if `invite_links` lacks
+   * a client `FOR DELETE` RLS policy on the database.
    */
   deleteInviteLink: async (inviteId: string): Promise<void> => {
     if (!isSupabaseConfigured || !supabase) throw new Error('Supabase not configured');
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('invite_links')
       .delete()
-      .eq('id', inviteId);
+      .eq('id', inviteId)
+      .select('id');
 
-    if (error) throw error;
+    if (!error && Array.isArray(data) && data.length > 0) {
+      return;
+    }
+
+    const { data: sessionData } = await supabase.auth.getSession();
+    const accessToken = sessionData?.session?.access_token;
+    if (!accessToken) {
+      throw error || new Error('You must be signed in to delete an invite link.');
+    }
+
+    const { getPublicAppOrigin } = await import('../lib/runtimeConfig');
+    const endpoint = `${getPublicAppOrigin()}/api/invite-manage.php`;
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        action: 'delete_invite',
+        invite_id: inviteId,
+      }),
+    });
+
+    const raw = await response.text();
+    let parsed: { success?: boolean; error?: string } | null = null;
+    if (raw && !/^\s*</.test(raw)) {
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        parsed = null;
+      }
+    }
+
+    if (response.ok && parsed?.success === true) {
+      return;
+    }
+
+    throw new Error(
+      parsed?.error ||
+        error?.message ||
+        'Invite link could not be deleted (missing delete permission).'
+    );
   },
 
   validateInviteToken: async (token: string): Promise<any> => {

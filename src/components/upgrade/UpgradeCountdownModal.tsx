@@ -54,7 +54,7 @@ export function UpgradeCountdownModal({ notice, onDismiss, onAcknowledge }: Upgr
         <div className={`h-32 w-full absolute top-0 left-0 ${
           notice.priority === 'critical' ? 'bg-rose-500' :
           notice.priority === 'high' ? 'bg-orange-500' :
-          'bg-indigo-600'
+          'bg-[#7C6AF2]'
         } opacity-10`} />
 
         <div className="relative pt-10 px-8 pb-8 flex flex-col items-center text-center">
@@ -62,7 +62,7 @@ export function UpgradeCountdownModal({ notice, onDismiss, onAcknowledge }: Upgr
           <div className={`w-16 h-16 rounded-2xl flex items-center justify-center mb-6 shadow-sm border ${
             notice.priority === 'critical' ? 'bg-rose-100 text-rose-600 border-rose-200 dark:bg-rose-900/30 dark:border-rose-800' :
             notice.priority === 'high' ? 'bg-orange-100 text-orange-600 border-orange-200 dark:bg-orange-900/30 dark:border-orange-800' :
-            'bg-indigo-100 text-indigo-600 border-indigo-200 dark:bg-indigo-900/30 dark:border-indigo-800'
+            'bg-[#ECE8FD] text-[#7C6AF2] border-[#E5DEFC] dark:bg-indigo-900/30 dark:border-indigo-800'
           }`}>
             {notice.priority === 'critical' ? <ShieldAlert size={32} /> : <Sparkles size={32} />}
           </div>
@@ -114,21 +114,21 @@ export function UpgradeCountdownModal({ notice, onDismiss, onAcknowledge }: Upgr
                 href={notice.cta_url}
                 target="_blank"
                 rel="noreferrer"
-                className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-2xl flex items-center justify-center gap-2 transition-all shadow-md shadow-indigo-600/20"
+                className="w-full py-4 bg-[#18181B] hover:bg-[#27272A] text-white font-bold rounded-2xl flex items-center justify-center gap-2 transition-all shadow-md shadow-none"
               >
                 {notice.cta_label || 'Update Now'} <ExternalLink size={18} />
               </a>
             ) : isDatabaseUpgrade ? (
               <button type="button" 
                 onClick={() => navigate('/admin/upgrade-center')}
-                className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-2xl flex items-center justify-center gap-2 transition-all shadow-md shadow-indigo-600/20"
+                className="w-full py-4 bg-[#18181B] hover:bg-[#27272A] text-white font-bold rounded-2xl flex items-center justify-center gap-2 transition-all shadow-md shadow-none"
               >
                 {notice.cta_label || 'View Upgrade Instructions'} <ArrowRight size={18} />
               </button>
             ) : (
               <button type="button" 
                 onClick={onAcknowledge}
-                className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-2xl flex items-center justify-center gap-2 transition-all shadow-md shadow-indigo-600/20"
+                className="w-full py-4 bg-[#18181B] hover:bg-[#27272A] text-white font-bold rounded-2xl flex items-center justify-center gap-2 transition-all shadow-md shadow-none"
               >
                 {notice.cta_label || 'I have completed this upgrade'}
               </button>

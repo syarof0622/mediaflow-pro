@@ -1,6 +1,6 @@
 import { useDemoStore } from '../../store/demoStore';
-import React, { useState, useEffect } from 'react';
-import { NavLink, Link, useLocation } from 'react-router-dom';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import { 
   Home, 
   CheckSquare, 
@@ -17,14 +17,20 @@ import {
   Layers,
   Sparkles,
   ChevronDown,
-  Plus,
   ChevronsUpDown,
+  ChevronsLeft,
+  ChevronsRight,
+  Folder,
+  HelpCircle,
   Check,
   MessageSquare,
   Lock,
-  Pin,
+  CircleDot,
+  Eye,
+  CheckCircle2,
   X,
-  Search
+  Radio,
+  LogOut
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useAppStore } from '../../store/appStore';
@@ -32,7 +38,6 @@ import { useAuthStore } from '../../store/authStore';
 import { useLicense } from '../../contexts/LicenseContext';
 import { taskService } from '../../services/taskService';
 import { notificationService } from '../../services/notificationService';
-import { campaignService } from '../../services/campaignService';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import {
   canViewMediaPrograms,
@@ -45,39 +50,64 @@ import {
   isPlanAtLeast,
   isSuperAdmin
 } from '../../lib/permissions';
-import { Project, Task } from '../../types';
+import { Task } from '../../types';
 
 
 export function Sidebar() {
-  const { toggleAIPanel, setSelectedTask, isMobileSidebarOpen, setMobileSidebarOpen } = useAppStore();
-  const { currentWorkspace: mockWorkspace, projects: mockProjects, tasks: mockTasks } = useDemoStore();
-  const { workspace: authWorkspace, workspaceRole, allWorkspaces, profile, switchWorkspace } = useAuthStore();
+  const { isMobileSidebarOpen, setMobileSidebarOpen, pinnedProjectIds = [], pinnedTaskIds = [], setPinnedItems } = useAppStore();
+  const { currentWorkspace: mockWorkspace, tasks: mockTasks } = useDemoStore();
+  const { workspace: authWorkspace, workspaceRole, allWorkspaces, profile, switchWorkspace, signOut } = useAuthStore();
   const { details: licenseDetails } = useLicense();
-  
+  const location = useLocation();
+  const navigate = useNavigate();
+
   const currentWorkspace = (isSupabaseConfigured ? authWorkspace : mockWorkspace);
   const user = profile;
   const role = workspaceRole;
-  
+
   const [inboxCount, setInboxCount] = useState<number | null>(null);
   const [tasksCount, setTasksCount] = useState<number | null>(null);
-  const [realProjects, setRealProjects] = useState<Project[]>([]);
   const [realTasks, setRealTasks] = useState<Task[]>([]);
   const [showWorkspacePicker, setShowWorkspacePicker] = useState(false);
-  const [showFavoritesModal, setShowFavoritesModal] = useState(false);
-  const [favSearchQuery, setFavSearchQuery] = useState("");
-  const [favTab, setFavTab] = useState<'campaigns'|'tasks'>('campaigns');
-  const { pinnedProjectIds = [], pinnedTaskIds = [], setPinnedItems } = useAppStore();
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [campaignsExpanded, setCampaignsExpanded] = useState(false);
+  const [openSections, setOpenSections] = useState<{ overview: boolean; comms: boolean; creative: boolean; workspace: boolean }>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('mfp:sidebar_sections') || '{}');
+      return {
+        overview: saved.overview !== false,
+        comms: saved.comms !== undefined ? saved.comms !== false : saved.tools !== false,
+        creative: saved.creative !== undefined ? saved.creative !== false : saved.tools !== false,
+        workspace: saved.workspace !== false,
+      };
+    } catch {
+      return { overview: true, comms: true, creative: true, workspace: true };
+    }
+  });
 
+  const toggleSection = (key: 'overview' | 'comms' | 'creative' | 'workspace') => {
+    setOpenSections((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try {
+        localStorage.setItem('mfp:sidebar_sections', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const loadedPinKeyRef = useRef<string | null>(null);
   const pinStorageKey = currentWorkspace?.id && user?.id
     ? `mfp:favorites:${user.id}:${currentWorkspace.id}`
     : null;
 
   useEffect(() => {
     if (!pinStorageKey) {
+      loadedPinKeyRef.current = null;
       setPinnedItems([], []);
       return;
     }
-
     try {
       const saved = JSON.parse(localStorage.getItem(pinStorageKey) || '{}');
       const projectIds = Array.isArray(saved.projectIds)
@@ -86,91 +116,95 @@ export function Sidebar() {
       const taskIds = Array.isArray(saved.taskIds)
         ? saved.taskIds.filter((id: unknown): id is string => typeof id === 'string').slice(0, 100)
         : [];
+      loadedPinKeyRef.current = pinStorageKey;
       setPinnedItems(projectIds, taskIds);
     } catch {
       localStorage.removeItem(pinStorageKey);
+      loadedPinKeyRef.current = pinStorageKey;
       setPinnedItems([], []);
     }
   }, [pinStorageKey, setPinnedItems]);
 
-  const savePinnedItems = (projectIds: string[], taskIds: string[]) => {
-    setPinnedItems(projectIds, taskIds);
-    if (!pinStorageKey) return;
-    localStorage.setItem(pinStorageKey, JSON.stringify({ projectIds, taskIds }));
-  };
-
-  const handleTogglePinProject = (projectId: string) => {
-    const nextProjectIds = pinnedProjectIds.includes(projectId)
-      ? pinnedProjectIds.filter(id => id !== projectId)
-      : [...pinnedProjectIds, projectId];
-    savePinnedItems(nextProjectIds, pinnedTaskIds);
-  };
-
-  const handleTogglePinTask = (taskId: string) => {
-    const nextTaskIds = pinnedTaskIds.includes(taskId)
-      ? pinnedTaskIds.filter(id => id !== taskId)
-      : [...pinnedTaskIds, taskId];
-    savePinnedItems(pinnedProjectIds, nextTaskIds);
-  };
-
-  // Load real campaigns from Supabase when workspace is available
   useEffect(() => {
-    const loadCampaigns = async () => {
-      if (!isSupabaseConfigured || !currentWorkspace?.id) return;
-      try {
-        const campaigns = await campaignService.listCampaigns(currentWorkspace.id);
-        setRealProjects(campaigns);
-      } catch (err) {
-        console.error('Failed to load sidebar campaigns:', err);
-      }
+    if (!pinStorageKey || loadedPinKeyRef.current !== pinStorageKey) return;
+    localStorage.setItem(pinStorageKey, JSON.stringify({ projectIds: pinnedProjectIds, taskIds: pinnedTaskIds }));
+  }, [pinStorageKey, pinnedProjectIds, pinnedTaskIds]);
+
+  useEffect(() => {
+    if (location.pathname.startsWith('/projects/')) {
+      setCampaignsExpanded(true);
+    }
+  }, [location.pathname]);
+
+  useEffect(() => {
+    let unreadNotifsCount = 0;
+    let reviewTasksCount = 0;
+
+    const syncInboxBadge = () => {
+      const totalInbox = unreadNotifsCount + reviewTasksCount;
+      setInboxCount(totalInbox > 0 ? totalInbox : null);
     };
-    loadCampaigns();
 
-    document.addEventListener('task-created', loadCampaigns);
-    return () => document.removeEventListener('task-created', loadCampaigns);
-  }, [currentWorkspace?.id]);
-
-  const projects = isSupabaseConfigured ? realProjects : mockProjects;
-
-  useEffect(() => {
-    const fetchCounts = async () => {
+    const fetchTaskCounts = async () => {
       if (!currentWorkspace?.id || !user?.id) return;
       try {
         const data = await taskService.listTasks(currentWorkspace.id);
         setRealTasks(data);
-        // Same definition of "open" as the dashboard: not yet scheduled or published.
-        const myTasks = data.filter(t => t.assignee_id === user.id && t.status !== 'Published' && t.status !== 'Scheduled');
-        
-        let unreadNotifs = 0;
-        if (isSupabaseConfigured) {
-          const notifs = await notificationService.listNotifications(user.id);
-          unreadNotifs = notifs.filter(n => !n.read_at).length;
-        }
-
-        const reviewTasks = data.filter(t => 
-           t.approval_status === 'Review Requested' || 
-           (t.approval_status === 'Needs Revision' && t.assignee_id === user.id)
+        const myTasks = data.filter(
+          (t) => t.assignee_id === user.id && t.status !== 'Published' && t.status !== 'Scheduled'
         );
-        
-        const totalInbox = unreadNotifs + reviewTasks.length;
-        
+        const reviewTasks = data.filter(
+          (t) =>
+            t.approval_status === 'Review Requested' ||
+            (t.approval_status === 'Needs Revision' && t.assignee_id === user.id)
+        );
+        reviewTasksCount = reviewTasks.length;
         setTasksCount(myTasks.length > 0 ? myTasks.length : null);
-        setInboxCount(totalInbox > 0 ? totalInbox : null);
+        syncInboxBadge();
       } catch (err) {
-        console.error('Failed to fetch counts', err);
+        console.error('Failed to fetch task counts', err);
       }
     };
-    
-    fetchCounts();
-    
-    const handleTaskChange = () => fetchCounts();
+
+    const fetchNotificationCount = async () => {
+      if (!user?.id || !isSupabaseConfigured) return;
+      try {
+        const notifs = await notificationService.listNotifications(user.id);
+        unreadNotifsCount = notifs.filter((n) => !n.read_at).length;
+        syncInboxBadge();
+      } catch {
+        // ignore transient notification count errors
+      }
+    };
+
+    void fetchTaskCounts();
+    void fetchNotificationCount();
+
+    const handleTaskChange = () => void fetchTaskCounts();
+    const handleNotifChange = () => void fetchNotificationCount();
     document.addEventListener('task-created', handleTaskChange);
+    document.addEventListener('task-updated', handleTaskChange);
+    document.addEventListener('notifications-updated', handleNotifChange);
     return () => {
       document.removeEventListener('task-created', handleTaskChange);
+      document.removeEventListener('task-updated', handleTaskChange);
+      document.removeEventListener('notifications-updated', handleNotifChange);
     };
   }, [currentWorkspace?.id, user?.id]);
 
   const tasks = isSupabaseConfigured ? realTasks : mockTasks;
+
+  const campaignStageCounts = useMemo(() => {
+    const counts = { draft: 0, inDesign: 0, inReview: 0, published: 0 };
+    tasks.forEach((t) => {
+      const s = (t.status || '').toLowerCase();
+      if (s === 'published' || s === 'scheduled') counts.published += 1;
+      else if (s === 'in review' || t.approval_status === 'Review Requested' || t.approval_status === 'Needs Revision') counts.inReview += 1;
+      else if (s === 'in progress' || s === 'in design' || s === 'editing') counts.inDesign += 1;
+      else counts.draft += 1;
+    });
+    return counts;
+  }, [tasks]);
 
   // Check if a feature is visible based on feature flags
   const isFeatureVisible = (featureId: string) => {
@@ -189,37 +223,60 @@ export function Sidebar() {
     ...(isFeatureVisible('workload') && (canViewTeamCapacity(role) || isSuperAdmin(profile)) ? [{ icon: Users, label: 'Team Capacity', path: '/workload', locked: !isPlanAtLeast(licenseDetails?.plan, 'Enterprise') }] : []),
   ];
 
-  const visibleManagementItems = [
+  const visibleInsightsItems = [
     ...(isFeatureVisible('reports') && (canViewReports(role) || isSuperAdmin(profile)) ? [{ icon: BarChart2, label: 'Media Reports', path: '/reports', locked: !isPlanAtLeast(licenseDetails?.plan, 'Standard') }] : []),
-    ...(isFeatureVisible('automations') && (canViewAutomations(role) || isSuperAdmin(profile)) ? [{ icon: Zap, label: 'Workflow Automation', path: '/automations', locked: !isPlanAtLeast(licenseDetails?.plan, 'Pro') }] : []),
+    ...(isFeatureVisible('social_monitoring') && (canViewReports(role) || isSuperAdmin(profile)) ? [{ icon: Radio, label: 'Social Monitor', path: '/social-monitoring', locked: !isPlanAtLeast(licenseDetails?.plan, 'Standard') }] : []),
+  ];
+
+  const visibleCreativeItems = [
+    ...(isFeatureVisible('automations') && (canViewAutomations(role) || isSuperAdmin(profile)) ? [{ icon: Zap, label: 'Automations', path: '/automations', locked: !isPlanAtLeast(licenseDetails?.plan, 'Pro') }] : []),
+    ...(isFeatureVisible('brainstorming') ? [{ icon: Sparkles, label: 'Brainstorming', path: '/brainstorming', locked: !isPlanAtLeast(licenseDetails?.plan, 'Pro') }] : []),
     ...(isFeatureVisible('forms') ? [{ icon: FormInput, label: 'Creative Requests', path: '/forms', locked: !isPlanAtLeast(licenseDetails?.plan, 'Enterprise') }] : []),
     ...(isFeatureVisible('templates') && (canViewTemplates(role) || isSuperAdmin(profile)) ? [{ icon: Layers, label: 'Content Templates', path: '/templates', locked: !isPlanAtLeast(licenseDetails?.plan, 'Basic') }] : []),
-    ...(isFeatureVisible('brainstorming') ? [{ icon: Sparkles, label: 'Brainstorming', path: '/brainstorming', locked: !isPlanAtLeast(licenseDetails?.plan, 'Pro') }] : []),
+    { icon: Sparkles, label: 'AI Assistant', path: '/ai', locked: !isPlanAtLeast(licenseDetails?.plan, 'Pro') },
   ];
 
   const navItems = [
-    { icon: Home, label: 'Media Dashboard', path: '/dashboard' },
-    { icon: CheckSquare, label: 'My Assignments', path: '/my-tasks', badge: tasksCount },
-    { icon: Inbox, label: 'Review Inbox', path: '/inbox', badge: inboxCount },
+    { icon: Home, label: 'Dashboard', path: '/dashboard' },
+    { icon: CheckSquare, label: 'My Tasks', path: '/my-tasks', badge: tasksCount },
+    { icon: Inbox, label: 'Inbox', path: '/inbox', badge: inboxCount },
     { icon: MessageSquare, label: 'Team Chat', path: '/chat' },
   ];
 
+  const commsAndAnalyticsItems = [...navItems.slice(2), ...visibleInsightsItems];
+
+  const displayName = user?.full_name || 'Media Member';
+  const displayEmail = user?.email || `${(currentWorkspace?.name || 'team').toLowerCase().replace(/[^a-z0-9]/g, '')}@mediaflow.pro`;
+  const userInitials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join('') || 'MF';
+
+
+  const handleSignOut = async () => {
+    setMobileSidebarOpen(false);
+    await signOut();
+    navigate('/login', { replace: true });
+  };
 
   return (
     <>
       {/* Mobile Backdrop */}
       {isMobileSidebarOpen && (
         <div 
-          className="fixed inset-0 bg-[#0b1220]/55 backdrop-blur-sm z-40 sm:hidden"
+          className="fixed inset-0 bg-[#0b1220]/55 backdrop-blur-sm z-[55] sm:hidden"
           onClick={() => setMobileSidebarOpen(false)}
           aria-hidden="true"
         />
       )}
 
       <aside className={cn(
-        "mobile-newsroom-sidebar w-[min(86vw,320px)] sm:w-64 flex-shrink-0 border-r border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] bg-slate-50 dark:bg-slate-900 flex flex-col h-full",
-        "pb-[calc(7rem+env(safe-area-inset-bottom))] sm:pb-0",
-        "absolute sm:relative inset-y-0 left-0 z-50 transform transition-transform duration-300 shadow-2xl sm:shadow-none",
+        "mobile-newsroom-sidebar w-[min(86vw,304px)] flex-shrink-0 border-r border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-900 flex flex-col h-full transition-all duration-200",
+        isCollapsed ? "sm:w-[68px]" : "sm:w-[240px]",
+        "pb-0",
+        "fixed sm:relative inset-y-0 left-0 z-[60] sm:z-auto transform transition-transform duration-300 shadow-2xl sm:shadow-none",
         isMobileSidebarOpen ? "visible translate-x-0" : "invisible -translate-x-full sm:visible sm:translate-x-0"
       )}
         aria-label="Main navigation"
@@ -227,56 +284,68 @@ export function Sidebar() {
         <div className="absolute top-3 right-3 sm:hidden z-10">
           <button type="button" 
             onClick={() => setMobileSidebarOpen(false)}
-            className="w-11 h-11 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white bg-white/90 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm"
+            className="w-9 h-9 flex items-center justify-center text-[#14151A] dark:text-white bg-white dark:bg-slate-800 rounded-lg border border-[#EAECEF] dark:border-slate-700"
             aria-label="Close navigation"
           >
-            <X size={20} />
+            <X size={16} />
           </button>
         </div>
       
-        {/* Workspace Switcher */}
-        <div className="mobile-sidebar-brand min-h-16 flex items-center pl-4 pr-16 sm:pr-4 pt-[env(safe-area-inset-top)] border-b border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] relative">
-          <div className="flex-1 flex items-center justify-between p-1.5 rounded-lg hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-colors group">
+        {/* Workspace Switcher — borderless .pen style */}
+        <div className="mobile-sidebar-brand min-h-[54px] flex items-center pl-3.5 pr-12 sm:pr-3 pt-[env(safe-area-inset-top)] relative">
+          <div className="flex-1 flex items-center justify-between p-1 rounded-lg hover:bg-[#ECEEF2]/70 dark:hover:bg-slate-800 transition-colors group min-w-0">
             <Link 
               to="/dashboard"
               onClick={() => setMobileSidebarOpen(false)}
-              className="flex items-center gap-2.5 flex-1 cursor-pointer"
+              className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer"
             >
-              <div className="w-8 h-8 rounded mt-1 md:mt-0 bg-indigo-600 flex items-center justify-center text-white shadow-sm font-bold shadow-indigo-600/20">
-                {currentWorkspace?.name ? currentWorkspace.name.substring(0, 1) : 'W'}
+              <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#7C6AF2] via-[#EC4899] to-[#F59E0B] flex items-center justify-center text-white text-[11px] font-bold shrink-0">
+                {currentWorkspace?.name ? currentWorkspace.name.substring(0, 2).toUpperCase() : 'MF'}
               </div>
-              <div className="text-left overflow-hidden">
-                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">{currentWorkspace?.name || 'Workspace'}</p>
-                <p className="text-[10px] text-slate-500 font-medium capitalize">{licenseDetails?.plan || 'Free'} Plan</p>
-              </div>
+              {!isCollapsed && (
+                <div className="text-left overflow-hidden">
+                  <p className="text-[13px] font-bold text-[#14151A] dark:text-slate-100 truncate leading-tight">{currentWorkspace?.name || 'Media Flow Pro'}</p>
+                  <p className="text-[10.5px] text-[#949BA8] font-medium truncate leading-tight mt-0.5">{displayEmail}</p>
+                </div>
+              )}
             </Link>
-            {allWorkspaces.length > 1 && (
+            {!isCollapsed && allWorkspaces.length > 1 && (
               <button type="button" 
                 onClick={(e) => { e.preventDefault(); e.stopPropagation(); setShowWorkspacePicker(!showWorkspacePicker); }}
-                className="p-1 rounded hover:bg-slate-300/50 dark:hover:bg-slate-700 cursor-pointer flex-shrink-0"
+                className="p-1 rounded hover:bg-[#ECEEF2] dark:hover:bg-slate-700 cursor-pointer flex-shrink-0"
+                title="Switch Workspace"
               >
-                <ChevronsUpDown size={14} className="text-slate-400 hover:text-slate-600 transition-colors" />
+                <ChevronsUpDown size={13} className="text-[#949BA8]" />
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setIsCollapsed(!isCollapsed)}
+              className="hidden sm:flex w-6 h-6 items-center justify-center rounded-md border border-[#EAECEF] bg-white text-[#666D7C] hover:text-[#14151A] dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 shrink-0 ml-1"
+              aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            >
+              {isCollapsed ? <ChevronsRight size={13} /> : <ChevronsLeft size={13} />}
+            </button>
           </div>
 
           {showWorkspacePicker && allWorkspaces.length > 1 && (
-            <div className="absolute top-full left-4 right-4 mt-1 bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden z-50">
+            <div className="absolute top-full left-3 right-3 mt-1 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-[#EAECEF] dark:border-slate-700 overflow-hidden z-50">
               {allWorkspaces.map(ws => (
                 <button type="button"
                   key={ws.id}
                   onClick={() => { switchWorkspace(ws); setShowWorkspacePicker(false); }}
-                  className="w-full flex items-center gap-3 px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors text-left cursor-pointer"
+                  className="w-full flex items-center gap-3 px-3 py-2 text-sm hover:bg-[#F8F9FB] dark:hover:bg-slate-700/50 transition-colors text-left cursor-pointer"
                 >
-                  <div className="w-7 h-7 rounded bg-indigo-600 flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
+                  <div className="w-7 h-7 rounded-lg bg-[#18181B] flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
                     {ws.name.substring(0, 1)}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium text-slate-900 dark:text-slate-100 truncate text-xs">{ws.name}</p>
-                    <p className="text-[10px] text-slate-500 capitalize">{ws.member_role || 'member'}</p>
+                    <p className="font-semibold text-[#14151A] dark:text-slate-100 truncate text-xs">{ws.name}</p>
+                    <p className="text-[10px] text-[#666D7C] capitalize">{ws.member_role || 'member'}</p>
                   </div>
                   {currentWorkspace?.id === ws.id && (
-                    <Check size={14} className="text-indigo-600 flex-shrink-0" />
+                    <Check size={14} className="text-[#7C6AF2] flex-shrink-0" />
                   )}
                 </button>
               ))}
@@ -284,248 +353,252 @@ export function Sidebar() {
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto overscroll-contain py-4 px-3 space-y-6 scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-700 pb-8 sm:pb-4">
+        <div className="flex-1 overflow-y-auto overscroll-contain py-2.5 px-2.5 space-y-4 scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-700 pb-6 sm:pb-4">
+          {/* Overview Section */}
           <div>
+            {!isCollapsed && (
+              <button
+                type="button"
+                onClick={() => toggleSection('overview')}
+                aria-expanded={openSections.overview}
+                className="w-full px-2.5 py-1 text-[11px] font-medium text-[#949BA8] hover:text-[#14151A] dark:hover:text-slate-200 tracking-wide mb-1 flex items-center gap-1 rounded-md transition-colors cursor-pointer"
+              >
+                <span>Overview</span>
+                <ChevronDown
+                  size={11}
+                  className={cn(
+                    "opacity-75 transition-transform duration-200",
+                    !openSections.overview && "-rotate-90"
+                  )}
+                />
+              </button>
+            )}
+            {(isCollapsed || openSections.overview) && (
             <nav className="space-y-0.5">
-              {navItems.map((item) => (
-                <NavItem key={item.path} item={item} onClick={() => setMobileSidebarOpen(false)}/>
+              {navItems.slice(0, 2).map((item) => (
+                <NavItem key={item.path} item={item} collapsed={isCollapsed} onClick={() => setMobileSidebarOpen(false)}/>
+              ))}
+              {visibleWorkspaceItems.slice(0, 1).map((item) => (
+                <div key={item.path} className="space-y-0.5">
+                  <div className="flex items-center">
+                    <div className="flex-1 min-w-0">
+                      <NavItem item={item} collapsed={isCollapsed} onClick={() => setMobileSidebarOpen(false)} />
+                    </div>
+                    {!isCollapsed && (
+                      <button
+                        type="button"
+                        onClick={() => setCampaignsExpanded((v) => !v)}
+                        aria-label="Toggle campaign stages"
+                        className="p-1.5 mr-0.5 text-[#949BA8] hover:text-[#14151A] rounded-md transition-colors cursor-pointer"
+                      >
+                        <ChevronDown size={12} className={cn("transition-transform duration-200", campaignsExpanded && "rotate-180")} />
+                      </button>
+                    )}
+                  </div>
+                  {!isCollapsed && campaignsExpanded && (
+                    <div className="ml-4 pl-2.5 border-l border-[#EAECEF] dark:border-slate-800 space-y-0.5 py-0.5">
+                      {[
+                        { label: 'Draft', count: campaignStageCounts.draft, icon: Folder, to: '/projects?stage=Draft' },
+                        { label: 'In Design', count: campaignStageCounts.inDesign, icon: CircleDot, to: '/projects?stage=In+Design' },
+                        { label: 'In Review', count: campaignStageCounts.inReview, icon: Eye, to: '/projects?stage=In+Review' },
+                        { label: 'Published', count: campaignStageCounts.published, icon: CheckCircle2, to: '/projects?stage=Published' },
+                      ].map((stage) => {
+                        const activeStage = new URLSearchParams(location.search).get('stage') === stage.label && location.pathname === '/projects';
+                        return (
+                        <Link
+                          key={stage.label}
+                          to={stage.to}
+                          onClick={() => setMobileSidebarOpen(false)}
+                          className={cn(
+                            "flex items-center justify-between px-2 py-1 rounded-md text-[12px] font-medium transition-colors",
+                            activeStage
+                              ? "bg-[#ECEEF2] dark:bg-slate-800 text-[#14151A] dark:text-white font-semibold"
+                              : "text-[#666D7C] hover:text-[#14151A] hover:bg-[#ECEEF2]/60 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800"
+                          )}
+                        >
+                          <span className="flex items-center gap-2 truncate">
+                            <stage.icon size={13} className="text-[#949BA8] shrink-0" />
+                            <span className="truncate">{stage.label}</span>
+                          </span>
+                          <span className="text-[11px] font-medium text-[#949BA8] tabular-nums">{stage.count}</span>
+                        </Link>
+                      );})}
+                    </div>
+                  )}
+                </div>
               ))}
             </nav>
+            )}
           </div>
+
+          {/* Insights & Comms Section */}
+          {commsAndAnalyticsItems.length > 0 && (
+            <div>
+              {!isCollapsed && (
+                <button
+                  type="button"
+                  onClick={() => toggleSection('comms')}
+                  aria-expanded={openSections.comms}
+                  className="w-full px-2.5 py-1 text-[11px] font-medium text-[#949BA8] hover:text-[#14151A] dark:hover:text-slate-200 tracking-wide mb-1 flex items-center gap-1 rounded-md transition-colors cursor-pointer"
+                >
+                  <span>Insights & Comms</span>
+                  <ChevronDown
+                    size={11}
+                    className={cn(
+                      "opacity-75 transition-transform duration-200",
+                      !openSections.comms && "-rotate-90"
+                    )}
+                  />
+                </button>
+              )}
+              {(isCollapsed || openSections.comms) && (
+                <nav className="space-y-0.5">
+                  {commsAndAnalyticsItems.map((item) => (
+                    <NavItem key={item.path} item={item} collapsed={isCollapsed} onClick={() => setMobileSidebarOpen(false)}/>
+                  ))}
+                </nav>
+              )}
+            </div>
+          )}
+
+          {/* Creative & AI Section */}
+          {visibleCreativeItems.length > 0 && (
+            <div>
+              {!isCollapsed && (
+                <button
+                  type="button"
+                  onClick={() => toggleSection('creative')}
+                  aria-expanded={openSections.creative}
+                  className="w-full px-2.5 py-1 text-[11px] font-medium text-[#949BA8] hover:text-[#14151A] dark:hover:text-slate-200 tracking-wide mb-1 flex items-center gap-1 rounded-md transition-colors cursor-pointer"
+                >
+                  <span>Creative & AI</span>
+                  <ChevronDown
+                    size={11}
+                    className={cn(
+                      "opacity-75 transition-transform duration-200",
+                      !openSections.creative && "-rotate-90"
+                    )}
+                  />
+                </button>
+              )}
+              {(isCollapsed || openSections.creative) && (
+                <nav className="space-y-0.5">
+                  {visibleCreativeItems.map((item) => (
+                    <NavItem key={item.path} item={item} collapsed={isCollapsed} onClick={() => setMobileSidebarOpen(false)}/>
+                  ))}
+                </nav>
+              )}
+            </div>
+          )}
 
           {/* Workspace Section */}
-          <div>
-            <h3 className="px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center justify-between">
-              Workspace
-            </h3>
-            <nav className="space-y-0.5">
-              {visibleWorkspaceItems.map((item) => (
-                <NavItem key={item.path} item={item} onClick={() => setMobileSidebarOpen(false)}/>
-              ))}
-            </nav>
-          </div>
-
-          
-          {visibleManagementItems.length > 0 && (
+          {visibleWorkspaceItems.length > 1 && (
             <div>
-              <h3 className="px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Tools</h3>
+              {!isCollapsed && (
+                <button
+                  type="button"
+                  onClick={() => toggleSection('workspace')}
+                  aria-expanded={openSections.workspace}
+                  className="w-full px-2.5 py-1 text-[11px] font-medium text-[#949BA8] hover:text-[#14151A] dark:hover:text-slate-200 tracking-wide mb-1 flex items-center gap-1 rounded-md transition-colors cursor-pointer"
+                >
+                  <span>Workspace</span>
+                  <ChevronDown
+                    size={11}
+                    className={cn(
+                      "opacity-75 transition-transform duration-200",
+                      !openSections.workspace && "-rotate-90"
+                    )}
+                  />
+                </button>
+              )}
+              {(isCollapsed || openSections.workspace) && (
               <nav className="space-y-0.5">
-                {visibleManagementItems.map((item) => (
-                  <NavItem key={item.path} item={item} onClick={() => setMobileSidebarOpen(false)}/>
+                {visibleWorkspaceItems.slice(1).map((item) => (
+                  <NavItem key={item.path} item={item} collapsed={isCollapsed} onClick={() => setMobileSidebarOpen(false)}/>
                 ))}
               </nav>
+              )}
             </div>
           )}
-
-          {/* Project Shortcuts */}
-          <div>
-             <div className="px-3 flex items-center justify-between mb-2">
-               <h3 className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Favorites</h3>
-               <button type="button" 
-                 onClick={() => setShowFavoritesModal(true)}
-                 className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 cursor-pointer transition-colors"
-                 title="Add to Favorites"
-               >
-                 <Plus size={14}/>
-               </button>
-             </div>
-             <nav className="space-y-0.5">
-               {projects
-                 .filter(p => pinnedProjectIds.includes(p.id))
-                 .map(p => (
-                 <Link onClick={() => setMobileSidebarOpen(false)} key={p.id} to={`/projects/${p.id}`} className="flex items-center gap-3 px-3 py-2 sm:py-1.5 text-sm rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-colors group">
-                   <div className="flex-1 flex items-center gap-3 truncate">
-                     <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: p.color }}></span>
-                     <span className="truncate">{p.name}</span>
-                   </div>
-                   <Pin size={12} className="text-slate-400 flex-shrink-0" />
-                 </Link>
-               ))}
-               {tasks
-                 .filter(t => pinnedTaskIds.includes(t.id))
-                 .map(t => (
-                 <div 
-                   key={t.id} 
-                   onClick={() => { setMobileSidebarOpen(false); setSelectedTask(t.id); }} 
-                   className="flex items-center gap-3 px-3 py-2 sm:py-1.5 text-sm rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-colors group cursor-pointer"
-                 >
-                   <div className="flex-1 flex items-center gap-3 truncate">
-                     <CheckSquare size={14} className="text-indigo-500 flex-shrink-0" />
-                     <span className="truncate">{t.title}</span>
-                   </div>
-                   <Pin size={12} className="text-slate-400 flex-shrink-0" />
-                 </div>
-               ))}
-               {projects.filter(p => pinnedProjectIds.includes(p.id)).length === 0 && tasks.filter(t => pinnedTaskIds.includes(t.id)).length === 0 && (
-                 <div className="px-3 py-2 text-xs text-slate-400 italic">No favorites yet</div>
-               )}
-             </nav>
-          </div>
 
         </div>
 
-        <div className="p-4 bg-slate-50 dark:bg-slate-900 border-t border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] space-y-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <Link 
-            to="/ai"
-            onClick={() => setMobileSidebarOpen(false)}
-            className="mobile-sidebar-ai w-full relative flex items-center justify-center gap-2 px-3 py-3 md:py-2.5 rounded-xl text-sm font-semibold md:font-medium text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all overflow-hidden group"
-          >
-            <div className="absolute inset-0 bg-indigo-600 group-hover:bg-indigo-700 transition-colors duration-300"></div>
-            <Sparkles size={16} className="relative z-10" />
-            <span className="relative z-10">AI Content Assistant</span>
-            {!isPlanAtLeast(licenseDetails?.plan, 'Pro') && <Lock size={14} className="relative z-10 text-white/70 ml-auto" />}
-          </Link>
-          
-          {/* Upgrade Banner */}
-          {!isPlanAtLeast(licenseDetails?.plan, 'Pro') && (
-            <div className="p-4 border-t border-[var(--color-border-light)] dark:border-[var(--color-border-dark)] hidden md:block">
-              <div className="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 rounded-xl p-4 shadow-sm relative overflow-hidden group">
-                <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 rounded-full"></div>
-                <div className="relative z-10">
-                  <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-400 font-bold text-sm mb-1">
-                    <Zap size={16} className="fill-indigo-500" />
-                    Upgrade Plan
+        <div className="px-2.5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-[#F8F9FB] dark:bg-slate-900 space-y-1">
+          {!isCollapsed && (
+            <div className="space-y-0.5 pb-1">
+              <Link onClick={() => setMobileSidebarOpen(false)} to="/help" className="flex items-center gap-2.5 px-2.5 py-1.5 text-[12.5px] font-medium text-[#666D7C] hover:text-[#14151A] dark:text-slate-400 dark:hover:text-white hover:bg-[#ECEEF2]/60 dark:hover:bg-slate-800 rounded-lg transition-colors">
+                <HelpCircle size={15} className="text-[#949BA8]" /> Help Center
+              </Link>
+              <Link onClick={() => setMobileSidebarOpen(false)} to="/settings" className="flex items-center gap-2.5 px-2.5 py-1.5 text-[12.5px] font-medium text-[#666D7C] hover:text-[#14151A] dark:text-slate-400 dark:hover:text-white hover:bg-[#ECEEF2]/60 dark:hover:bg-slate-800 rounded-lg transition-colors">
+                <Settings size={15} className="text-[#949BA8]" /> Settings
+              </Link>
+              {(canViewWorkspaceAdmin(role) || isSuperAdmin(profile)) && (
+                <Link onClick={() => setMobileSidebarOpen(false)} to="/admin" className="flex items-center gap-2.5 px-2.5 py-1.5 text-[12.5px] font-medium text-[#666D7C] hover:text-[#14151A] dark:text-slate-400 dark:hover:text-white hover:bg-[#ECEEF2]/60 dark:hover:bg-slate-800 rounded-lg transition-colors truncate">
+                  <ShieldAlert size={15} className="text-[#949BA8] shrink-0" />
+                  <span className="truncate">Workspace Admin</span>
+                </Link>
+              )}
+              {isSuperAdmin(profile) && (
+                <Link onClick={() => setMobileSidebarOpen(false)} to="/admin/support" className="flex items-center gap-2.5 px-2.5 py-1.5 text-[12.5px] font-semibold text-[#7C6AF2] hover:bg-[#ECEEF2]/60 rounded-lg transition-colors">
+                  <ShieldAlert size={15} /> Support Center
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-[12.5px] font-medium text-[#DC2626] hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30 rounded-lg transition-colors text-left cursor-pointer"
+              >
+                <LogOut size={15} className="shrink-0" /> Sign Out
+              </button>
+            </div>
+          )}
+
+          {/* .pen User Profile Row at bottom */}
+          <div className="border-t border-[#EAECEF] dark:border-slate-800 pt-2">
+            <div className={cn("flex items-center gap-1", isCollapsed && "flex-col gap-1.5")}>
+              <button
+                type="button"
+                onClick={() => { setMobileSidebarOpen(false); navigate('/settings'); }}
+                className={cn(
+                  "flex-1 min-w-0 flex items-center gap-2.5 p-1.5 rounded-lg hover:bg-[#ECEEF2]/70 dark:hover:bg-slate-800 transition-colors text-left cursor-pointer",
+                  isCollapsed && "justify-center w-full"
+                )}
+                title={isCollapsed ? displayName : "Account & Settings"}
+              >
+                {user?.avatar_url ? (
+                  <img src={user.avatar_url} alt={displayName} className="w-8 h-8 rounded-full object-cover shrink-0 border border-[#EAECEF]" />
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-[#18181B] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                    {userInitials}
                   </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 mb-3 leading-relaxed">Unlock Media Programs, Goals, AI Automations, and more.</p>
-                  <Link to="/admin/upgrade-center" className="w-full flex items-center justify-center py-2 px-3 bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 text-xs font-bold rounded-lg border border-indigo-100 dark:border-indigo-800/50 shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 cursor-pointer">
-                    See Plans
-                  </Link>
-                </div>
-              </div>
+                )}
+                {!isCollapsed && (
+                  <>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[12.5px] font-semibold text-[#14151A] dark:text-white truncate leading-tight">{displayName}</p>
+                      <p className="text-[11px] text-[#949BA8] truncate leading-tight mt-0.5">{displayEmail}</p>
+                    </div>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                title="Sign Out"
+                aria-label="Sign Out"
+                className="p-2 rounded-lg text-[#949BA8] hover:text-[#DC2626] hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors shrink-0 cursor-pointer"
+              >
+                <LogOut size={14} />
+              </button>
             </div>
-          )}
-
-          {(canViewWorkspaceAdmin(role) || isSuperAdmin(profile)) && (
-            <div className="flex items-center gap-1">
-              <Link onClick={() => setMobileSidebarOpen(false)} to="/admin" className="flex-1 flex items-center justify-center gap-2 py-2 text-xs font-medium text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-800 rounded-lg transition-colors">
-                <ShieldAlert size={14} /> Workspace Admin
-                {!isPlanAtLeast(licenseDetails?.plan, 'Enterprise') && <Lock size={12} className="text-amber-500 opacity-70 ml-auto mr-2" />}
-              </Link>
-              <Link onClick={() => setMobileSidebarOpen(false)} to="/settings" className="flex-1 flex items-center justify-center gap-2 py-2 text-xs font-medium text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-800 rounded-lg transition-colors">
-                <Settings size={14} /> Settings
-              </Link>
-            </div>
-          )}
-          {!(canViewWorkspaceAdmin(role) || isSuperAdmin(profile)) && (
-            <Link onClick={() => setMobileSidebarOpen(false)} to="/settings" className="flex items-center justify-center gap-2 py-2 text-xs font-medium text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-800 rounded-lg transition-colors">
-              <Settings size={14} /> Settings
-            </Link>
-          )}
-
-          {isSuperAdmin(profile) && (window.location.hostname.includes('management.mdrsh.web.id') || window.location.hostname === 'localhost') && (
-            <Link onClick={() => setMobileSidebarOpen(false)} to="/admin/support" className="flex items-center justify-center gap-2 py-2 mt-2 text-xs font-bold text-white bg-slate-900 dark:bg-indigo-600/30 dark:text-indigo-400 hover:bg-slate-800 dark:hover:bg-indigo-600/50 rounded-lg transition-colors border border-slate-700 dark:border-indigo-500/30">
-              <ShieldAlert size={14} /> Super Admin Support Center
-            </Link>
-          )}
-
+          </div>
         </div>
       </aside>
-
-      {/* Favorites Modal */}
-      {showFavoritesModal && (
-        <div 
-          className="fixed inset-0 z-[100] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setShowFavoritesModal(false)}
-        >
-          <div 
-            className="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col gap-4">
-              <div className="flex items-center justify-between">
-                <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Pin size={18} className="text-indigo-500" />
-                  Manage Favorites
-                </h3>
-                <button type="button" onClick={() => setShowFavoritesModal(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
-                  <X size={20} />
-                </button>
-              </div>
-              <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
-                <button type="button" 
-                  onClick={() => setFavTab('campaigns')}
-                  className={cn("flex-1 text-xs font-semibold py-1.5 rounded-md transition-colors", favTab === 'campaigns' ? "bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300")}
-                >
-                  Campaigns
-                </button>
-                <button type="button" 
-                  onClick={() => setFavTab('tasks')}
-                  className={cn("flex-1 text-xs font-semibold py-1.5 rounded-md transition-colors", favTab === 'tasks' ? "bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300")}
-                >
-                  Tasks
-                </button>
-              </div>
-              <div className="relative">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input 
-                  type="text" 
-                  placeholder={`Search ${favTab}...`}
-                  value={favSearchQuery}
-                  onChange={(e) => setFavSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-                />
-              </div>
-            </div>
-            <div className="p-2 max-h-[50vh] overflow-y-auto">
-              {favTab === 'campaigns' && (
-                projects.filter(p => (p.name || '').toLowerCase().includes(favSearchQuery.toLowerCase())).length === 0 ? (
-                  <div className="p-4 text-center text-slate-500 text-sm">No campaigns found.</div>
-                ) : (
-                  projects
-                    .filter(p => (p.name || '').toLowerCase().includes(favSearchQuery.toLowerCase()))
-                    .map(p => {
-                      const isPinned = pinnedProjectIds.includes(p.id);
-                      return (
-                        <div key={p.id} className="flex items-center justify-between p-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded-lg transition-colors">
-                          <div className="flex items-center gap-3 overflow-hidden">
-                            <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: p.color }}></span>
-                            <span className="font-medium text-slate-700 dark:text-slate-300 text-sm truncate">{p.name}</span>
-                          </div>
-                          <button type="button"
-                            onClick={() => handleTogglePinProject(p.id)}
-                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${isPinned ? 'text-indigo-600 bg-indigo-50 dark:bg-indigo-900/30' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'}`}
-                          >
-                            <Pin size={16} className={isPinned ? 'fill-indigo-600 dark:fill-indigo-400' : ''} />
-                          </button>
-                        </div>
-                      )
-                  })
-                )
-              )}
-              {favTab === 'tasks' && (
-                tasks.filter(t => (t.title || '').toLowerCase().includes(favSearchQuery.toLowerCase())).length === 0 ? (
-                  <div className="p-4 text-center text-slate-500 text-sm">No tasks found.</div>
-                ) : (
-                  tasks
-                    .filter(t => (t.title || '').toLowerCase().includes(favSearchQuery.toLowerCase()))
-                    .map(t => {
-                      const isPinned = pinnedTaskIds.includes(t.id);
-                      return (
-                        <div key={t.id} className="flex items-center justify-between p-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded-lg transition-colors">
-                          <div className="flex items-center gap-3 overflow-hidden">
-                            <CheckSquare size={16} className="text-indigo-500 flex-shrink-0" />
-                            <span className="font-medium text-slate-700 dark:text-slate-300 text-sm truncate">{t.title}</span>
-                          </div>
-                          <button type="button"
-                            onClick={() => handleTogglePinTask(t.id)}
-                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${isPinned ? 'text-indigo-600 bg-indigo-50 dark:bg-indigo-900/30' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'}`}
-                          >
-                            <Pin size={16} className={isPinned ? 'fill-indigo-600 dark:fill-indigo-400' : ''} />
-                          </button>
-                        </div>
-                      )
-                  })
-                )
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </>
   );
 }
 
-function NavItem({ item, className, onClick }: { key?: React.Key, item: any; className?: string, onClick?: () => void }) {
+function NavItem({ item, collapsed, className, onClick }: { key?: React.Key, item: any; collapsed?: boolean; className?: string, onClick?: () => void }) {
   const [isOpen, setIsOpen] = useState(false);
   const location = useLocation();
 
@@ -543,24 +616,26 @@ function NavItem({ item, className, onClick }: { key?: React.Key, item: any; cla
           type="button"
           onClick={() => setIsOpen(!isOpen)}
           className={cn(
-            "w-full flex items-center justify-between px-3 py-2.5 sm:py-2 rounded-lg text-sm font-semibold sm:font-medium transition-all group",
-            "text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-200",
+            "w-full flex items-center justify-between px-2.5 py-2 sm:py-1.5 rounded-lg text-[13px] font-medium transition-colors group",
+            "text-[#666D7C] dark:text-slate-400 hover:bg-[#ECEEF2]/60 dark:hover:bg-slate-800 hover:text-[#14151A] dark:hover:text-slate-200",
             className
           )}
         >
-          <div className="flex items-center gap-3">
-            <item.icon size={18} className={cn("flex-shrink-0 transition-colors", "text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300")} />
-            {item.label}
+          <div className="flex items-center gap-2.5">
+            <item.icon size={15} className="flex-shrink-0 text-[#666D7C] group-hover:text-[#14151A] dark:group-hover:text-slate-300" />
+            {!collapsed && item.label}
           </div>
-          <ChevronDown size={14} className={cn("transition-transform duration-200 text-slate-400", isOpen ? "rotate-180" : "")} />
+          {!collapsed && <ChevronDown size={13} className={cn("transition-transform duration-200 text-[#949BA8]", isOpen ? "rotate-180" : "")} />}
         </button>
-        <div className={cn("overflow-hidden transition-all duration-300", isOpen ? "max-h-96 opacity-100 mt-1" : "max-h-0 opacity-0")}>
-          <div className="pl-9 space-y-0.5 border-l-2 border-slate-200 dark:border-slate-800 ml-4 py-1">
-            {item.children.map((child: any) => (
-              <NavItem key={child.path} item={child} onClick={onClick} className="py-1.5 text-xs font-medium" />
-            ))}
+        {!collapsed && (
+          <div className={cn("overflow-hidden transition-all duration-300", isOpen ? "max-h-96 opacity-100 mt-1" : "max-h-0 opacity-0")}>
+            <div className="pl-7 space-y-0.5 border-l border-[#EAECEF] dark:border-slate-800 ml-3.5 py-0.5">
+              {item.children.map((child: any) => (
+                <NavItem key={child.path} item={child} collapsed={collapsed} onClick={onClick} className="py-1.5 text-xs font-medium" />
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     );
   }
@@ -569,26 +644,39 @@ function NavItem({ item, className, onClick }: { key?: React.Key, item: any; cla
     <NavLink
       to={item.path}
       onClick={onClick}
+      title={collapsed ? item.label : undefined}
       className={({ isActive }) => cn(
-        "flex items-center justify-between px-3 py-2.5 sm:py-2 rounded-lg text-sm font-semibold sm:font-medium transition-all group",
+        "flex items-center justify-between px-2.5 py-2 sm:py-1.5 rounded-lg text-[13px] transition-colors group",
+        collapsed && "justify-center px-1.5",
         isActive 
-          ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-400" 
-          : "text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-200",
+          ? "bg-[#ECEEF2] text-[#14151A] font-semibold dark:bg-[#7C6AF2]/15 dark:text-white" 
+          : "text-[#666D7C] font-medium dark:text-slate-400 hover:bg-[#ECEEF2]/60 dark:hover:bg-slate-800 hover:text-[#14151A] dark:hover:text-slate-200",
         className
       )}
     >
-      <div className="flex items-center gap-3">
-        <item.icon size={18} className={cn("flex-shrink-0 transition-colors", "text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300")} />
-        {item.label}
-      </div>
-      <div className="flex items-center gap-2">
-        {item.locked && <Lock size={14} className="text-amber-500 opacity-70" />}
-        {item.badge && (
-          <span className="bg-indigo-100 text-indigo-600 dark:bg-indigo-900/50 dark:text-indigo-400 py-0.5 px-2 rounded-full text-[10px] font-bold">
-            {item.badge}
-          </span>
-        )}
-      </div>
+      {({ isActive }) => (
+        <>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <item.icon size={15} className={cn("flex-shrink-0 transition-colors", isActive ? "text-[#14151A] dark:text-white" : "text-[#666D7C] group-hover:text-[#14151A] dark:group-hover:text-slate-300")} />
+            {!collapsed && <span className="truncate">{item.label}</span>}
+          </div>
+          {!collapsed && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              {item.locked && <Lock size={12} className="text-amber-500 opacity-75" />}
+              {item.badge && (
+                <span className={cn(
+                  "py-0.5 px-1.5 rounded-md text-[10px] font-bold leading-none",
+                  item.path === '/inbox'
+                    ? "bg-[#DC2626] text-white dark:bg-[#DC2626] dark:text-white min-w-[20px] h-5 flex items-center justify-center px-1.5"
+                    : "bg-white text-[#666D7C] border border-[#EAECEF] dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
+                )}>
+                  {item.badge}
+                </span>
+              )}
+            </div>
+          )}
+        </>
+      )}
     </NavLink>
   );
 }

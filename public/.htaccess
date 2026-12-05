@@ -31,4 +31,20 @@
 
   SetEnvIf Request_URI "^/(admin|installer|install|setup|wizard|activate-license|access-denied)" NOINDEX_ROUTE
   Header always set X-Robots-Tag "noindex, nofollow" env=NOINDEX_ROUTE
+
+  # Prevent browser/CDN from caching HTML entrypoints & non-hashed scripts
+  <FilesMatch "\.(html|htm|json)$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </FilesMatch>
+
+  <FilesMatch "^(react-patch|theme)\.js$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+
+  # Long-term immutable cache only for Vite content-hashed assets
+  <FilesMatch "^assets/.*\.(js|css|woff2?|png|jpe?g|webp|svg|ico)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
 </IfModule>

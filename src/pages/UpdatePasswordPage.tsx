@@ -66,64 +66,62 @@ export function UpdatePasswordPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+    <div className="min-h-screen bg-[#F8F9FB] flex flex-col justify-center px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="flex justify-center mb-6">
-          <div className="w-12 h-12 rounded-xl bg-indigo-600 flex items-center justify-center shadow-lg">
-            <Sparkles size={24} className="text-white" />
+        <div className="bg-white py-7 px-6 rounded-[16px] sm:px-8 border border-[#EAECEF]">
+          <div className="mb-6">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#7C6AF2] block mb-1.5">
+              MediaFlow Pro
+            </span>
+            <h2 className="text-[20px] font-bold tracking-[-0.02em] text-[#14151A]">
+              Set New Password
+            </h2>
+            <p className="mt-1 text-[13px] text-[#666D7C]">
+              Enter your new workspace password below.
+            </p>
           </div>
-        </div>
-        <h2 className="mt-2 text-center text-3xl font-extrabold text-slate-900">
-          Update your password
-        </h2>
-        <p className="mt-2 text-center text-sm text-slate-600">
-          Please enter your new password below.
-        </p>
-      </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white py-7 px-5 shadow-sm rounded-2xl sm:px-10 border border-slate-200">
-          <form className="space-y-6" onSubmit={handleUpdatePassword}>
+          <form className="space-y-4" onSubmit={handleUpdatePassword}>
             {error && (
-              <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-lg text-sm font-medium text-center">
+              <div className="bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] px-4 py-2.5 rounded-[9px] text-[12.5px] font-medium text-center">
                 {error}
               </div>
             )}
             {success && (
-              <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-3 rounded-lg text-sm font-medium text-center">
+              <div className="bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] px-4 py-2.5 rounded-[9px] text-[12.5px] font-medium text-center">
                 {success}
               </div>
             )}
 
             <div>
-              <label className="block text-sm font-bold text-slate-700 mb-1">New Password</label>
+              <label className="block text-[12px] font-semibold text-[#14151A] mb-1.5">New Password</label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                   <KeyRound size={18} />
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#949BA8]">
+                  <KeyRound size={16} />
                 </div>
                 <input
                   type="password"
                   required
                   value={password}
                   onChange={e => setPassword(e.target.value)}
-                  className="block w-full pl-10 pr-3 py-3 border border-slate-200 bg-slate-50 rounded-xl text-slate-900 placeholder-slate-400 focus:ring-2 focus:ring-indigo-500 sm:text-sm font-medium transition-shadow"
+                  className="block w-full h-[40px] pl-9 pr-3 border border-[#EAECEF] bg-[#F4F5F7] rounded-[9px] text-[#14151A] placeholder-[#949BA8] focus:border-[#7C6AF2] focus:bg-white focus:outline-none text-[13px]"
                   placeholder="••••••••"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-slate-700 mb-1">Confirm New Password</label>
+              <label className="block text-[12px] font-semibold text-[#14151A] mb-1.5">Confirm New Password</label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                   <KeyRound size={18} />
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#949BA8]">
+                  <KeyRound size={16} />
                 </div>
                 <input
                   type="password"
                   required
                   value={confirmPassword}
                   onChange={e => setConfirmPassword(e.target.value)}
-                  className="block w-full pl-10 pr-3 py-3 border border-slate-200 bg-slate-50 rounded-xl text-slate-900 placeholder-slate-400 focus:ring-2 focus:ring-indigo-500 sm:text-sm font-medium transition-shadow"
+                  className="block w-full h-[40px] pl-9 pr-3 border border-[#EAECEF] bg-[#F4F5F7] rounded-[9px] text-[#14151A] placeholder-[#949BA8] focus:border-[#7C6AF2] focus:bg-white focus:outline-none text-[13px]"
                   placeholder="••••••••"
                 />
               </div>
@@ -133,9 +131,9 @@ export function UpdatePasswordPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl shadow-sm text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 transition-colors"
+                className="w-full h-[40px] flex items-center justify-center px-4 rounded-[9px] text-[13px] font-semibold text-white bg-[#18181B] hover:bg-[#27272A] disabled:opacity-50 transition-colors cursor-pointer"
               >
-                {loading ? <Loader2 size={20} className="animate-spin" /> : 'Update Password'}
+                {loading ? <Loader2 size={18} className="animate-spin" /> : 'Update Password'}
               </button>
             </div>
           </form>

@@ -89,7 +89,8 @@ export function getEmbedUrl(url: string, platform: string): string | null {
         const parts = parsed.pathname.split('/');
         const id = parts[parts.indexOf('folders') + 1];
         if (id) {
-          return `https://drive.google.com/embeddedfolderview?id=${id}#grid`;
+          const rk = parsed.searchParams.get('resourcekey');
+          return `https://drive.google.com/embeddedfolderview?id=${id}${rk ? `&resourcekey=${encodeURIComponent(rk)}` : ''}#grid`;
         }
       }
 
