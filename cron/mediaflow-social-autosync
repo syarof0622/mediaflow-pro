@@ -1,0 +1,3 @@
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+*/5 * * * * www-data /usr/bin/php /var/www/media.jtrends.web.id/api/social-auto-sync.php >> /var/www/media.jtrends.web.id/cache/social-monitoring/autosync.log 2>&1

@@ -1,0 +1,80 @@
+server {
+    server_name media.jtrends.web.id;
+    include snippets/cloudflare-only.conf;
+
+    root /var/www/media.jtrends.web.id;
+    index index.html;
+
+    real_ip_header CF-Connecting-IP;
+    client_max_body_size 10m;
+
+    include snippets/media-security-headers.conf;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/html;
+        default_type text/plain;
+    }
+
+    location ~ /\.(?!well-known) {
+        return 403;
+    }
+
+    location ~* ^/config/.*\.php$ {
+        return 403;
+    }
+
+    location ~* ^/api/_.*\.php$ {
+        return 403;
+    }
+
+    location ~* ^/(cache|logs)/ {
+        return 403;
+    }
+
+    location = /config/runtime-config.json {
+        include snippets/media-security-headers.conf;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        try_files $uri =404;
+    }
+
+    location ~ ^/api/(ai-proxy|ai-job|brainstorm-share|invite-manage|social-sync|meta-oauth|web-collect)\.php$ {
+        include snippets/media-security-headers.conf;
+        include snippets/fastcgi-php.conf;
+        fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+        fastcgi_read_timeout 120s;
+    }
+
+    location ~ \.php$ {
+        return 403;
+    }
+
+    location /assets/ {
+        expires 30d;
+        include snippets/media-security-headers.conf;
+        add_header Cache-Control "public, immutable" always;
+        try_files $uri =404;
+    }
+
+    location / {
+        include snippets/media-security-headers.conf;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        try_files $uri $uri/ /index.html;
+    }
+
+    listen [::]:443 ssl ipv6only=on; # managed by Certbot
+    listen 443 ssl; # managed by Certbot
+    ssl_certificate /etc/letsencrypt/live/media.jtrends.web.id/fullchain.pem; # managed by Certbot
+    ssl_certificate_key /etc/letsencrypt/live/media.jtrends.web.id/privkey.pem; # managed by Certbot
+    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
+}
+server {
+    if ($host = media.jtrends.web.id) {
+        return 301 https://$host$request_uri;
+    } # managed by Certbot
+
+    listen 80;
+    listen [::]:80;
+    server_name media.jtrends.web.id;
+    return 404; # managed by Certbot
+}

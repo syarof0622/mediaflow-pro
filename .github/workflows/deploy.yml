@@ -1,0 +1,114 @@
+name: Deploy to VPS
+
+# Deploys main to the production VPS after the CI workflow passes on it.
+# Runs as the unprivileged "mfpdeploy" user, which can only upload to its own
+# staging folder and run /usr/local/sbin/mfp-deploy-apply through sudo.
+# See deploy/vps/README.md.
+#
+# Needs the secret VPS_SSH_KEY; without it the job is skipped. Host, port,
+# user and the pinned server host keys default to the production VPS below and
+# can be overridden with repository variables VPS_HOST, VPS_PORT, VPS_USER and
+# VPS_KNOWN_HOSTS.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    env:
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      HAS_KEY: ${{ secrets.VPS_SSH_KEY != '' }}
+      VPS_HOST: ${{ vars.VPS_HOST || '103.42.245.20' }}
+      VPS_PORT: ${{ vars.VPS_PORT || '22222' }}
+      VPS_USER: ${{ vars.VPS_USER || 'mfpdeploy' }}
+      # Public SSH host keys of the VPS (not secret); pins the server identity.
+      DEFAULT_KNOWN_HOSTS: |
+        [103.42.245.20]:22222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfjOV5Ne4LU7N5vzF/ZhaB05uSelpm7UMjZKRyAmOtd
+        [103.42.245.20]:22222 ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBGD+3LUrmhIJ1EW1MkJerXFXVhMhmDtZ5d4eWUKJAhjVD2QvD1j2Nys8b0HnjJZ3DQj60MZ5lyMWHu/ztoL4Nd4=
+    steps:
+      - name: Check deploy credentials
+        if: env.HAS_KEY != 'true'
+        run: echo "::warning::VPS_SSH_KEY is not set; skipping deploy."
+
+      - name: Checkout the tested commit
+        if: env.HAS_KEY == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+
+      - name: Setup Node.js
+        if: env.HAS_KEY == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Build frontend
+        if: env.HAS_KEY == 'true'
+        run: |
+          npm ci
+          npm run build
+
+      - name: Prepare release payload
+        if: env.HAS_KEY == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p payload/web payload/api
+          cp -R dist/. payload/web/
+          cp api/*.php api/web-tracker.js api/.htaccess payload/api/
+          find payload -name '.DS_Store' -delete
+          echo "Built entry: $(grep -oE 'assets/index-[^"]+\.js' payload/web/index.html)"
+
+      - name: Configure SSH
+        if: env.HAS_KEY == 'true'
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ vars.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "${VPS_KNOWN_HOSTS:-$DEFAULT_KNOWN_HOSTS}" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Upload and install release
+        if: env.HAS_KEY == 'true'
+        run: |
+          set -euo pipefail
+          SSH="ssh -p $VPS_PORT -i $HOME/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          $SSH "$VPS_USER@$VPS_HOST" "mkdir -p incoming/$DEPLOY_SHA"
+          rsync -rlt --delete -e "$SSH" payload/ "$VPS_USER@$VPS_HOST:incoming/$DEPLOY_SHA/"
+          $SSH "$VPS_USER@$VPS_HOST" "sudo -n /usr/local/sbin/mfp-deploy-apply $DEPLOY_SHA"
+
+      - name: Smoke test live site
+        if: env.HAS_KEY == 'true'
+        run: |
+          set -euo pipefail
+          expected=$(grep -oE 'assets/index-[^"]+\.js' payload/web/index.html)
+          for i in 1 2 3 4 5 6; do
+            live=$(curl -fsS --max-time 20 https://media.jtrends.web.id/ | grep -oE 'assets/index-[^"]+\.js' || true)
+            [ "$live" = "$expected" ] && break
+            sleep 10
+          done
+          echo "expected=$expected live=$live"
+          [ "$live" = "$expected" ]
+          curl -fsS -o /dev/null --max-time 20 "https://media.jtrends.web.id/$expected"
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' --max-time 20 https://media.jtrends.web.id/api/social-sync.php)
+          echo "social-sync without auth -> $code"
+          [ "$code" = "401" ]
