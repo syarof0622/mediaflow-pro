@@ -1,0 +1,43 @@
+name: Supabase keep-alive
+
+# Free-plan Supabase projects pause after ~7 days of low database activity.
+# This sends two tiny database queries a day. Each is a HEAD request (no
+# response body), so egress is a few hundred bytes per run.
+
+on:
+  schedule:
+    - cron: '17 1 * * *'   # 08:17 WIB
+    - cron: '47 12 * * *'  # 19:47 WIB
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping Supabase database
+        env:
+          # Optional repository variable; defaults to the production install.
+          APP_URL: ${{ vars.MFP_APP_URL || 'https://media.jtrends.web.id' }}
+        run: |
+          set -euo pipefail
+          # runtime-config.json is public by design (Supabase URL + anon key only).
+          config=$(curl -fsS --max-time 20 "$APP_URL/config/runtime-config.json")
+          url=$(echo "$config" | jq -r '.SUPABASE_URL // empty')
+          key=$(echo "$config" | jq -r '.SUPABASE_ANON_KEY // empty')
+          if [ -z "$url" ] || [ -z "$key" ]; then
+            echo "runtime-config.json has no Supabase URL or anon key" >&2
+            exit 1
+          fi
+          echo "::add-mask::$key"
+          status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -I \
+            -H "apikey: $key" -H "Authorization: Bearer $key" \
+            "${url%/}/rest/v1/workspaces?select=id&limit=1")
+          echo "Supabase REST responded with HTTP $status"
+          case "$status" in
+            2??) ;;
+            *) echo "Keep-alive ping failed (HTTP $status). The project may already be paused." >&2; exit 1 ;;
+          esac

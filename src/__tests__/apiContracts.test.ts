@@ -124,3 +124,17 @@ describe('Role, origin and cache hardening contracts', () => {
     expect(readRepoFile('api/_auth-helper.php')).toContain('Require all denied');
   });
 });
+
+describe('Supabase keep-alive contracts', () => {
+  it('keeps the PHP keep-alive CLI-only and body-less', () => {
+    const php = readRepoFile('api/supabase-keepalive.php');
+    expect(php).toContain("if (PHP_SAPI !== 'cli')");
+    expect(php).toContain('CURLOPT_NOBODY => true');
+  });
+
+  it('pings with a HEAD request on a schedule', () => {
+    const wf = readRepoFile('.github/workflows/supabase-keepalive.yml');
+    expect(wf).toContain('schedule:');
+    expect(wf).toMatch(/curl[^\n]*-I \\/);
+  });
+});
