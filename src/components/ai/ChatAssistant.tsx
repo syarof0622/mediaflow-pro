@@ -26,6 +26,8 @@ import {
   Mic,
   Square,
   X,
+  CheckCircle2,
+  ShieldAlert,
 } from 'lucide-react';
 import { AiMarkdownRenderer } from './AiMarkdownRenderer';
 import { AiModelPicker } from './AiModelPicker';
@@ -60,8 +62,16 @@ import {
   startNewChatSession,
   switchChatSession,
   togglePinChatSession,
+  updateChatMessageActionStates,
   useAiChatRunner,
 } from '../../lib/aiChatRunner';
+import {
+  executeWorkspaceActions,
+  getActionChangeChips,
+  getActionEntityBadge,
+  parseAiWorkspaceActions,
+  ProposedWorkspaceAction,
+} from '../../lib/aiWorkspaceActions';
 import {
   AiSkill,
   buildSkillsPromptSection,
@@ -89,6 +99,7 @@ export function ChatAssistant() {
 
   const [chatInput, setChatInput] = useState('');
   const [isCreatingTasks, setIsCreatingTasks] = useState(false);
+  const [executingActionKey, setExecutingActionKey] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isSkillsOpen, setIsSkillsOpen] = useState(false);
   const [isHistorySidebarOpen, setIsHistorySidebarOpen] = useState<boolean>(() => {
@@ -517,12 +528,23 @@ export function ChatAssistant() {
         instructions: s.instructions,
       }));
 
-    const systemContext = `You are MediaFlow Pro AI, a concise, proactive senior strategist & research partner.
+    const systemContext = `You are MediaFlow Pro AI, an action-capable, proactive Workspace Copilot & strategist.
 - Silently ignore stray typo fragments mixed with a real question and answer the real intent directly.
 - Never bounce broad queries back lazily — deliver an immediate useful snapshot from [APP DATA CONTEXT] or live web results first, then offer deeper follow-ups.
 - Follow active [ACTIVE SKILLS] or call \`load_skill\` when another skill in [INSTALLED AI SKILLS] fits.
 ${browsingRules}
 - Match user language (ID/EN). Lead with a 1-2 sentence takeaway, organize clearly (### headings, compact tables/bullets), and cite real numbers without inventing data.
+- WORKSPACE WRITE CAPABILITY (CRITICAL): You CAN modify & create everything in the workspace when the user requests or drops progress/updates! NEVER tell the user "saya hanya bisa membaca" or "tidak punya tool untuk mengubah". Whenever the user asks to update progress, change task status/priority/approval/due_date/assignee/description/caption, post a progress comment, check/add subtasks, update/create campaigns, goals, media programs, creative requests, board sections, brainstorming ideas, meetings, or notifications (or asks "bisa ubah?" / "tolong perbarui"), propose the concrete changes in ONE fenced \`\`\`mfp-actions JSON array at the very end of your reply so the UI shows an instant Accept/Apply button:
+  Supported types: "update_task", "create_task", "add_task_comment", "toggle_subtask", "create_subtask", "update_campaign", "create_campaign", "update_goal", "create_goal", "update_media_program", "create_media_program", "update_creative_request", "create_creative_request", "create_section", "update_section", "create_brainstorming_idea", "create_meeting", "send_notification", "delete_task", "delete_campaign", "delete_goal".
+  Format example:
+  \`\`\`mfp-actions
+  [
+    { "type": "update_task", "summary": "Ubah status task ke In Progress & target 8 Des", "task_id": "<id if known>", "task_title": "<exact title>", "patch": { "status": "In Progress", "due_date": "2026-12-08" } },
+    { "type": "add_task_comment", "summary": "Tambahkan catatan progres terbaru", "task_id": "<id if known>", "task_title": "<exact title>", "content": "..." },
+    { "type": "toggle_subtask", "summary": "Tandai subtask selesai", "task_title": "<parent task>", "subtask_title": "<subtask title>", "completed": true }
+  ]
+  \`\`\`
+  Always use real IDs/titles from [APP DATA CONTEXT] (never invent IDs) and ask the user to click "Terima & Terapkan" below to execute. Only emit delete_* if explicitly requested by the user.
 
 ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
 
@@ -557,6 +579,87 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
     setCopiedId(id);
     showToast.success('Text copied to clipboard!');
     setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const handleApplyMessageActions = async (
+    messageId: string,
+    targetActions: ProposedWorkspaceAction[],
+    scopeKey: string
+  ) => {
+    if (!activeWorkspace?.id || !activeUser?.id || targetActions.length === 0 || executingActionKey) return;
+    setExecutingActionKey(scopeKey);
+    try {
+      const freshSnap =
+        workspaceSnapshot ||
+        (await aiWorkspaceContextService.getSnapshot(activeWorkspace.id, activeUser.id, {
+          focusTaskId: selectedTaskId,
+        }));
+      const results = await executeWorkspaceActions(targetActions, {
+        workspaceId: activeWorkspace.id,
+        userId: activeUser.id,
+        userName: activeUser.full_name || 'User',
+        snapshot: freshSnap,
+        currentCampaign,
+        selectedTask,
+        projects,
+      });
+
+      const nowIso = new Date().toISOString();
+      const nextStates: Record<
+        string,
+        { status: 'applied' | 'rejected' | 'error'; message?: string; entityUrl?: string; updatedAt: string }
+      > = {};
+      for (const r of results) {
+        nextStates[r.actionId] = {
+          status: r.ok ? 'applied' : 'error',
+          message: r.message,
+          ...(r.entityUrl ? { entityUrl: r.entityUrl } : {}),
+          updatedAt: nowIso,
+        };
+      }
+      updateChatMessageActionStates(messageId, nextStates, activeWorkspace.id, activeUser.id);
+
+      const okCount = results.filter((r) => r.ok).length;
+      const failCount = results.length - okCount;
+      if (okCount > 0 && failCount === 0) {
+        showToast.success(`${okCount} perubahan berhasil diterapkan ke sistem!`);
+      } else if (okCount > 0) {
+        showToast.info(`${okCount} berhasil diterapkan, ${failCount} gagal.`);
+      } else {
+        showToast.error(results[0]?.message || 'Gagal menerapkan perubahan ke sistem.');
+      }
+
+      const updatedSnap = await aiWorkspaceContextService.getSnapshot(activeWorkspace.id, activeUser.id, {
+        force: true,
+        focusTaskId: selectedTaskId,
+      });
+      if (updatedSnap) setWorkspaceSnapshot(updatedSnap);
+      if (selectedTaskId) {
+        const [tDetails, comments] = await Promise.all([
+          taskService.getTaskById(selectedTaskId).catch(() => null),
+          taskService.getTaskComments(selectedTaskId).catch(() => []),
+        ]);
+        if (tDetails) setSelectedTask(tDetails);
+        setTaskComments(comments);
+      }
+    } catch (err: any) {
+      showToast.error(err?.message || 'Terjadi kesalahan saat menerapkan perubahan.');
+    } finally {
+      setExecutingActionKey(null);
+    }
+  };
+
+  const handleRejectMessageActions = (messageId: string, targetActions: ProposedWorkspaceAction[]) => {
+    const nowIso = new Date().toISOString();
+    const nextStates: Record<
+      string,
+      { status: 'applied' | 'rejected' | 'error'; message?: string; updatedAt: string }
+    > = {};
+    for (const act of targetActions) {
+      nextStates[act.id] = { status: 'rejected', message: 'Ditolak oleh pengguna', updatedAt: nowIso };
+    }
+    updateChatMessageActionStates(messageId, nextStates, activeWorkspace?.id, activeUser?.id);
+    showToast.info('Usulan perubahan ditolak.');
   };
 
   const suggestedPrompts = [
@@ -1120,13 +1223,169 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                     </div>
                   </div>
                 </div>
-              ) : (
+              ) : (() => {
+                const { displayMarkdown, actions: proposedActions } = parseAiWorkspaceActions(msg.text);
+                const actionStates = msg.action_states || {};
+                const pendingActions = proposedActions.filter((act) => actionStates[act.id]?.status !== 'applied' && actionStates[act.id]?.status !== 'rejected');
+                const allApplied = proposedActions.length > 0 && proposedActions.every((act) => actionStates[act.id]?.status === 'applied');
+                return (
                 <div className="flex gap-3 items-start">
                   <div className="w-7 h-7 rounded-full bg-[#F4F1FE] dark:bg-indigo-950/80 text-[#7C6AF2] dark:text-indigo-300 flex items-center justify-center shrink-0 mt-0.5">
                     <Sparkles size={13} />
                   </div>
                   <div className="min-w-0 flex-1 space-y-2.5 text-[#14151A] dark:text-slate-200">
-                    <AiMarkdownRenderer text={msg.text} />
+                    <AiMarkdownRenderer text={displayMarkdown || msg.text} />
+
+                    {proposedActions.length > 0 && (
+                      <div className="rounded-2xl border border-[#E2E5EC] dark:border-slate-700/80 bg-[#FAFAFB] dark:bg-slate-800/60 p-3.5 space-y-3 shadow-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#EAECEF] dark:border-slate-700/70">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="w-6 h-6 rounded-lg bg-[#EEF2FF] dark:bg-indigo-950/70 text-[#4F46E5] dark:text-indigo-300 flex items-center justify-center shrink-0">
+                              <Sparkles size={13} />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-[12.5px] font-bold text-[#14151A] dark:text-white leading-tight">
+                                Usulan Perubahan Sistem ({proposedActions.length} aksi)
+                              </p>
+                              <p className="text-[11px] text-[#666D7C] dark:text-slate-400">
+                                {allApplied
+                                  ? 'Semua perubahan telah diterapkan ke workspace.'
+                                  : 'Perubahan baru dieksekusi setelah Anda klik Terima & Terapkan.'}
+                              </p>
+                            </div>
+                          </div>
+
+                          {pendingActions.length > 0 && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={Boolean(executingActionKey)}
+                                onClick={() => handleRejectMessageActions(msg.id, pendingActions)}
+                                className="h-7 px-2.5 rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-semibold text-[#666D7C] dark:text-slate-300 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                Tolak Semua
+                              </button>
+                              <button
+                                type="button"
+                                disabled={Boolean(executingActionKey)}
+                                onClick={() => handleApplyMessageActions(msg.id, pendingActions, `${msg.id}:all`)}
+                                className="h-7 px-3 rounded-lg bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                              >
+                                {executingActionKey === `${msg.id}:all` ? (
+                                  <Loader2 size={12} className="animate-spin" />
+                                ) : (
+                                  <Check size={12} />
+                                )}
+                                Terima &amp; Terapkan Semua
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="space-y-2">
+                          {proposedActions.map((act) => {
+                            const st = actionStates[act.id];
+                            const badge = getActionEntityBadge(act.type);
+                            const chips = getActionChangeChips(act);
+                            const rowBusy = executingActionKey === `${msg.id}:${act.id}` || executingActionKey === `${msg.id}:all`;
+
+                            return (
+                              <div
+                                key={act.id}
+                                className={`rounded-xl border p-2.5 transition-colors ${
+                                  st?.status === 'applied'
+                                    ? 'bg-[#ECFDF5]/60 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-900/50'
+                                    : st?.status === 'rejected'
+                                      ? 'bg-white/60 dark:bg-slate-900/40 border-[#EAECEF] dark:border-slate-800 opacity-65'
+                                      : st?.status === 'error'
+                                        ? 'bg-rose-50/70 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/50'
+                                        : 'bg-white dark:bg-slate-900/80 border-[#EAECEF] dark:border-slate-700/70'
+                                }`}
+                              >
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                  <div className="min-w-0 flex-1 space-y-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${badge.badgeClass}`}>
+                                        {badge.label}
+                                      </span>
+                                      {act.destructive && (
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+                                          <ShieldAlert size={10} /> Hapus
+                                        </span>
+                                      )}
+                                      <span className="text-[12.5px] font-semibold text-[#14151A] dark:text-white leading-snug">
+                                        {act.summary}
+                                      </span>
+                                    </div>
+                                    {chips.length > 0 && (
+                                      <div className="flex flex-wrap gap-1">
+                                        {chips.map((chip, cIdx) => (
+                                          <span
+                                            key={cIdx}
+                                            className="px-2 py-0.5 rounded-md bg-[#F4F5F7] dark:bg-slate-800 text-[10.5px] font-mono text-[#475467] dark:text-slate-300"
+                                          >
+                                            {chip}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
+                                    {st?.message && (
+                                      <p className={`text-[11px] font-medium ${st.status === 'applied' ? 'text-emerald-700 dark:text-emerald-300' : st.status === 'error' ? 'text-rose-600 dark:text-rose-400' : 'text-[#666D7C]'}`}>
+                                        {st.message}
+                                      </p>
+                                    )}
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    {st?.status === 'applied' ? (
+                                      <>
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold">
+                                          <CheckCircle2 size={12} /> Diterapkan
+                                        </span>
+                                        {st.entityUrl && (
+                                          <button
+                                            type="button"
+                                            onClick={() => navigate(st.entityUrl!)}
+                                            className="px-2 py-1 rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-semibold text-[#14151A] dark:text-white hover:bg-[#F4F5F7] cursor-pointer"
+                                          >
+                                            Buka
+                                          </button>
+                                        )}
+                                      </>
+                                    ) : st?.status === 'rejected' ? (
+                                      <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[#666D7C] dark:text-slate-400 text-[11px] font-semibold">
+                                        Ditolak
+                                      </span>
+                                    ) : (
+                                      <>
+                                        <button
+                                          type="button"
+                                          disabled={Boolean(executingActionKey)}
+                                          onClick={() => handleRejectMessageActions(msg.id, [act])}
+                                          className="p-1.5 rounded-lg border border-[#EAECEF] dark:border-slate-700 text-[#666D7C] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer disabled:opacity-50"
+                                          title="Tolak aksi ini"
+                                        >
+                                          <X size={13} />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={Boolean(executingActionKey)}
+                                          onClick={() => handleApplyMessageActions(msg.id, [act], `${msg.id}:${act.id}`)}
+                                          className="h-7 px-2.5 rounded-lg bg-[#00A884] hover:bg-[#008F70] text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                                        >
+                                          {rowBusy ? <Loader2 size={11} className="animate-spin" /> : <Check size={11} />}
+                                          Terapkan
+                                        </button>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
                     {Array.isArray(msg.web_sources) && msg.web_sources.length > 0 && (
                       <div className="pt-1 space-y-1.5">
@@ -1155,7 +1414,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                     <div className="flex flex-wrap items-center gap-1.5 pt-1">
                       <button
                         type="button"
-                        onClick={() => handleCopyText(msg.id, msg.text)}
+                        onClick={() => handleCopyText(msg.id, displayMarkdown || msg.text)}
                         className="px-2.5 py-1 text-[11px] font-medium text-[#666D7C] dark:text-slate-300 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
                       >
                         {copiedId === msg.id ? <Check size={11} className="text-[#16A34A]" /> : <Copy size={11} />}
@@ -1171,20 +1430,20 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                       {selectedTaskId && (
                         <button
                           type="button"
-                          onClick={() => handleInsertDescription(msg.text)}
+                          onClick={() => handleInsertDescription(displayMarkdown || msg.text)}
                           className="px-2.5 py-1 text-[11px] font-semibold text-[#7C6AF2] bg-[#F4F1FE] dark:bg-indigo-950/50 hover:opacity-90 rounded-lg flex items-center gap-1 transition-opacity cursor-pointer"
                         >
                           <Plus size={11} /> Masukkan ke Deskripsi
                         </button>
                       )}
-                      {parseChecklist(msg.text).length > 0 && (
+                      {parseChecklist(displayMarkdown || msg.text).length > 0 && (
                         <button
                           type="button"
                           disabled={isCreatingTasks}
-                          onClick={() => handleCreateDraftTasks(msg.text)}
+                          onClick={() => handleCreateDraftTasks(displayMarkdown || msg.text)}
                           className="px-2.5 py-1 text-[11px] font-semibold text-[#15803D] dark:text-emerald-300 bg-[#DCFCE7] dark:bg-emerald-950/40 hover:opacity-90 rounded-lg flex items-center gap-1 transition-opacity cursor-pointer disabled:opacity-50"
                         >
-                          <Plus size={11} /> {isCreatingTasks ? 'Menyimpan...' : `Buat ${parseChecklist(msg.text).length} Draft Task`}
+                          <Plus size={11} /> {isCreatingTasks ? 'Menyimpan...' : `Buat ${parseChecklist(displayMarkdown || msg.text).length} Draft Task`}
                         </button>
                       )}
                       {msg.token_usage && (msg.token_usage.total_tokens || msg.token_usage.prompt_tokens) && (
@@ -1198,7 +1457,8 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                     </div>
                   </div>
                 </div>
-              )}
+                );
+              })()}
             </div>
           ))}
 

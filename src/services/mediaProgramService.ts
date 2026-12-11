@@ -30,7 +30,8 @@ export const mediaProgramService = {
           .from('media_programs')
           .select('*')
           .eq('workspace_id', workspaceId)
-          .order('created_at', { ascending: false });
+          .order('created_at', { ascending: false })
+          .limit(200);
 
         if (error) throw new Error(error.message);
         return data || [];

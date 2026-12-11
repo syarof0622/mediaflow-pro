@@ -938,6 +938,9 @@ export function clearFinishedAiBuilderJob(workspaceId?: string | null, userId?: 
   updateSnapshot({
     currentRun: null,
     activeJob: null,
+    logs: [],
+    progress: null,
+    etaSeconds: null,
     error: null,
   });
 }

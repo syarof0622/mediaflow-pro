@@ -163,3 +163,140 @@ export function extractChatMentionTargets<T extends ChatProfileSummary>(
 
   return matched;
 }
+
+/**
+ * Finds the partner's full profile summary for a 1:1 private DM channel.
+ */
+export function resolveDmPartnerProfile(
+  channel: Pick<ChatChannel, 'channel_type' | 'metadata'> | null | undefined,
+  currentUserId?: string | null,
+  knownProfiles: ChatProfileSummary[] = []
+): ChatProfileSummary | null {
+  if (!channel || channel.channel_type !== 'private') return null;
+  const dmUserIds = Array.isArray(channel.metadata?.dm_user_ids)
+    ? (channel.metadata.dm_user_ids as string[])
+    : [];
+  const partnerId =
+    (typeof channel.metadata?.dm_partner_id === 'string' ? channel.metadata.dm_partner_id : null) ||
+    dmUserIds.find((id) => id && id !== currentUserId) ||
+    null;
+
+  if (!partnerId) return null;
+  return knownProfiles.find((p) => p.id === partnerId) || null;
+}
+
+function toHumanChannelLabel(raw: string, stripPrefixes: string[] = []): string {
+  let cleaned = (raw || '').trim();
+  for (const prefix of stripPrefixes) {
+    if (cleaned.toLowerCase().startsWith(prefix)) {
+      cleaned = cleaned.slice(prefix.length);
+      break;
+    }
+  }
+  cleaned = cleaned.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return raw;
+  return cleaned.replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+/**
+ * Formats any workspace, campaign, team, or private DM channel into a clean,
+ * WhatsApp-friendly contact or group title without ugly slug prefixes.
+ */
+export function formatChannelWhatsAppTitle(
+  channel: Pick<ChatChannel, 'name' | 'channel_type' | 'campaign_id' | 'team_id' | 'metadata'> | null | undefined,
+  currentUser?: ChatProfileSummary | null,
+  knownProfiles: ChatProfileSummary[] = [],
+  campaigns: Array<{ id: string; name?: string | null }> = [],
+  teams: Array<{ id: string; name?: string | null }> = []
+): string {
+  if (!channel) return '';
+
+  if (channel.channel_type === 'private') {
+    return resolvePrivateChannelPartnerName(channel, currentUser, knownProfiles) || 'Direct Message';
+  }
+
+  if (channel.channel_type === 'campaign') {
+    const linkedCampaign = channel.campaign_id
+      ? campaigns.find((c) => c.id === channel.campaign_id)
+      : null;
+    if (linkedCampaign?.name) return linkedCampaign.name.trim();
+    return toHumanChannelLabel(channel.name, ['campaign-']);
+  }
+
+  if (channel.channel_type === 'team') {
+    const linkedTeam = channel.team_id
+      ? teams.find((t) => t.id === channel.team_id)
+      : null;
+    if (linkedTeam?.name) return linkedTeam.name.trim();
+    return toHumanChannelLabel(channel.name, ['team-']);
+  }
+
+  return toHumanChannelLabel(channel.name);
+}
+
+/**
+ * Returns a clean subtitle for a chat row or conversation header.
+ */
+export function getChannelSubtitle(
+  channel: Pick<ChatChannel, 'channel_type' | 'description' | 'last_message'> | null | undefined
+): string {
+  if (!channel) return '';
+  if (channel.last_message && channel.last_message.trim()) {
+    return channel.last_message.trim();
+  }
+  const desc = (channel.description || '').trim();
+  if (desc && !desc.startsWith('Direct message thread between')) {
+    return desc;
+  }
+  switch (channel.channel_type) {
+    case 'private':
+      return 'Direct message';
+    case 'campaign':
+      return 'Campaign group';
+    case 'team':
+      return 'Team group';
+    default:
+      return 'Workspace group';
+  }
+}
+
+/**
+ * Formats an ISO timestamp like WhatsApp (HH:mm today, "Yesterday", weekday, or dd/MM/yy).
+ */
+export function formatWhatsAppTimestamp(dateStr?: string | null): string {
+  if (!dateStr) return '';
+  const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfTarget = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const diffDays = Math.round((startOfToday - startOfTarget) / 86_400_000);
+
+  if (diffDays === 0) {
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays > 1 && diffDays < 7) {
+    return date.toLocaleDateString([], { weekday: 'short' });
+  }
+  return date.toLocaleDateString([], { day: '2-digit', month: '2-digit', year: '2-digit' });
+}
+
+/**
+ * Formats a date divider label inside a chat thread ("Today", "Yesterday", or formatted date).
+ */
+export function formatChatDateDivider(dateStr?: string | null): string {
+  if (!dateStr) return '';
+  const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfTarget = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const diffDays = Math.round((startOfToday - startOfTarget) / 86_400_000);
+
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  return date.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+}

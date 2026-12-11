@@ -48,12 +48,20 @@ function loadAiSession(): {
   detailLevel?: 'short' | 'detailed';
   currentRun?: AIAgentRun;
   selections?: Record<string, boolean>;
-  executionResult?: any;
 } {
   try {
     const raw = sessionStorage.getItem(AI_SESSION_KEY);
     if (!raw) return {};
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    // Do not rehydrate an already-executed plan or post-execution result card across reloads
+    if (parsed.executionResult || parsed.currentRun?.status === 'executed') {
+      return {
+        activeTab: parsed.activeTab === 'builder' || parsed.activeTab === 'history' ? parsed.activeTab : 'chat',
+        detailLevel: parsed.detailLevel === 'short' ? 'short' : 'detailed',
+      };
+    }
+    return parsed;
   } catch {
     return {};
   }
@@ -80,7 +88,7 @@ export function AiAssistantPage() {
   const [currentRun, setCurrentRun] = useState<AIAgentRun | null>(_session.currentRun || null);
   const [selections, setSelections] = useState<Record<string, boolean>>(_session.selections || {});
   const [isExecuting, setIsExecuting] = useState(false);
-  const [executionResult, setExecutionResult] = useState<any>(_session.executionResult || null);
+  const [executionResult, setExecutionResult] = useState<any>(null);
   const [copiedCaption, setCopiedCaption] = useState(false);
 
   const isGenerating = aiRunner.isGenerating;
@@ -96,10 +104,11 @@ export function AiAssistantPage() {
       }
     : null;
 
-  // Persist AI session to sessionStorage so work survives browser reload
+  // Persist active draft/preview session to sessionStorage so work survives reload,
+  // but never persist already-executed runs or transient executionResult cards.
   useEffect(() => {
-    // Only persist if there's meaningful state to save
-    if (!prompt && !currentRun && !executionResult) {
+    const hasDraftRun = Boolean(currentRun && currentRun.status !== 'executed');
+    if (!prompt && !hasDraftRun) {
       sessionStorage.removeItem(AI_SESSION_KEY);
       return;
     }
@@ -110,24 +119,28 @@ export function AiAssistantPage() {
           activeTab,
           prompt,
           detailLevel,
-          currentRun,
-          selections,
-          executionResult,
+          currentRun: hasDraftRun ? currentRun : undefined,
+          selections: hasDraftRun ? selections : undefined,
         })
       );
     } catch {
       // sessionStorage quota exceeded — ignore silently
     }
-  }, [activeTab, prompt, detailLevel, currentRun, selections, executionResult]);
+  }, [activeTab, prompt, detailLevel, currentRun, selections]);
 
-  const clearAiSession = () => {
+  const resetBuilderToFresh = (targetTab: 'builder' | 'history' = 'builder') => {
     clearFinishedAiBuilderJob(activeWorkspace?.id, activeUser.id as string);
     sessionStorage.removeItem(AI_SESSION_KEY);
     setPrompt('');
     setCurrentRun(null);
     setSelections({});
     setExecutionResult(null);
-    setActiveTab('builder');
+    setShowLogs(false);
+    setActiveTab(targetTab);
+  };
+
+  const clearAiSession = () => {
+    resetBuilderToFresh('builder');
     showToast.success('AI session cleared. Ready for a new plan.');
   };
 
@@ -147,6 +160,25 @@ export function AiAssistantPage() {
       console.error(err);
     }
   };
+
+  // Auto-purge any stale draft/preview from sessionStorage or localStorage if Recent Runs
+  // confirms the run has already been Confirm & Execute-ed (status = 'executed' / 'confirmed').
+  useEffect(() => {
+    const targetId = currentRun?.id || aiRunner.currentRun?.id;
+    if (!targetId || historyRuns.length === 0) return;
+    const matched = historyRuns.find((r) => r.id === targetId);
+    if (matched && (matched.status === 'executed' || matched.status === 'confirmed')) {
+      clearFinishedAiBuilderJob(activeWorkspace?.id, activeUser?.id as string);
+      sessionStorage.removeItem(AI_SESSION_KEY);
+      if (currentRun?.id === targetId) {
+        setCurrentRun(null);
+        setSelections({});
+        setPrompt('');
+        setShowLogs(false);
+        setExecutionResult(null);
+      }
+    }
+  }, [historyRuns, currentRun?.id, aiRunner.currentRun?.id, activeWorkspace?.id, activeUser?.id]);
 
   useEffect(() => {
     if (activeWorkspace?.id && activeWorkspace.id !== 'w1') {
@@ -235,6 +267,16 @@ export function AiAssistantPage() {
 
   useEffect(() => {
     if (aiRunner.currentRun && aiRunner.currentRun.id !== currentRun?.id) {
+      const matchedHistory = historyRuns.find((r) => r.id === aiRunner.currentRun?.id);
+      if (
+        aiRunner.currentRun.status === 'executed' ||
+        matchedHistory?.status === 'executed' ||
+        matchedHistory?.status === 'confirmed'
+      ) {
+        clearFinishedAiBuilderJob(activeWorkspace?.id, activeUser?.id as string);
+        sessionStorage.removeItem(AI_SESSION_KEY);
+        return;
+      }
       setCurrentRun(aiRunner.currentRun);
       setExecutionResult(null);
       if (aiRunner.activeJob?.prompt && aiRunner.activeJob.prompt !== prompt) {
@@ -247,7 +289,7 @@ export function AiAssistantPage() {
       setActiveTab('builder');
       loadHistory();
     }
-  }, [aiRunner.currentRun]);
+  }, [aiRunner.currentRun, historyRuns]);
 
   useEffect(() => {
     if (aiRunner.isGenerating && aiRunner.activeJob?.prompt && !prompt) {
@@ -298,6 +340,14 @@ export function AiAssistantPage() {
         currentRun.generated_plan,
         selections
       );
+      // Clear persisted draft/preview state immediately so the executed plan
+      // moves to Recent Runs only and does not reopen as Plan Preview.
+      clearFinishedAiBuilderJob(activeWorkspace.id, activeUser.id as string);
+      sessionStorage.removeItem(AI_SESSION_KEY);
+      setCurrentRun(null);
+      setSelections({});
+      setPrompt('');
+      setShowLogs(false);
       setExecutionResult(result);
       if (Array.isArray(result.failedTasks) && result.failedTasks.length > 0) {
         showToast.info(
@@ -388,11 +438,7 @@ export function AiAssistantPage() {
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5">
               <button
                 type="button"
-                onClick={() => {
-                  setExecutionResult(null);
-                  setCurrentRun(null);
-                  setPrompt('');
-                }}
+                onClick={() => resetBuilderToFresh('builder')}
                 className="h-[38px] px-4 rounded-[8px] font-semibold text-[12.5px] text-[#14151A] bg-[#F4F5F7] hover:bg-[#EAECEF] border border-[#EAECEF] transition-colors cursor-pointer"
               >
                 Create New Blueprint
@@ -412,7 +458,7 @@ export function AiAssistantPage() {
       );
     }
 
-    if (currentRun && currentRun.generated_plan) {
+    if (currentRun && currentRun.generated_plan && currentRun.status !== 'executed') {
       const plan = currentRun.generated_plan;
       const tasks = Array.isArray(plan.tasks) ? plan.tasks : [];
       const selectedTaskCount = tasks.filter((_: any, idx: number) => !!selections[`task_${idx}`]).length;

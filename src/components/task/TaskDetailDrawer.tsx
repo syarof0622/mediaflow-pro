@@ -611,6 +611,68 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isEditingDescription]);
 
+  // Intercept pasted or dropped image files inside ReactQuill and upload to cPanel/server storage
+  // instead of letting Quill embed megabyte raw base64 data URIs into content_tasks.description.
+  useEffect(() => {
+    if (!isEditingDescription || !descriptionContainerRef.current) return;
+    if (!task?.workspace_id || !storageService.isCpanelStorageConfigured()) return;
+
+    const container = descriptionContainerRef.current;
+
+    const uploadPastedImages = async (files: FileList | File[]) => {
+      const imageFiles = Array.from(files).filter((f) => f.type.startsWith('image/'));
+      if (imageFiles.length === 0) return;
+
+      const editorEl = container.querySelector('.ql-editor') as HTMLElement | null;
+      const quillInstance = (container.querySelector('.quill') as any)?.__quill;
+
+      for (const imgFile of imageFiles) {
+        try {
+          const url = await storageService.uploadWorkspaceAsset(imgFile, task.workspace_id, `tasks/${task.id}/desc`);
+          if (quillInstance) {
+            const range = quillInstance.getSelection(true) || { index: quillInstance.getLength() };
+            quillInstance.insertEmbed(range.index, 'image', url, Quill.sources.USER);
+          } else if (editorEl) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = imgFile.name;
+            editorEl.appendChild(img);
+            descriptionRef.current = editorEl.innerHTML;
+          }
+        } catch {
+          showToast.error('Gagal mengunggah gambar tempelan ke server storage.');
+        }
+      }
+    };
+
+    const handlePaste = (e: ClipboardEvent) => {
+      const files = e.clipboardData?.files;
+      if (!files || files.length === 0) return;
+      const hasImage = Array.from(files).some((f) => f.type.startsWith('image/'));
+      if (!hasImage) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void uploadPastedImages(files);
+    };
+
+    const handleDrop = (e: DragEvent) => {
+      const files = e.dataTransfer?.files;
+      if (!files || files.length === 0) return;
+      const hasImage = Array.from(files).some((f) => f.type.startsWith('image/'));
+      if (!hasImage) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void uploadPastedImages(files);
+    };
+
+    container.addEventListener('paste', handlePaste, true);
+    container.addEventListener('drop', handleDrop, true);
+    return () => {
+      container.removeEventListener('paste', handlePaste, true);
+      container.removeEventListener('drop', handleDrop, true);
+    };
+  }, [isEditingDescription, task?.id, task?.workspace_id]);
+
   const descriptionRef = useRef(localDescription);
   useEffect(() => {
     descriptionRef.current = localDescription;

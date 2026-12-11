@@ -18,10 +18,12 @@ import { showToast } from '../lib/toast';
 import { CampaignsSkeleton } from '../components/layout/LoadingSkeleton';
 import { PageHeader } from '../components/layout/PageShell';
 import { CampaignBentoMetrics } from '../components/ui/CampaignBentoMetrics';
+import { campaignStatusMatchesStage, getTaskPipelineStage } from '../lib/pipelineStages';
 
 export function ProjectListPage() {
   const { workspace: authWorkspace, profile } = useAuthStore();
   const { currentWorkspace: mockWorkspace, tasks: mockTasks } = useDemoStore();
+  const setSelectedTask = useAppStore((s) => s.setSelectedTask);
   const workspace = (isSupabaseConfigured ? authWorkspace : mockWorkspace);
   const navigate = useNavigate();
   const location = useLocation();
@@ -186,17 +188,33 @@ export function ProjectListPage() {
 
   const stageFilter = new URLSearchParams(location.search).get('stage') || '';
 
+  const stageMatchingTasks = stageFilter
+    ? workspaceTasks.filter((t) => {
+        if (getTaskPipelineStage(t) !== stageFilter) return false;
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return true;
+        return (
+          (t.title || '').toLowerCase().includes(q) ||
+          (t.status || '').toLowerCase().includes(q)
+        );
+      })
+    : [];
+
+  const stageMatchingCampaignIds = new Set(
+    stageMatchingTasks.map((t) => t.project_id).filter(Boolean) as string[]
+  );
+
+  const campaignById = new Map(campaigns.map((c) => [c.id, c]));
+
   const filteredCampaigns = campaigns.filter(c => {
     const matchesHealth = healthFilter === 'All' || (c.health || 'On track') === healthFilter;
     const q = searchQuery.trim().toLowerCase();
     const matchesQuery = !q || c.name.toLowerCase().includes(q) || (c.description || '').toLowerCase().includes(q);
     let matchesStage = true;
     if (stageFilter) {
-      const st = (c.status || 'Planning').toLowerCase();
-      if (stageFilter === 'Draft') matchesStage = st.includes('plan') || st.includes('draft');
-      else if (stageFilter === 'In Design') matchesStage = st.includes('progress') || st.includes('design');
-      else if (stageFilter === 'In Review') matchesStage = st.includes('review') || st.includes('approv') || st.includes('sched');
-      else if (stageFilter === 'Published') matchesStage = st.includes('publish') || st.includes('done') || st.includes('complete');
+      matchesStage =
+        campaignStatusMatchesStage(c.status, stageFilter) ||
+        stageMatchingCampaignIds.has(c.id);
     }
     return matchesHealth && matchesQuery && matchesStage;
   });
@@ -396,6 +414,86 @@ export function ProjectListPage() {
             </div>
           )}
 
+          {stageFilter && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-[#F4F1FE] dark:bg-indigo-950/40 border border-[#E5DEFC] dark:border-indigo-900/60">
+                <div className="flex items-center gap-2 text-[13px]">
+                  <span className="font-semibold text-[#7C6AF2] dark:text-indigo-300">
+                    Stage: {stageFilter}
+                  </span>
+                  <span className="text-[#666D7C] dark:text-slate-300">
+                    · {stageMatchingTasks.length} deliverable{stageMatchingTasks.length === 1 ? '' : 's'}
+                    {filteredCampaigns.length > 0
+                      ? ` across ${filteredCampaigns.length} campaign${filteredCampaigns.length === 1 ? '' : 's'}`
+                      : ''}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('/projects', { replace: true })}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-700 text-xs font-semibold text-[#14151A] dark:text-slate-200 hover:bg-[#F8F9FB] dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <X size={12} /> Clear Stage
+                </button>
+              </div>
+
+              {stageMatchingTasks.length > 0 && (
+                <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl overflow-hidden">
+                  <div className="px-4 py-2.5 border-b border-[#EAECEF] dark:border-slate-800 flex items-center justify-between bg-[#FAFAFB] dark:bg-slate-900/70">
+                    <span className="text-[12.5px] font-semibold text-[#14151A] dark:text-white">
+                      {stageFilter} Deliverables ({stageMatchingTasks.length})
+                    </span>
+                    <span className="text-[11px] text-[#666D7C] dark:text-slate-400">
+                      Click any item to inspect
+                    </span>
+                  </div>
+                  <div className="divide-y divide-[#EAECEF]/70 dark:divide-slate-800/70">
+                    {stageMatchingTasks.map((task) => {
+                      const parentCampaign = task.project_id ? campaignById.get(task.project_id) : null;
+                      return (
+                        <button
+                          key={task.id}
+                          type="button"
+                          onClick={() => setSelectedTask(task.id)}
+                          className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#F8F9FB] dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
+                        >
+                          <div className="min-w-0 flex-1 flex items-center gap-2.5">
+                            <CheckCircle2
+                              size={15}
+                              className={
+                                stageFilter === 'Published'
+                                  ? 'text-emerald-500 shrink-0'
+                                  : 'text-[#7C6AF2] shrink-0'
+                              }
+                            />
+                            <span className="text-[13px] font-medium text-[#14151A] dark:text-slate-100 truncate">
+                              {task.title}
+                            </span>
+                            {parentCampaign && (
+                              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md bg-[#F4F5F7] dark:bg-slate-800 text-[11px] font-medium text-[#666D7C] dark:text-slate-300 truncate max-w-[180px]">
+                                {parentCampaign.name}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {task.due_date && (
+                              <span className="text-[11px] text-[#949BA8] dark:text-slate-400">
+                                {new Date(task.due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                              </span>
+                            )}
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F4F1FE] text-[#7C6AF2] dark:bg-indigo-950/60 dark:text-indigo-300">
+                              {task.status}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {error ? (
             <div className="bg-[#FEE2E2] text-[#DC2626] p-4 rounded-xl flex items-center gap-3">
               <AlertCircle size={20} />
@@ -418,7 +516,7 @@ export function ProjectListPage() {
                     Create Campaign
                   </button>
                 </div>
-              ) : filteredCampaigns.length === 0 ? (
+              ) : filteredCampaigns.length === 0 && stageMatchingTasks.length === 0 ? (
                 <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl p-10 text-center">
                   <p className="text-sm font-semibold text-[#14151A] dark:text-white">No campaigns match this filter</p>
                   <button
@@ -429,7 +527,7 @@ export function ProjectListPage() {
                     Reset Filter
                   </button>
                 </div>
-              ) : activeTab === 'board' ? (
+              ) : filteredCampaigns.length === 0 ? null : activeTab === 'board' ? (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {(['On track', 'At risk', 'Off track'] as const).map((group) => {
                     const groupItems = filteredCampaigns.filter(c => (c.health || 'On track') === group);

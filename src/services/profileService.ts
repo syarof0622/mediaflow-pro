@@ -3,15 +3,21 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { UserProfile } from '../types';
 import { mockUsers } from '../data/mockData';
 
+const PROFILE_PUBLIC_COLUMNS =
+  'id,full_name,email,avatar_url,role,job_title,department,is_super_admin';
+
 export const profileService = {
   getProfiles: async (): Promise<UserProfile[]> => {
     if (!isSupabaseConfigured) return [...mockUsers];
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) return [];
     return cachedQuery(`profiles:${session.user.id}`, async () => {
-      const { data, error } = await supabase.from('profiles').select('*').limit(200);
+      const { data, error } = await supabase
+        .from('profiles')
+        .select(PROFILE_PUBLIC_COLUMNS)
+        .limit(200);
       if (error) throw error;
-      return data || [];
+      return (data || []) as UserProfile[];
     });
   },
   clearCache: clearQueryCache,
@@ -20,7 +26,7 @@ export const profileService = {
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
         .from('profiles')
-        .select('*')
+        .select(PROFILE_PUBLIC_COLUMNS)
         .eq('id', id)
         .single();
         
@@ -29,7 +35,7 @@ export const profileService = {
         console.error('Error fetching profile:', error);
         throw error;
       }
-      return data;
+      return data as UserProfile;
     }
     
     // Fallback to mock data

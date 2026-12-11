@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useId, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Search, X } from 'lucide-react';
 
 interface ParsedOption {
   value: string;
@@ -49,6 +49,8 @@ function parseOptions(children: React.ReactNode, currentGroup?: string): ParsedO
 
 export interface CustomSelectProps extends Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'children'> {
   children?: React.ReactNode;
+  searchable?: boolean;
+  searchPlaceholder?: string;
 }
 
 export const CustomSelect: React.FC<CustomSelectProps> = ({
@@ -57,6 +59,8 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   onChange,
   disabled = false,
   required = false,
+  searchable = false,
+  searchPlaceholder = 'Search...',
   name,
   id,
   className = '',
@@ -83,13 +87,34 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   );
 
   const [isOpen, setIsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
   const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({});
   const [placement, setPlacement] = useState<'bottom' | 'top'>('bottom');
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const typeaheadRef = useRef<{ buffer: string; timer: number | null }>({ buffer: '', timer: null });
+
+  const visibleOptions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!searchable || !q) return options;
+    return options.filter((opt) => opt.value !== '' && opt.label.toLowerCase().includes(q));
+  }, [options, searchable, searchQuery]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setSearchQuery('');
+      return;
+    }
+    if (searchable) {
+      const id = window.requestAnimationFrame(() => {
+        searchInputRef.current?.focus();
+      });
+      return () => window.cancelAnimationFrame(id);
+    }
+  }, [isOpen, searchable]);
 
   const reactId = useId();
   const listboxId = `cs-listbox-${reactId}`;
@@ -353,10 +378,61 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
         data-placement={placement}
         className="overflow-y-auto rounded-xl border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 p-1 shadow-[0_12px_32px_rgba(20,21,26,0.14)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)] animate-in fade-in zoom-in-95 duration-100"
       >
-        {options.length === 0 ? (
-          <div className="px-3 py-2 text-[12px] text-[#949BA8] text-center">No options</div>
+        {searchable && (
+          <div className="sticky top-0 z-10 bg-white dark:bg-slate-900 p-1 pb-1.5 mb-1 border-b border-[#EAECEF] dark:border-slate-800">
+            <div className="relative flex items-center">
+              <Search size={13} className="absolute left-2.5 text-[#949BA8] pointer-events-none" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setHighlightedIndex(0);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setHighlightedIndex((prev) =>
+                      visibleOptions.length === 0 ? -1 : Math.min(visibleOptions.length - 1, prev + 1)
+                    );
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setHighlightedIndex((prev) =>
+                      visibleOptions.length === 0 ? -1 : Math.max(0, prev - 1)
+                    );
+                  } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const pick = visibleOptions[highlightedIndex >= 0 ? highlightedIndex : 0];
+                    if (pick && !pick.disabled) selectOption(pick);
+                  }
+                }}
+                placeholder={searchPlaceholder}
+                className="w-full pl-7 pr-7 py-1.5 rounded-lg bg-[#F4F5F7] dark:bg-slate-800 text-[12.5px] text-[#14151A] dark:text-slate-100 placeholder:text-[#949BA8] outline-none focus:ring-1 focus:ring-[#7C6AF2]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setSearchQuery('');
+                    searchInputRef.current?.focus();
+                  }}
+                  aria-label="Clear search"
+                  className="absolute right-2 p-0.5 text-[#949BA8] hover:text-[#14151A] dark:hover:text-white cursor-pointer"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {visibleOptions.length === 0 ? (
+          <div className="px-3 py-3 text-[12px] text-[#949BA8] text-center">
+            {searchQuery.trim() ? 'No matching items' : 'No options'}
+          </div>
         ) : (
-          options.map((opt, idx) => {
+          visibleOptions.map((opt, idx) => {
             const isSelected = opt.value === currentValue;
             const isHighlighted = idx === highlightedIndex;
             const showGroupHeader = opt.group && opt.group !== lastGroup;

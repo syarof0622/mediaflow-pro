@@ -120,21 +120,9 @@ export function ProjectTimelineView({ projectId, filterText = '' }: ProjectTimel
           );
         }
       } else {
-        // Fetch from Supabase
-        await Promise.all(
-          tasksData.map(async (task) => {
-            const deps = await taskService.getTaskDependencies(task.id);
-            if (deps && deps.blockedBy) {
-              deps.blockedBy.forEach((d: any) => {
-                allDeps.push({
-                  id: d.id,
-                  task_id: d.task_id,
-                  depends_on_task_id: d.depends_on_task_id
-                });
-              });
-            }
-          })
-        );
+        // Batch fetch dependencies in a single PostgREST query instead of 2 * N per-task calls
+        const deps = await taskService.getDependenciesForTasks(tasksData.map((task) => task.id));
+        allDeps.push(...deps);
       }
       setDependencies(allDeps);
     } catch (err) {

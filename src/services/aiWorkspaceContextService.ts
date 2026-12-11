@@ -301,10 +301,10 @@ export const aiWorkspaceContextService = {
       '[APP DATA CONTEXT — REAL WORKSPACE STATE]',
       `User: ${user.full_name || 'User'} (${user.role || 'member'}) | Workspace: ${workspaceName || 'Workspace'} | Date: ${new Date().toISOString().slice(0, 10)}${currentRoute ? ` | Page: ${currentRoute}` : ''}`,
       currentCampaign
-        ? `OpenCampaign: ${cleanStr(currentCampaign.name, 60)} (${currentCampaign.status || 'Active'}, ${currentCampaign.health || 'On Track'}, ${currentCampaign.progress ?? 0}%)`
+        ? `OpenCampaign: ${cleanStr(currentCampaign.name, 60)} [id:${currentCampaign.id}] (${currentCampaign.status || 'Active'}, ${currentCampaign.health || 'On Track'}, ${currentCampaign.progress ?? 0}%)`
         : 'OpenCampaign: None (Workspace Overview)',
       selectedTask
-        ? `OpenTask: ${cleanStr(selectedTask.title, 70)} [${selectedTask.status}|${selectedTask.priority}|Approval:${selectedTask.approval_status || '-'}|Due:${shortDate(selectedTask.due_date)}]`
+        ? `OpenTask: ${cleanStr(selectedTask.title, 70)} [id:${selectedTask.id}] [${selectedTask.status}|${selectedTask.priority}|Approval:${selectedTask.approval_status || '-'}|Due:${shortDate(selectedTask.due_date)}]`
         : 'OpenTask: None',
     ];
 
@@ -318,8 +318,14 @@ export const aiWorkspaceContextService = {
         q,
       );
 
+    const isActionIntent =
+      /\b(ubah|ganti|update|perbarui|edit|revisi|pindah|geser|lempar|buatkan|buat|tambah|tambahkan|hapus|centang|selesai|approve|setujui|assign|tugaskan|catatan|progres|tolong|jadwalkan|reschedule)\b/i.test(
+        q,
+      );
+
     const wantsTasks =
       isFullAudit ||
+      isActionIntent ||
       Boolean(currentCampaign || selectedTask) ||
       /\b(task|tugas|subtask|checklist|jadwal|plan|rencana|deadline|overdue|telat|review|approval|persetujuan|kanban|kalender|calendar|produksi|publish|konten|status|progress|laporan|report|kerja|brief|caption)\b/i.test(
         q,
@@ -327,6 +333,7 @@ export const aiWorkspaceContextService = {
 
     const wantsCommentsOrChat =
       isFullAudit ||
+      isActionIntent ||
       Boolean(selectedTask) ||
       /\b(komentar|comment|revisi|diskusi|chat|pesan|inbox|notif|notifikasi|message)\b/i.test(q);
 
@@ -338,17 +345,20 @@ export const aiWorkspaceContextService = {
 
     const wantsGoalsPrograms =
       isFullAudit ||
+      isActionIntent ||
       /\b(goal|target|kpi|publikasi|program|media program|pencapaian|capaian)\b/i.test(q);
 
     const wantsRequests =
-      isFullAudit || /\b(request|permintaan|creative|desain|order|tiket)\b/i.test(q);
+      isFullAudit || isActionIntent || /\b(request|permintaan|creative|desain|order|tiket)\b/i.test(q);
 
     const wantsTeam =
       isFullAudit ||
+      isActionIntent ||
       /\b(tim|team|anggota|member|siapa|beban|kapasitas|workload|assign|pic|staf|karyawan)\b/i.test(q);
 
     const wantsTools =
       isFullAudit ||
+      isActionIntent ||
       /\b(automation|otomatis|otomasi|rule|template|brainstorm|ide|board|alur)\b/i.test(q);
 
     // Lookup maps
@@ -492,7 +502,7 @@ export const aiWorkspaceContextService = {
       snapshot.campaigns.slice(0, 20).forEach((c) => {
         const agg = tasksByCampaign.get(c.id) || { total: 0, done: 0, overdue: 0 };
         tier1.push(
-          `- ${cleanStr(c.name, 46)} | ${c.status || 'Active'} | ${c.health || 'On track'} | ${c.progress ?? 0}% | ${agg.done}/${agg.total}${agg.overdue > 0 ? ` (${agg.overdue} overdue)` : ''} | due:${shortDate(c.due_date)}`,
+          `- ${cleanStr(c.name, 46)} [id:${c.id}] | ${c.status || 'Active'} | ${c.health || 'On track'} | ${c.progress ?? 0}% | ${agg.done}/${agg.total}${agg.overdue > 0 ? ` (${agg.overdue} overdue)` : ''} | due:${shortDate(c.due_date)}`,
         );
       });
     }
@@ -528,7 +538,7 @@ export const aiWorkspaceContextService = {
       tier1.push(
         `TeamMembers: ${snapshot.members
           .slice(0, 15)
-          .map((m) => `${cleanStr(m.full_name, 24)}(${m.role || 'member'},${openByUser.get(m.id) || 0} open)`)
+          .map((m) => `${cleanStr(m.full_name, 24)}[id:${m.id}](${m.role || 'member'},${openByUser.get(m.id) || 0} open)`)
           .join(', ')}`,
       );
     }
@@ -589,7 +599,7 @@ export const aiWorkspaceContextService = {
             : commentsByTask.get(t.id) || [];
         const links = linksByTask.get(t.id) || [];
         tier2.push(
-          `Task "${cleanStr(t.title, 70)}" | Campaign:${campaignNameById.get(t.project_id || '') || '-'} | Status:${t.status} | Prio:${t.priority} | Approval:${t.approval_status || '-'} | Assignee:${memberNameById.get(t.assignee_id || '') || 'Unassigned'} | Channel:${t.channel || '-'} | Start:${shortDate(t.start_date)} | Due:${shortDate(t.due_date)}`,
+          `Task "${cleanStr(t.title, 70)}" [id:${t.id}] | Campaign:${campaignNameById.get(t.project_id || '') || '-'} | Status:${t.status} | Prio:${t.priority} | Approval:${t.approval_status || '-'} | Assignee:${memberNameById.get(t.assignee_id || '') || 'Unassigned'} | Channel:${t.channel || '-'} | Start:${shortDate(t.start_date)} | Due:${shortDate(t.due_date)}`,
         );
         const taskDesc = selectedTask?.id === t.id ? selectedTask.description : t.description;
         if (taskDesc) {
@@ -636,7 +646,7 @@ export const aiWorkspaceContextService = {
           const who = memberNameById.get(t.assignee_id || '') || 'Unassigned';
           const subText = sub.total > 0 ? `${sub.done}/${sub.total}` : '0';
           tier2.push(
-            `- ${camp} | ${cleanStr(t.title, 54)} | ${t.status} | ${t.priority} | ${t.approval_status || '-'} | ${who} | ${shortDate(t.due_date)} | sub:${subText}`,
+            `- ${camp} | ${cleanStr(t.title, 54)} [id:${t.id}] | ${t.status} | ${t.priority} | ${t.approval_status || '-'} | ${who} | ${shortDate(t.due_date)} | sub:${subText}`,
           );
           if (sub.total > 0 && (matchedCampaignIds.has(t.project_id || '') || t.priority === 'High' || t.priority === 'Urgent')) {
             tier2.push(
@@ -659,7 +669,7 @@ export const aiWorkspaceContextService = {
         snapshot.goals.slice(0, 15).forEach((g) => {
           const camp = g.campaign_id ? campaignNameById.get(g.campaign_id) || '-' : 'Workspace';
           tier2.push(
-            `- ${cleanStr(g.title, 50)} | ${g.goal_type} | ${g.current_value}/${g.target_value} ${g.unit || ''} | ${g.status} | ${camp} | due:${shortDate(g.due_date)}`,
+            `- ${cleanStr(g.title, 50)} [id:${g.id}] | ${g.goal_type} | ${g.current_value}/${g.target_value} ${g.unit || ''} | ${g.status} | ${camp} | due:${shortDate(g.due_date)}`,
           );
         });
       }
@@ -775,7 +785,7 @@ export const aiWorkspaceContextService = {
             .map((n: any) => cleanStr(n?.data?.label || n?.data?.title || n?.type, 26))
             .filter(Boolean)
             .join(', ');
-          tier2.push(`- ${cleanStr(b.name, 45)} (${(b.nodes || []).length} nodes)${nodeTitles ? `: ${nodeTitles}` : ''}`);
+          tier2.push(`- ${cleanStr(b.name, 45)} [id:${b.id}] (${(b.nodes || []).length} nodes)${nodeTitles ? `: ${nodeTitles}` : ''}`);
         });
       }
     }

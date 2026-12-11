@@ -150,7 +150,10 @@ export function DashboardPage() {
       let activeProfile = profile;
       if (!activeProfile) {
         const { data: existingProf } = await supabase
-          .from('profiles').select('*').eq('id', user.id).maybeSingle();
+          .from('profiles')
+          .select('id, full_name, email, avatar_url, role, job_title, department, active_workspace_id')
+          .eq('id', user.id)
+          .maybeSingle();
         if (existingProf) {
           activeProfile = existingProf;
         } else {

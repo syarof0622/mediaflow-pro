@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   extractChatMentionTargets,
   extractNameFromProfile,
+  formatChannelWhatsAppTitle,
+  formatWhatsAppTimestamp,
+  getChannelSubtitle,
   resolveChatSenderName,
   resolvePrivateChannelPartnerName,
 } from '../lib/chatDisplayHelpers';
@@ -82,5 +85,36 @@ describe('chatDisplayHelpers', () => {
     );
 
     expect(targets.map((t) => t.id)).toEqual(['u-1', 'u-3']);
+  });
+
+  it('formatChannelWhatsAppTitle and getChannelSubtitle produce clean WhatsApp labels without slugs', () => {
+    expect(
+      formatChannelWhatsAppTitle(
+        {
+          name: 'campaign-policy-socialization-campaign',
+          channel_type: 'campaign',
+          campaign_id: 'camp-1',
+        },
+        null,
+        [],
+        [{ id: 'camp-1', name: 'Policy Socialization Campaign' }]
+      )
+    ).toBe('Policy Socialization Campaign');
+
+    expect(
+      formatChannelWhatsAppTitle({
+        name: 'campaign-event-documentation-week',
+        channel_type: 'campaign',
+      })
+    ).toBe('Event Documentation Week');
+
+    expect(
+      getChannelSubtitle({
+        channel_type: 'private',
+        description: 'Direct message thread between u1 and u2',
+      })
+    ).toBe('Direct message');
+
+    expect(formatWhatsAppTimestamp(new Date().toISOString())).toMatch(/^\d{2}:\d{2}$/);
   });
 });

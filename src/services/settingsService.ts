@@ -1,4 +1,4 @@
-import { clearQueryCache } from '../lib/queryCache';
+import { cachedQuery, clearQueryCache, invalidateQueryCachePrefix } from '../lib/queryCache';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { UserProfile, Workspace } from '../types';
 import { setSelectedAiModel, DEFAULT_AI_MODEL } from './aiAgentService';
@@ -160,34 +160,36 @@ export const settingsService = {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error('Not authenticated');
 
-    const [{ data, error }, { data: geminiStatus, error: geminiStatusError }] = await Promise.all([
-      supabase
-        .from('user_preferences')
-        .select('preferences')
-        .eq('user_id', user.id)
-        .eq('workspace_id', workspaceId)
-        .maybeSingle(),
-      supabase.rpc('get_my_gemini_status', { p_workspace_id: workspaceId })
-    ]);
+    return cachedQuery(`prefs:${user.id}:${workspaceId}`, async () => {
+      const [{ data, error }, { data: geminiStatus, error: geminiStatusError }] = await Promise.all([
+        supabase
+          .from('user_preferences')
+          .select('preferences')
+          .eq('user_id', user.id)
+          .eq('workspace_id', workspaceId)
+          .maybeSingle(),
+        supabase.rpc('get_my_gemini_status', { p_workspace_id: workspaceId })
+      ]);
 
-    if (error && error.code !== 'PGRST116') {
-      console.error('Error fetching preferences:', error);
-      return {};
-    }
-    const preferences = data?.preferences || {};
-    if (preferences.ai_model) {
-      setSelectedAiModel(preferences.ai_model, workspaceId);
-    }
-    if (geminiStatusError) return preferences;
-    return {
-      ...preferences,
-      ai_model: preferences.ai_model || DEFAULT_AI_MODEL,
-      gemini_api_key: geminiStatus?.configured ? SERVER_MANAGED_GEMINI_KEY : '',
-      gemini_configured: Boolean(geminiStatus?.configured),
-      gemini_relay_enabled: Boolean(geminiStatus?.relay_enabled),
-      gemini_relay_keys: [],
-      gemini_relay_key_count: Number(geminiStatus?.relay_key_count || 0)
-    };
+      if (error && error.code !== 'PGRST116') {
+        console.error('Error fetching preferences:', error);
+        return {};
+      }
+      const preferences = data?.preferences || {};
+      if (preferences.ai_model) {
+        setSelectedAiModel(preferences.ai_model, workspaceId);
+      }
+      if (geminiStatusError) return preferences;
+      return {
+        ...preferences,
+        ai_model: preferences.ai_model || DEFAULT_AI_MODEL,
+        gemini_api_key: geminiStatus?.configured ? SERVER_MANAGED_GEMINI_KEY : '',
+        gemini_configured: Boolean(geminiStatus?.configured),
+        gemini_relay_enabled: Boolean(geminiStatus?.relay_enabled),
+        gemini_relay_keys: [],
+        gemini_relay_key_count: Number(geminiStatus?.relay_key_count || 0)
+      };
+    }, 60_000);
   },
 
   updateUserPreferences: async (workspaceId: string, preferences: UserPreferences): Promise<boolean> => {
@@ -245,6 +247,7 @@ export const settingsService = {
        console.error('Update preferences error:', error);
        throw error;
     }
+    invalidateQueryCachePrefix('prefs:');
     return true;
   },
 

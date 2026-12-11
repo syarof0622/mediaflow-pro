@@ -12,7 +12,30 @@ import { campaignService } from './campaignService';
 const TASK_LIST_COLUMNS =
   'id,workspace_id,campaign_id,parent_task_id,section_id,title,status,priority,approval_status,assignee_id,creator_id,reviewer_id,start_date,due_date,scheduled_at,published_at,position,content_type,channel,hashtags,archived,created_at,updated_at';
 
+const TASK_STAGE_SUMMARY_COLUMNS = 'id,status,approval_status,assignee_id';
+const MEDIA_ASSET_LIST_COLUMNS =
+  'id,workspace_id,campaign_id,task_id,asset_type,file_name,file_url,thumbnail_url,storage_path,file_type,file_size,uploaded_by,created_at,updated_at';
+
 export const taskService = {
+  listTaskStageSummaries: async (workspaceId: string): Promise<Array<Pick<Task, 'id' | 'status' | 'approval_status' | 'assignee_id'>>> => {
+    if (isSupabaseConfigured && supabase) {
+      return cachedQuery(`tasks:summary:${workspaceId}`, async () => {
+        const { data, error } = await supabase
+          .from('content_tasks')
+          .select(TASK_STAGE_SUMMARY_COLUMNS)
+          .eq('workspace_id', workspaceId)
+          .is('parent_task_id', null)
+          .limit(500);
+
+        if (error) throw error;
+        return (data || []) as Array<Pick<Task, 'id' | 'status' | 'approval_status' | 'assignee_id'>>;
+      }, 60_000);
+    }
+    return mockTasks
+      .filter((t) => t.workspace_id === workspaceId)
+      .map(({ id, status, approval_status, assignee_id }) => ({ id, status, approval_status, assignee_id }));
+  },
+
   listTasks: async (workspaceId: string): Promise<Task[]> => {
     if (isSupabaseConfigured && supabase) {
       return cachedQuery(`tasks:ws:${workspaceId}`, async () => {
@@ -40,9 +63,10 @@ export const taskService = {
   listMyAssignedTasks: async (): Promise<Task[]> => {
     if (isSupabaseConfigured && supabase) {
       return cachedQuery('tasks:mine', async () => {
-        // Try RPC first (migration 006)
+        // Try RPC first (migration 006 / 060), projecting lightweight columns via PostgREST
         const { data: rpcData, error: rpcError } = await supabase
           .rpc('get_my_assigned_tasks')
+          .select(TASK_LIST_COLUMNS)
           .limit(200);
 
         if (!rpcError && rpcData) {
@@ -405,6 +429,31 @@ export const taskService = {
     };
   },
 
+  /**
+   * Batch fetches `blockedBy` dependencies across all task IDs in a campaign
+   * using a single PostgREST `.in()` query instead of 2 * N per-task calls.
+   */
+  getDependenciesForTasks: async (taskIds: string[]): Promise<Array<{ id: string; task_id: string; depends_on_task_id: string }>> => {
+    if (!isSupabaseConfigured || !supabase || taskIds.length === 0) return [];
+    const results: Array<{ id: string; task_id: string; depends_on_task_id: string }> = [];
+    const chunkSize = 150;
+    for (let i = 0; i < taskIds.length; i += chunkSize) {
+      const chunk = taskIds.slice(i, i + chunkSize);
+      const { data, error } = await supabase
+        .from('task_dependencies')
+        .select('id, task_id, depends_on_task_id')
+        .in('task_id', chunk);
+      if (error) {
+        console.error('Failed to batch fetch task dependencies:', error);
+        continue;
+      }
+      if (Array.isArray(data)) {
+        results.push(...data);
+      }
+    }
+    return results;
+  },
+
   createTaskDependency: async (taskId: string, dependsOnTaskId: string) => {
     if (!isSupabaseConfigured || !supabase) return null;
     const { data, error } = await supabase
@@ -429,10 +478,11 @@ export const taskService = {
     if (!isSupabaseConfigured || !supabase) return [];
     const { data, error } = await supabase
       .from('media_assets')
-      .select('*')
+      .select(MEDIA_ASSET_LIST_COLUMNS)
       .eq('task_id', taskId)
       .eq('asset_type', 'task_attachment')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(100);
     if (error) throw error;
     return Promise.all((data || []).map(async asset => ({ ...asset, file_url: await refreshStorageUrl(asset.file_url), thumbnail_url: asset.thumbnail_url ? await refreshStorageUrl(asset.thumbnail_url) : asset.thumbnail_url })));
   },
@@ -471,9 +521,10 @@ export const taskService = {
     }
     const { data, error } = await supabase
       .from('media_assets')
-      .select('*')
+      .select(MEDIA_ASSET_LIST_COLUMNS)
       .eq('campaign_id', campaignId)
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(100);
     if (error) throw error;
     return Promise.all((data || []).map(async asset => ({ ...asset, file_url: await refreshStorageUrl(asset.file_url), thumbnail_url: asset.thumbnail_url ? await refreshStorageUrl(asset.thumbnail_url) : asset.thumbnail_url })));
   },
@@ -575,10 +626,11 @@ export const taskService = {
     if (!isSupabaseConfigured || !supabase) return [];
     const { data, error } = await supabase
       .from('activity_logs')
-      .select('*, profiles(full_name, avatar_url, email)')
+      .select('id, workspace_id, actor_id, entity_type, entity_id, action, metadata, created_at, profiles(full_name, avatar_url, email)')
       .eq('entity_id', taskId)
       .eq('entity_type', 'task')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(50);
     if (error) throw error;
     return data || [];
   },
@@ -587,7 +639,7 @@ export const taskService = {
     if (!isSupabaseConfigured || !supabase) return { data: [], hasMore: false, total: 0 };
     const { data, error, count } = await supabase
       .from('activity_logs')
-      .select('*, profiles(full_name, avatar_url, email)', { count: 'exact' })
+      .select('id, workspace_id, actor_id, entity_type, entity_id, action, metadata, created_at, profiles(full_name, avatar_url, email)', { count: 'exact' })
       .eq('entity_id', taskId)
       .eq('entity_type', 'task')
       .order('created_at', { ascending: false })

@@ -232,6 +232,43 @@ $loadState = static function () use ($dbTablesReady, $hasAdminDb, $supabaseBase,
     ]));
 };
 
+$loadSummaryState = static function () use (&$prefetchedOverviewState, $dbTablesReady, $hasAdminDb, $supabaseBase, $adminHeaders, $workspaceId, $snapshotFile, $readJsonFile, $normalizeStatePlatforms): array {
+    if (is_array($prefetchedOverviewState)) {
+        $cached = $prefetchedOverviewState;
+        $prefetchedOverviewState = null;
+        return $normalizeStatePlatforms($cached);
+    }
+    if ($dbTablesReady && $hasAdminDb) {
+        $wsEsc = rawurlencode($workspaceId);
+        $batch = mfp_curl_multi([
+            'conns' => [
+                'url' => $supabaseBase . '/rest/v1/social_connections?select=id,workspace_id,platform,display_name,handle,status,followers_count,config,last_synced_at,last_error,created_at,updated_at&workspace_id=eq.' . $wsEsc . '&order=platform.asc',
+                'headers' => $adminHeaders,
+                'timeout' => 10,
+            ],
+            'logs' => [
+                'url' => $supabaseBase . '/rest/v1/social_sync_logs?select=id,platform,status,summary,items_synced,created_at&workspace_id=eq.' . $wsEsc . '&order=created_at.desc&limit=30',
+                'headers' => $adminHeaders,
+                'timeout' => 10,
+            ],
+        ]);
+        [$cSt, $conns] = $batch['conns'] ?? [0, null];
+        [$lSt, $logs] = $batch['logs'] ?? [0, null];
+        return $normalizeStatePlatforms([
+            'connections' => ($cSt === 200 && is_array($conns)) ? $conns : [],
+            'metrics' => [],
+            'mentions' => [],
+            'logs' => ($lSt === 200 && is_array($logs)) ? $logs : [],
+        ]);
+    }
+    return $normalizeStatePlatforms($readJsonFile($snapshotFile, [
+        'connections' => [],
+        'metrics' => [],
+        'mentions' => [],
+        'logs' => [],
+    ]));
+};
+
 $persistConnection = static function (array $conn) use ($dbTablesReady, $hasAdminDb, $supabaseBase, $jsonAdminHeaders, $workspaceId, $snapshotFile, $readJsonFile, $writeJsonFile, $toDbPlatform): void {
     $conn['workspace_id'] = $workspaceId;
     if ($dbTablesReady && $hasAdminDb) {
@@ -529,7 +566,7 @@ if ($action === 'save_connection') {
         : "Saved {$conn['display_name']} configuration";
     $appendLog($platform, $probeError !== null ? 'warning' : 'success', $logMsg, 0);
 
-    $state = $loadState();
+    $state = $loadSummaryState();
     mfp_json(200, [
         'success' => true,
         'db_ready' => $dbTablesReady,
@@ -568,7 +605,7 @@ if ($action === 'disconnect') {
     $writeJsonFile($snapshotFile, $snap);
 
     $appendLog($platform, 'warning', "Disconnected {$platform} integration", 0);
-    $state = $loadState();
+    $state = $loadSummaryState();
     mfp_json(200, ['success' => true, 'connections' => $decorateConnections($state['connections']), 'logs' => $state['logs']]);
 }
 
@@ -584,7 +621,7 @@ if ($action === 'test_connection' || $action === 'sync_platform' || $action === 
         }
     }
 
-    $state = $loadState();
+    $state = $loadSummaryState();
     $secrets = $readJsonFile($secretsFile, []);
     $targetPlatforms = $action === 'sync_all'
         ? array_values(array_unique(array_filter(array_map(fn($c) => (string) ($c['platform'] ?? ''), $state['connections']))))
@@ -593,6 +630,9 @@ if ($action === 'test_connection' || $action === 'sync_platform' || $action === 
     if (empty($targetPlatforms)) {
         mfp_json(400, ['error' => 'Belum ada platform yang dikonfigurasi untuk disinkronkan.']);
     }
+
+    $needsTaskLinks = count(array_intersect($targetPlatforms, ['youtube', 'instagram', 'tiktok'])) > 0;
+    $sharedTaskLinks = $needsTaskLinks ? $fetchWorkspaceTaskLinks() : [];
 
     $results = [];
     foreach ($targetPlatforms as $plat) {
@@ -618,7 +658,7 @@ if ($action === 'test_connection' || $action === 'sync_platform' || $action === 
         try {
             @set_time_limit(60);
             $isTestOnly = ($action === 'test_connection');
-            $taskLinks = in_array($plat, ['youtube', 'instagram', 'tiktok'], true) ? $fetchWorkspaceTaskLinks() : [];
+            $taskLinks = in_array($plat, ['youtube', 'instagram', 'tiktok'], true) ? $sharedTaskLinks : [];
             $syncOut = match ($plat) {
                 'youtube' => mfp_social_sync_youtube($conn, $sec, $defaultYouTubeKey, $taskLinks, $isTestOnly),
                 'instagram' => mfp_social_sync_instagram($conn, $sec, $taskLinks, [
@@ -745,7 +785,7 @@ if ($action === 'import_csv') {
 
     $persistMetrics($metrics);
 
-    $state = $loadState();
+    $state = $loadSummaryState();
     $existingConn = null;
     foreach ($state['connections'] as $c) {
         if (($c['platform'] ?? '') === $platform) { $existingConn = $c; break; }

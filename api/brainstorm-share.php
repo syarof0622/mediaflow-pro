@@ -81,9 +81,9 @@ $isWorkspaceMember = static function (string $workspaceId, string $userId) use (
     return $status === 200 && is_array($rows) && count($rows) === 1;
 };
 
-// Fetch board metadata & content via service role so we can evaluate share access cleanly
-$boardQuery = '/rest/v1/brainstorming_boards?select=*&id=eq.' . rawurlencode($boardId) . '&limit=1';
-[$bStatus, $bRows] = mfp_curl('GET', $supabaseBase . $boardQuery, $adminHeaders);
+// Fetch lightweight board metadata first; heavy nodes & edges JSONB are only fetched after authorization succeeds on `get`
+$boardMetaQuery = '/rest/v1/brainstorming_boards?select=id,workspace_id,name,description,is_public,created_by,created_at,updated_at&id=eq.' . rawurlencode($boardId) . '&limit=1';
+[$bStatus, $bRows] = mfp_curl('GET', $supabaseBase . $boardMetaQuery, $adminHeaders);
 if ($bStatus !== 200 || !is_array($bRows) || empty($bRows[0])) {
     mfp_json(404, ['error' => 'Brainstorming board not found']);
 }
@@ -121,6 +121,24 @@ if ($action === 'get') {
     $caller = $optionalAuthenticatedUser();
     $memberAccess = $caller !== null && $isWorkspaceMember($boardWorkspaceId, $caller['id']);
 
+    if (!$memberAccess && $shareMode !== 'public') {
+        mfp_json(403, [
+            'access' => 'denied',
+            'share_mode' => 'teams',
+            'error' => 'Board ini bersifat Teams only. Minta pemilik board mengundang Anda ke workspace atau mengubah akses menjadi Public.',
+        ]);
+    }
+
+    $canvasQuery = '/rest/v1/brainstorming_boards?select=nodes,edges&id=eq.' . rawurlencode($boardId) . '&limit=1';
+    [$cStatus, $cRows] = mfp_curl('GET', $supabaseBase . $canvasQuery, $adminHeaders);
+    if ($cStatus === 200 && is_array($cRows) && !empty($cRows[0])) {
+        $board['nodes'] = $cRows[0]['nodes'] ?? [];
+        $board['edges'] = $cRows[0]['edges'] ?? [];
+    } else {
+        $board['nodes'] = [];
+        $board['edges'] = [];
+    }
+
     if ($memberAccess) {
         mfp_json(200, [
             'access' => 'member',
@@ -129,29 +147,21 @@ if ($action === 'get') {
         ]);
     }
 
-    if ($shareMode === 'public') {
-        $publicBoard = [
-            'id' => $board['id'],
-            'workspace_id' => $board['workspace_id'],
-            'name' => $board['name'],
-            'description' => $board['description'] ?? null,
-            'nodes' => $board['nodes'] ?? [],
-            'edges' => $board['edges'] ?? [],
-            'created_at' => $board['created_at'] ?? null,
-            'updated_at' => $board['updated_at'] ?? null,
-            'is_public' => true,
-        ];
-        mfp_json(200, [
-            'access' => 'public',
-            'share_mode' => 'public',
-            'board' => $publicBoard,
-        ]);
-    }
-
-    mfp_json(403, [
-        'access' => 'denied',
-        'share_mode' => 'teams',
-        'error' => 'Board ini bersifat Teams only. Minta pemilik board mengundang Anda ke workspace atau mengubah akses menjadi Public.',
+    $publicBoard = [
+        'id' => $board['id'],
+        'workspace_id' => $board['workspace_id'],
+        'name' => $board['name'],
+        'description' => $board['description'] ?? null,
+        'nodes' => $board['nodes'],
+        'edges' => $board['edges'],
+        'created_at' => $board['created_at'] ?? null,
+        'updated_at' => $board['updated_at'] ?? null,
+        'is_public' => true,
+    ];
+    mfp_json(200, [
+        'access' => 'public',
+        'share_mode' => 'public',
+        'board' => $publicBoard,
     ]);
 }
 

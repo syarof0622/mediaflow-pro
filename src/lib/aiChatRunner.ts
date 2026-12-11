@@ -60,6 +60,12 @@ export interface AiChatMessage {
   attached_files?: AiChatAttachmentMeta[];
   attachment_context?: string;
   token_usage?: AiTokenUsage;
+  action_states?: Record<string, {
+    status: 'applied' | 'rejected' | 'error';
+    message?: string;
+    entityUrl?: string;
+    updatedAt: string;
+  }>;
 }
 
 export interface AiChatSession {
@@ -977,6 +983,28 @@ export function deleteChatMessage(
   ensureScopeLoaded(workspaceId, userId);
   const remaining = snapshot.messages.filter((m) => m.id !== messageId);
   const nextMessages = remaining.length > 0 ? remaining : [WELCOME_MESSAGE()];
+  updateSnapshot({ messages: nextMessages }, workspaceId, userId);
+}
+
+/** Persist approval/rejection/result states of proposed workspace actions on an AI message. */
+export function updateChatMessageActionStates(
+  messageId: string,
+  actionStates: NonNullable<AiChatMessage['action_states']>,
+  workspaceId?: string | null,
+  userId?: string | null
+): void {
+  ensureScopeLoaded(workspaceId, userId);
+  const nextMessages = snapshot.messages.map((m) =>
+    m.id === messageId
+      ? {
+          ...m,
+          action_states: {
+            ...(m.action_states || {}),
+            ...actionStates,
+          },
+        }
+      : m
+  );
   updateSnapshot({ messages: nextMessages }, workspaceId, userId);
 }
 

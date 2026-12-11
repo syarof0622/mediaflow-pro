@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { cachedQuery } from '../lib/queryCache';
 import { campaignService } from './campaignService';
 import { mediaProgramService } from './mediaProgramService';
 import { taskService } from './taskService';
@@ -165,46 +166,48 @@ export const chatContextService = {
   },
 
   getMessageLinkedEntity: async (entityType: string, entityId: string): Promise<any> => {
-    if (!isSupabaseConfigured || !supabase) return null;
+    if (!isSupabaseConfigured || !supabase || !entityId) return null;
 
-    try {
-      if (entityType === 'campaign') {
-        const { data, error } = await supabase
-          .from('campaigns')
-          .select('*')
-          .eq('id', entityId)
-          .maybeSingle();
-        if (error) throw error;
-        return data;
-      } else if (entityType === 'media_program') {
-        const { data, error } = await supabase
-          .from('media_programs')
-          .select('*')
-          .eq('id', entityId)
-          .maybeSingle();
-        if (error) throw error;
-        return data;
-      } else if (entityType === 'task') {
-        const { data, error } = await supabase
-          .from('content_tasks')
-          .select('*')
-          .eq('id', entityId)
-          .maybeSingle();
-        if (error) throw error;
-        return data ? { ...data, project_id: data.campaign_id } : null;
-      } else if (entityType === 'meeting') {
-        const { data, error } = await supabase
-          .from('meetings')
-          .select('*')
-          .eq('id', entityId)
-          .maybeSingle();
-        if (error) throw error;
-        return data;
+    return cachedQuery(`linkedEntity:${entityType}:${entityId}`, async () => {
+      try {
+        if (entityType === 'campaign') {
+          const { data, error } = await supabase
+            .from('campaigns')
+            .select('id, name, status, health, progress, due_date, color')
+            .eq('id', entityId)
+            .maybeSingle();
+          if (error) throw error;
+          return data;
+        } else if (entityType === 'media_program') {
+          const { data, error } = await supabase
+            .from('media_programs')
+            .select('id, name, description, status')
+            .eq('id', entityId)
+            .maybeSingle();
+          if (error) throw error;
+          return data;
+        } else if (entityType === 'task') {
+          const { data, error } = await supabase
+            .from('content_tasks')
+            .select('id, title, status, priority, due_date, campaign_id')
+            .eq('id', entityId)
+            .maybeSingle();
+          if (error) throw error;
+          return data ? { ...data, project_id: data.campaign_id } : null;
+        } else if (entityType === 'meeting') {
+          const { data, error } = await supabase
+            .from('meetings')
+            .select('id, title, meeting_date, start_time, end_time, meeting_type, meeting_url, location, status')
+            .eq('id', entityId)
+            .maybeSingle();
+          if (error) throw error;
+          return data;
+        }
+      } catch (err) {
+        console.error(`Error loading linked entity details (${entityType}:${entityId}):`, err);
+        return null;
       }
-    } catch (err) {
-      console.error(`Error loading linked entity details (${entityType}:${entityId}):`, err);
       return null;
-    }
-    return null;
+    }, 120_000);
   }
 };

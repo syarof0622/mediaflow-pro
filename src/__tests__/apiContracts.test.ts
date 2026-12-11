@@ -77,4 +77,27 @@ describe('Backend API & Egress Safety Contracts', () => {
     expect(invitePhp).toContain('Prefer: return=representation');
     expect(invitePhp).toContain("mfp_json(403, ['error' => 'Insufficient permissions to delete invite links'])");
   });
+
+  it('minimizes PostgREST & Auth egress across PHP caches, task projections, and batch dependencies', () => {
+    const authHelperPhp = readRepoFile('api/_auth-helper.php');
+    const brainstormPhp = readRepoFile('api/brainstorm-share.php');
+    const socialSyncPhp = readRepoFile('api/social-sync.php');
+    const taskServiceSrc = readRepoFile('src/services/taskService.ts');
+    const sidebarSrc = readRepoFile('src/components/layout/Sidebar.tsx');
+    const timelineSrc = readRepoFile('src/components/timeline/ProjectTimelineView.tsx');
+
+    expect(authHelperPhp).toContain('mfp_auth_cache_get');
+    expect(brainstormPhp).not.toContain('brainstorming_boards?select=*');
+    expect(socialSyncPhp).toContain('$loadSummaryState');
+    expect(taskServiceSrc).toContain('listTaskStageSummaries');
+    expect(taskServiceSrc).toContain(".rpc('get_my_assigned_tasks')\n          .select(TASK_LIST_COLUMNS)");
+    const workspaceQueriesSrc = readFileSync(
+      resolve(process.cwd(), 'src/hooks/useWorkspaceQueries.ts'),
+      'utf-8'
+    );
+    expect(sidebarSrc).toContain('useTaskStageSummaries');
+    expect(workspaceQueriesSrc).toContain('taskService.listTaskStageSummaries');
+    expect(timelineSrc).toContain('taskService.getDependenciesForTasks');
+    expect(timelineSrc).not.toContain('taskService.getTaskDependencies(');
+  });
 });

@@ -38,7 +38,9 @@ export default defineConfig(() => {
           assetFileNames: 'assets/[name]-[hash].[ext]',
           manualChunks: {
             'react-vendor': ['react', 'react-dom', 'react-router-dom', 'react-router'],
-            'supabase-vendor': ['@supabase/supabase-js']
+            'supabase-vendor': ['@supabase/supabase-js'],
+            'ui-vendor': ['lucide-react', 'zustand', '@tanstack/react-query'],
+            'date-vendor': ['date-fns'],
           }
         }
       }

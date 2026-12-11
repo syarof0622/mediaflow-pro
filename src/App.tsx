@@ -1,10 +1,12 @@
 import { useDemoStore } from './store/demoStore';
 import React, { useEffect } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { AppLayout } from './components/layout/AppLayout';
+import { queryClient, attachLegacyEventQueryBridge } from './lib/queryClient';
 import { LicenseProvider } from './contexts/LicenseContext';
 import LicenseGuard from './components/LicenseGuard';
 import { lazyWithRetry, isChunkLoadError, triggerChunkReloadOnce } from './lib/lazyWithRetry';
+const AppLayout = lazyWithRetry(() => import('./components/layout/AppLayout').then(module => ({ default: module.AppLayout })));
 const LandingPage = lazyWithRetry(() => import('./pages/LandingPage').then(module => ({ default: module.LandingPage })));
 const DashboardPage = lazyWithRetry(() => import('./pages/DashboardPage').then(module => ({ default: module.DashboardPage })));
 const ProjectListPage = lazyWithRetry(() => import('./pages/ProjectListPage').then(module => ({ default: module.ProjectListPage })));
@@ -403,6 +405,7 @@ export default function App() {
     window.addEventListener('error', handleError);
     window.addEventListener('unhandledrejection', handleRejection);
 
+    attachLegacyEventQueryBridge();
     return () => {
       window.removeEventListener('error', handleError);
       window.removeEventListener('unhandledrejection', handleRejection);
@@ -415,6 +418,7 @@ export default function App() {
       : BrowserRouter;
 
   return (
+    <QueryClientProvider client={queryClient}>
     <Router>
       <ErrorBoundary>
         <ThemeInjector />
@@ -450,7 +454,9 @@ export default function App() {
           <ProtectedRoute>
             <LicenseProvider>
               <LicenseGuard>
-                <AppLayout />
+                <React.Suspense fallback={<AppShellSkeleton />}>
+                  <AppLayout />
+                </React.Suspense>
               </LicenseGuard>
             </LicenseProvider>
           </ProtectedRoute>
@@ -552,5 +558,6 @@ export default function App() {
         </React.Suspense>
       </ErrorBoundary>
     </Router>
+    </QueryClientProvider>
   );
 }

@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { cachedQuery, invalidateQueryCachePrefix } from '../lib/queryCache';
 import { Section, SectionCategory } from '../types';
 import { mockSections } from '../data/mockData';
 import { getTaskStatusForSection } from '../utils/sectionUtils';
@@ -64,14 +65,26 @@ function mergeSectionMeta(section: any): Section {
 export const sectionService = {
   listSections: async (campaignId: string): Promise<Section[]> => {
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
-        .from('sections')
-        .select('*')
-        .eq('campaign_id', campaignId)
-        .order('position', { ascending: true });
+      return cachedQuery(`sections:${campaignId}`, async () => {
+        const { data, error } = await supabase
+          .from('sections')
+          .select('id, campaign_id, name, position, color, category, created_at')
+          .eq('campaign_id', campaignId)
+          .order('position', { ascending: true });
 
-      if (error) throw error;
-      return (data || []).map(mergeSectionMeta);
+        if (error && isMissingColumnError(error)) {
+          const fallback = await supabase
+            .from('sections')
+            .select('id, campaign_id, name, position, created_at')
+            .eq('campaign_id', campaignId)
+            .order('position', { ascending: true });
+          if (fallback.error) throw fallback.error;
+          return (fallback.data || []).map(mergeSectionMeta);
+        }
+
+        if (error) throw error;
+        return (data || []).map(mergeSectionMeta);
+      }, 30_000);
     }
     return mockSections
       .filter((s) => s.project_id === campaignId)
@@ -111,6 +124,7 @@ export const sectionService = {
         writeLocalSectionMeta(data.id, { color: payload.color, category: payload.category });
       }
 
+      invalidateQueryCachePrefix('sections:');
       return mergeSectionMeta(data);
     }
     const newSection = { ...payload, id: `s${Date.now()}` } as Section;
@@ -146,6 +160,7 @@ export const sectionService = {
         throw error;
       }
 
+      invalidateQueryCachePrefix('sections:');
       return (data || []).map(mergeSectionMeta);
     }
     const newSections = payloads.map((payload, idx) => ({ ...payload, id: `s${Date.now() + idx}` } as Section));
@@ -195,6 +210,7 @@ export const sectionService = {
         throw error;
       }
 
+      invalidateQueryCachePrefix('sections:');
       return mergeSectionMeta(data);
     }
     const index = mockSections.findIndex((s) => s.id === id);
@@ -229,6 +245,7 @@ export const sectionService = {
         .eq('id', id);
 
       if (error) throw error;
+      invalidateQueryCachePrefix('sections:');
       return;
     }
     const index = mockSections.findIndex((s) => s.id === id);

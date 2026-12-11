@@ -5,15 +5,29 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { useAppStore } from '../store/appStore';
 import { 
-  MessageSquare, Plus, Trash2, Edit2, Send, Users, Info, 
+  MessageSquare, MessageSquarePlus, Plus, Trash2, Edit2, Send, Users, Info, 
   Hash, Briefcase, Shield, Lock, Volume2, VolumeX, LogOut, 
-  Loader2, X, Smile, AlertCircle, RefreshCw, ChevronRight, CornerUpLeft,
-  Calendar, Video, MapPin, Clock, CheckCircle, XCircle, HelpCircle, AlertTriangle, ExternalLink,
-  Paperclip, FileText, Image, Download, ZoomIn, Menu, EyeOff, Search
+  Loader2, X, Smile, AlertCircle, RefreshCw, ChevronRight, CornerUpLeft, ArrowLeft,
+  Calendar, Video, MapPin, Clock, Check, CheckCheck, CheckCircle, XCircle, HelpCircle, AlertTriangle, ExternalLink,
+  Paperclip, FileText, Image, Download, ZoomIn, Menu, EyeOff, Search, Pin, SlidersHorizontal,
+  PanelLeftClose, PanelLeftOpen, Copy
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { chatService, ChatChannel, ChatChannelMember, ChatMessage } from '../services/chatService';
-import { resolveChatSenderName, resolvePrivateChannelPartnerName } from '../lib/chatDisplayHelpers';
+import { AttachmentBubble } from '../components/chat/ChatAttachmentBubble';
+import { EntityCard } from '../components/chat/ChatEntityCard';
+import { WhatsAppChatRow } from '../components/chat/WhatsAppChatRow';
+import { ChatMessageContextMenu, MessageContextMenuState } from '../components/chat/ChatMessageContextMenu';
+import { safeDifferenceInSeconds, safeFormat } from '../components/chat/chatDateHelpers';
+import {
+  formatChannelWhatsAppTitle,
+  formatChatDateDivider,
+  formatWhatsAppTimestamp,
+  getChannelSubtitle,
+  resolveChatSenderName,
+  resolveDmPartnerProfile,
+  resolvePrivateChannelPartnerName,
+} from '../lib/chatDisplayHelpers';
 import { decryptMessage } from '../services/encryptionService';
 import { campaignService } from '../services/campaignService';
 import { teamService } from '../services/teamService';
@@ -77,6 +91,26 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
   const [editInput, setEditInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isChatListCollapsed, setIsChatListCollapsed] = useState<boolean>(() => {
+    if (isWidget) return false;
+    try {
+      return localStorage.getItem('mfp:chat_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const toggleChatListCollapsed = () => {
+    setIsChatListCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('mfp:chat_sidebar_collapsed', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+  const showCompactDesktopRail = !isWidget && isChatListCollapsed;
 
   // Create Channel Form State
   const [newChannelName, setNewChannelName] = useState('');
@@ -108,11 +142,14 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
   const [collapsedCampaigns, setCollapsedCampaigns] = useState<Record<string, boolean>>({});
   const [collapsedTeams, setCollapsedTeams] = useState<Record<string, boolean>>({});
 
-  // Mentions State
+  // Mentions & WhatsApp List Filter State
   const [mentionQuery, setMentionQuery] = useState('');
   const [showMentionDropdown, setShowMentionDropdown] = useState(false);
   const [mentionSearch, setMentionSearch] = useState('');
   const [privateChatSearch, setPrivateChatSearch] = useState('');
+  const [chatFilter, setChatFilter] = useState<'all' | 'unread' | 'direct' | 'groups'>('all');
+  const [showContextBar, setShowContextBar] = useState(false);
+  const [showNewDmModal, setShowNewDmModal] = useState(false);
   const [activeMentionIndex, setActiveMentionIndex] = useState(0);
 
   // Contextual Chat States
@@ -145,6 +182,8 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
 
   // Custom Chat States
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; channel: any } | null>(null);
+  const [messageContextMenu, setMessageContextMenu] = useState<MessageContextMenuState | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
   const [isClearChatModalOpen, setIsClearChatModalOpen] = useState(false);
   const [genericConfirm, setGenericConfirm] = useState<{
     open: boolean;
@@ -347,8 +386,8 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
             <span
               key={matchIndex}
               className={isOwn
-                ? 'font-bold text-white opacity-90'
-                : 'font-bold text-[#7C6AF2] dark:text-[#7C6AF2]'
+                ? 'font-bold text-[#7C6AF2] dark:text-indigo-300'
+                : 'font-bold text-[#7C6AF2] dark:text-indigo-300'
               }
             >
               @{matchedProfile.full_name}
@@ -360,8 +399,8 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
               key={matchIndex}
               onClick={() => handleOpenDirectMessage(matchedProfile.id)}
               className={isOwn
-                ? 'font-bold text-white underline cursor-pointer opacity-90 hover:opacity-100'
-                : 'font-bold text-[#7C6AF2] dark:text-[#7C6AF2] cursor-pointer hover:underline'
+                ? 'font-bold text-[#7C6AF2] dark:text-indigo-300 underline cursor-pointer hover:opacity-80'
+                : 'font-bold text-[#7C6AF2] dark:text-indigo-300 cursor-pointer hover:underline'
               }
             >
               @{matchedProfile.full_name}
@@ -479,9 +518,11 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
           is_private: false
         });
         setChannels([generalChan]);
-        setSearchParams({ channel: generalChan.id });
-      } else if (data && data.length > 0 && !currentChannelId) {
-        // Auto-select first channel
+        if (!isWidget) {
+          setSearchParams({ channel: generalChan.id });
+        }
+      } else if (data && data.length > 0 && !currentChannelId && !isWidget) {
+        // Auto-select first channel on full page desktop view; widget starts cleanly on WhatsApp Chat List
         setSearchParams({ channel: data[0].id });
       }
     } catch (err: any) {
@@ -965,6 +1006,81 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     }
   };
 
+  useEffect(() => {
+    if (!contextMenu && !messageContextMenu) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setContextMenu(null);
+        setMessageContextMenu(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [contextMenu, messageContextMenu]);
+
+  const openMessageContextMenuAt = (
+    clientX: number,
+    clientY: number,
+    msg: ChatMessage,
+    isOwn: boolean,
+    canEdit: boolean,
+    editSecondsLeft: number
+  ) => {
+    const menuWidth = 228;
+    const menuHeight = isOwn ? 310 : 210;
+    const clampedX = Math.max(12, Math.min(clientX, window.innerWidth - menuWidth - 12));
+    const clampedY = Math.max(12, Math.min(clientY, window.innerHeight - menuHeight - 12));
+    setContextMenu(null);
+    setMessageContextMenu({
+      x: clampedX,
+      y: clampedY,
+      msg,
+      isOwn,
+      canEdit,
+      editSecondsLeft,
+    });
+  };
+
+  const handleMessageContextMenu = (
+    e: React.MouseEvent,
+    msg: ChatMessage,
+    isOwn: boolean,
+    canEdit: boolean,
+    editSecondsLeft: number
+  ) => {
+    if (msg.deleted_at || editingMessageId === msg.id) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openMessageContextMenuAt(e.clientX, e.clientY, msg, isOwn, canEdit, editSecondsLeft);
+  };
+
+  const handleMessageTouchStart = (
+    e: React.TouchEvent,
+    msg: ChatMessage,
+    isOwn: boolean,
+    canEdit: boolean,
+    editSecondsLeft: number
+  ) => {
+    if (msg.deleted_at || editingMessageId === msg.id) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    const { clientX, clientY } = touch;
+    if (longPressTimerRef.current) {
+      window.clearTimeout(longPressTimerRef.current);
+    }
+    longPressTimerRef.current = window.setTimeout(() => {
+      openMessageContextMenuAt(clientX, clientY, msg, isOwn, canEdit, editSecondsLeft);
+      longPressTimerRef.current = null;
+    }, 500);
+  };
+
+  const cancelMessageLongPress = () => {
+    if (longPressTimerRef.current) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
   const handleAddReaction = async (messageId: string, emoji: string) => {
     try {
       // Check if user already added this emoji to this message
@@ -1072,8 +1188,8 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     email: session.user.email,
   } : null);
 
-  const getDmDisplayName = (chan: ChatChannel) =>
-    resolvePrivateChannelPartnerName(chan, currentViewerProfile, workspaceProfiles);
+  const getChannelDisplayTitle = (chan: ChatChannel) =>
+    formatChannelWhatsAppTitle(chan, currentViewerProfile, workspaceProfiles, campaigns, teams);
 
   const getMessageSenderName = (msg: ChatMessage, channelOverride?: ChatChannel | null) =>
     resolveChatSenderName({
@@ -1094,46 +1210,82 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     }
   };
 
+  const getChannelAvatarInfo = (chan: ChatChannel) => {
+    const partner = resolveDmPartnerProfile(chan, currentUserId, workspaceProfiles);
+    const title = getChannelDisplayTitle(chan);
+    const palette =
+      chan.channel_type === 'campaign'
+        ? 'bg-[#7C6AF2]/15 text-[#7C6AF2] dark:bg-indigo-950/60 dark:text-indigo-300'
+        : chan.channel_type === 'team'
+          ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+          : chan.channel_type === 'workspace'
+            ? 'bg-[#ECE8FD] text-[#7C6AF2] dark:bg-indigo-950/60 dark:text-indigo-300'
+            : 'bg-[#ECE8FD] text-[#7C6AF2] dark:bg-indigo-950/60 dark:text-indigo-300';
+    return { partner, title, palette };
+  };
+
+  const unreadCountTotal = channels.reduce((sum, c) => sum + (c.unreads || 0), 0);
+
+  const unifiedWhatsAppChats = [...channels]
+    .sort((a, b) => {
+      const aPinned = pinnedChannels.includes(a.id) ? 1 : 0;
+      const bPinned = pinnedChannels.includes(b.id) ? 1 : 0;
+      if (aPinned !== bPinned) return bPinned - aPinned;
+      const aTime = new Date(a.updated_at || a.created_at || 0).getTime();
+      const bTime = new Date(b.updated_at || b.created_at || 0).getTime();
+      return bTime - aTime;
+    })
+    .filter((chan) => {
+      if (chatFilter === 'unread' && !(chan.unreads && chan.unreads > 0)) return false;
+      if (chatFilter === 'direct' && chan.channel_type !== 'private') return false;
+      if (chatFilter === 'groups' && chan.channel_type === 'private') return false;
+      if (!privateChatSearch.trim()) return true;
+      const q = privateChatSearch.trim().toLowerCase();
+      const title = getChannelDisplayTitle(chan).toLowerCase();
+      const subtitle = getChannelSubtitle(chan).toLowerCase();
+      return title.includes(q) || subtitle.includes(q);
+    });
+
+  const directChatUsersToStart = workspaceProfiles
+    .filter((p) => p.id && p.id !== (currentUserId || profile?.id))
+    .filter((p) => !privateChans.some((c) => (c as any).metadata?.dm_partner_id === p.id))
+    .filter((p) => {
+      if (!privateChatSearch.trim()) return false;
+      const q = privateChatSearch.trim().toLowerCase();
+      return (p.full_name || '').toLowerCase().includes(q) || (p.email || '').toLowerCase().includes(q);
+    });
+
   return (
-    <div className={`flex flex-col overflow-hidden bg-[#F8F9FB] sm:bg-white dark:bg-slate-950 relative ${isWidget ? 'h-full w-full' : 'mobile-page-canvas flex-1 h-full'}`}>
+    <div className={`flex flex-col overflow-hidden bg-[#F8F9FB] dark:bg-slate-950 relative ${isWidget ? 'h-full w-full' : 'mobile-page-canvas flex-1 h-full'}`}>
       
       {!isWidget && (
-        <div className="flex-shrink-0 px-4 sm:px-7 pt-2.5 sm:pt-6 pb-2 sm:pb-3.5 bg-white dark:bg-slate-950 border-b border-[#EAECEF] dark:border-slate-800 flex flex-col gap-2 z-10 relative">
+        <div className="flex-shrink-0 px-4 sm:px-7 pt-2.5 sm:pt-5 pb-2 sm:pb-3 bg-white dark:bg-slate-900 border-b border-[#EAECEF] dark:border-slate-800 flex flex-col gap-2 z-10 relative">
           <PageHeader
             title="Team Chat"
-            subtitle="Campaign rooms, channel threads, and direct team messages."
+            subtitle="Direct messages, campaign groups, and team discussions."
             subtitleClassName="hidden sm:block truncate"
             actions={
-              isAdmin ? (
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowCreateModal(true)}
-                  className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#18181B] hover:bg-[#27272A] text-white text-xs font-semibold transition-colors cursor-pointer"
+                  onClick={() => setShowNewDmModal(true)}
+                  className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F4F1FE] hover:bg-[#ECE8FD] text-[#7C6AF2] dark:bg-indigo-950/50 dark:text-indigo-300 text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  <Plus size={14} /> <span className="hidden sm:inline">New Channel</span>
+                  <MessageSquarePlus size={14} /> <span className="hidden sm:inline">New Chat</span>
                 </button>
-              ) : undefined
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateModal(true)}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <Plus size={14} /> <span className="hidden sm:inline">New Group</span>
+                  </button>
+                )}
+              </div>
             }
             actionsClassName="flex items-center gap-2 shrink-0"
           />
-
-          {/* Mobile Quick Channel Pill Bar matching P7JRlo */}
-          <div className="flex md:hidden items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            {channels.slice(0, 8).map(chan => (
-              <button
-                key={`mob-pill-${chan.id}`}
-                type="button"
-                onClick={() => { setSearchParams({ channel: chan.id }); setIsMobileSidebarOpen(false); }}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
-                  currentChannelId === chan.id
-                    ? 'bg-[#18181B] text-white'
-                    : 'bg-[#F4F5F7] text-[#666D7C]'
-                }`}
-              >
-                {chan.channel_type === 'private' ? chan.name : `#${chan.name}`}
-              </button>
-            ))}
-          </div>
         </div>
       )}
 
@@ -1146,386 +1298,463 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
         />
       )}
 
-      {/* 1. LEFT SIDEBAR: CHANNEL LIST */}
+      {/* 1. LEFT SIDEBAR: WHATSAPP UNIFIED CHAT LIST */}
       <aside className={`
-        absolute md:relative z-50 md:z-10 h-full w-64 flex-shrink-0 border-r border-[#EAECEF] dark:border-slate-800 bg-[#FAFAFB] dark:bg-slate-900 flex flex-col transform transition-transform duration-300 ease-out
-        ${isMobileSidebarOpen || (isWidget && !currentChannelId) ? 'translate-x-0 w-full md:w-full border-r-0' : '-translate-x-full md:translate-x-0'}
+        absolute md:relative z-50 md:z-10 h-full w-full ${showCompactDesktopRail ? 'md:w-[64px] lg:w-[64px]' : 'md:w-[340px] lg:w-[360px]'} flex-shrink-0 border-r border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col transform transition-[width,transform] duration-200 ease-out
+        ${isMobileSidebarOpen || (isWidget && !currentChannelId) || (!isWidget && !currentChannelId) ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
         ${isWidget && currentChannelId ? 'hidden' : ''}
+        ${isWidget ? 'md:w-full lg:w-full border-r-0' : ''}
       `}>
-        {isWidget && (
-          <div className="p-3.5 border-b border-[#EAECEF] dark:border-slate-800 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-[#14151A] dark:text-white flex items-center gap-2">
-              <MessageSquare className="text-[#7C6AF2]" size={16} /> Channels
+        {/* List Header: Title + Expand/Collapse + New Chat / Group + Search + Filter Pills */}
+        {showCompactDesktopRail ? (
+          <div className="h-[56px] shrink-0 border-b border-[#EAECEF] dark:border-slate-800 flex items-center justify-center bg-white dark:bg-slate-900">
+            <button
+              type="button"
+              onClick={toggleChatListCollapsed}
+              className="w-9 h-9 rounded-xl flex items-center justify-center text-[#666D7C] hover:text-[#14151A] hover:bg-[#F4F5F7] dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              title="Expand chats sidebar"
+              aria-label="Expand chats sidebar"
+            >
+              <PanelLeftOpen size={17} />
+            </button>
+          </div>
+        ) : (
+        <div className="px-3.5 pt-3 pb-2.5 border-b border-[#EAECEF] dark:border-slate-800 space-y-2.5 bg-white dark:bg-slate-900">
+          <div className="flex items-center justify-between">
+            <h2 className="text-[19px] font-bold tracking-tight text-[#14151A] dark:text-white">
+              Chats
             </h2>
-            {isAdmin && (
-              <button type="button" 
-                onClick={() => setShowCreateModal(true)}
-                className="p-1.5 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 rounded-lg text-[#666D7C] hover:text-[#14151A] transition-colors"
-                title="Create Channel"
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setShowNewDmModal(true)}
+                className="p-1.5 rounded-full text-[#666D7C] hover:text-[#7C6AF2] hover:bg-[#F4F5F7] dark:text-slate-300 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                title="Start direct chat"
+                aria-label="Start direct chat"
               >
-                <Plus size={16} />
+                <MessageSquarePlus size={18} />
+              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(true)}
+                  className="p-1.5 rounded-full bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white transition-colors cursor-pointer"
+                  title="Create group channel"
+                  aria-label="Create group channel"
+                >
+                  <Plus size={16} />
+                </button>
+              )}
+              {!isWidget && (
+                <button
+                  type="button"
+                  onClick={toggleChatListCollapsed}
+                  className="hidden md:inline-flex p-1.5 rounded-full text-[#666D7C] hover:text-[#7C6AF2] hover:bg-[#F4F5F7] dark:text-slate-300 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  title="Collapse chats sidebar"
+                  aria-label="Collapse chats sidebar"
+                >
+                  <PanelLeftClose size={17} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="relative">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#666D7C] dark:text-slate-400" size={14} />
+            <input
+              type="text"
+              placeholder="Search chats, campaigns, or people..."
+              value={privateChatSearch}
+              onChange={(e) => setPrivateChatSearch(e.target.value)}
+              className="w-full pl-9 pr-8 py-2 bg-[#F4F5F7] dark:bg-slate-800 rounded-full text-[13px] outline-none focus:ring-2 focus:ring-[#7C6AF2]/25 text-[#14151A] dark:text-slate-100 placeholder-[#949BA8] dark:placeholder-slate-400 transition-all"
+            />
+            {privateChatSearch && (
+              <button
+                type="button"
+                onClick={() => setPrivateChatSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-[#666D7C] hover:text-[#14151A] dark:hover:text-white cursor-pointer"
+                aria-label="Clear search"
+              >
+                <X size={13} />
               </button>
             )}
           </div>
+
+          {/* Filter Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'unread', label: unreadCountTotal > 0 ? `Unread (${unreadCountTotal})` : 'Unread' },
+                { id: 'direct', label: 'Direct' },
+                { id: 'groups', label: 'Groups' },
+              ] as const
+            ).map((pill) => {
+              const active = chatFilter === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setChatFilter(pill.id)}
+                  className={`px-3 py-1 rounded-full text-[12px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#F4F1FE] text-[#7C6AF2] dark:bg-indigo-950/60 dark:text-indigo-300'
+                      : 'bg-[#F4F5F7] text-[#666D7C] hover:bg-[#EAECEF] dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         )}
 
-        <div className="flex-1 overflow-y-auto px-2.5 py-3.5 space-y-5">
+        {/* Unified Flat Chat List */}
+        <div className="flex-1 overflow-y-auto divide-y divide-[#EAECEF]/70 dark:divide-slate-800/60">
           {isLoadingChannels ? (
-            <div className="space-y-4 px-1" role="status" aria-label="Loading channels...">
-              {Array.from({ length: 2 }).map((_, grp) => (
-                <div key={grp} className="space-y-2">
-                  <SkeletonBlock className="h-3 w-24 rounded mx-2" />
-                  {Array.from({ length: 4 }).map((_, idx) => (
-                    <SkeletonBlock key={idx} className="h-8 w-full rounded-lg" />
-                  ))}
+            <div className="p-3 space-y-2.5" role="status" aria-label="Loading chats...">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div key={idx} className={`flex items-center ${showCompactDesktopRail ? 'justify-center py-1' : 'gap-3 p-2'}`}>
+                  <SkeletonBlock className="w-11 h-11 rounded-full shrink-0" />
+                  {!showCompactDesktopRail && (
+                    <div className="flex-1 space-y-2">
+                      <SkeletonBlock className="h-3.5 w-32 rounded" />
+                      <SkeletonBlock className="h-3 w-48 rounded" />
+                    </div>
+                  )}
                 </div>
               ))}
+            </div>
+          ) : showCompactDesktopRail ? (
+            <div className="py-2.5 flex flex-col items-center gap-1 divide-y-0">
+              {unifiedWhatsAppChats.map((chan) => {
+                const { partner, title, palette } = getChannelAvatarInfo(chan);
+                const isActive = currentChannelId === chan.id;
+                const hasUnreads = Boolean(chan.unreads && chan.unreads > 0);
+                return (
+                  <button
+                    key={chan.id}
+                    type="button"
+                    onClick={() => {
+                      setSearchParams({ channel: chan.id });
+                      setIsMobileSidebarOpen(false);
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setMessageContextMenu(null);
+                      setContextMenu({ x: e.clientX, y: e.clientY, channel: chan });
+                    }}
+                    title={title}
+                    aria-label={title}
+                    className="relative w-full py-1.5 flex items-center justify-center group cursor-pointer"
+                  >
+                    {isActive && (
+                      <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-[#7C6AF2]" />
+                    )}
+                    <div className="relative">
+                      <div
+                        className={`w-9 h-9 rounded-full flex items-center justify-center font-semibold text-xs overflow-hidden transition-all ${
+                          partner?.avatar_url ? '' : palette
+                        } ${
+                          isActive
+                            ? 'ring-2 ring-[#7C6AF2] ring-offset-2 ring-offset-white dark:ring-offset-slate-900'
+                            : 'opacity-85 group-hover:opacity-100 group-hover:scale-105'
+                        }`}
+                      >
+                        {partner?.avatar_url ? (
+                          <img src={partner.avatar_url} alt="" className="w-full h-full object-cover" />
+                        ) : chan.channel_type === 'private' ? (
+                          getInitials(title)
+                        ) : (
+                          React.createElement(getChannelIcon(chan.channel_type), { size: 15 })
+                        )}
+                      </div>
+                      {hasUnreads && (
+                        <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#7C6AF2] ring-2 ring-white dark:ring-slate-900" />
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           ) : (
             <>
-          
-          {/* Pinned Channels */}
-          {pinnedChannels.length > 0 && (
-            <div>
-              <h3 className="px-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
-                Pinned Channels
-              </h3>
-              <div className="space-y-0.5">
-                {channels.filter(c => pinnedChannels.includes(c.id)).map(chan => (
-                  <ChannelItem 
-                    key={`pinned-${chan.id}`} 
-                    chan={{ ...chan, name: getDmDisplayName(chan) }} 
-                    isActive={currentChannelId === chan.id} 
-                    onClick={() => { setSearchParams({ channel: chan.id }); setIsMobileSidebarOpen(false); }} 
-                    onContextMenu={(e) => { e.preventDefault(); setContextMenu({ x: e.clientX, y: e.clientY, channel: chan }); }}
+              {unifiedWhatsAppChats.map((chan) => {
+                const { partner, title, palette } = getChannelAvatarInfo(chan);
+                const isPinned = pinnedChannels.includes(chan.id);
+                const subtitle = getChannelSubtitle(chan);
+                const timestamp = formatWhatsAppTimestamp(chan.updated_at || chan.created_at);
+                return (
+                  <WhatsAppChatRow
+                    key={chan.id}
+                    chan={chan}
+                    title={title}
+                    subtitle={subtitle}
+                    timestamp={timestamp}
+                    avatarUrl={partner?.avatar_url}
+                    avatarFallbackClass={palette}
+                    isPinned={isPinned}
+                    isActive={currentChannelId === chan.id}
+                    onClick={() => {
+                      setSearchParams({ channel: chan.id });
+                      setIsMobileSidebarOpen(false);
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setContextMenu({ x: e.clientX, y: e.clientY, channel: chan });
+                    }}
                   />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Workspace Channels */}
-          <div>
-            <h3 className="px-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center justify-between">
-              Workspace Channels
-            </h3>
-            <div className="space-y-0.5">
-              {workspaceChans.map(chan => (
-                <ChannelItem 
-                  key={chan.id} 
-                  chan={chan} 
-                  isActive={currentChannelId === chan.id} 
-                  onClick={() => { setSearchParams({ channel: chan.id }); setIsMobileSidebarOpen(false); }}
-                  onContextMenu={(e) => { e.preventDefault(); setContextMenu({ x: e.clientX, y: e.clientY, channel: chan }); }} 
-                />
-              ))}
-              {workspaceChans.length === 0 && (
-                <p className="px-3 text-xs text-slate-400 italic">No workspace channels</p>
-              )}
-            </div>
-          </div>
-
-          {/* Campaign Channels */}
-          <div>
-            <h3 className="px-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
-              Campaign Channels
-            </h3>
-            <div className="space-y-2">
-              {campaignChannelsGrouped.map(group => {
-                const isCollapsed = collapsedCampaigns[group.campaignId];
-                return (
-                  <div key={group.campaignId} className="space-y-0.5">
-                    <button type="button" 
-                      onClick={() => toggleCampaignCollapse(group.campaignId)}
-                      className="w-full flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors"
-                    >
-                      <ChevronRight size={12} className={`transform transition-transform ${isCollapsed ? '' : 'rotate-90'}`} />
-                      <Briefcase size={12} className="text-[#7C6AF2]" />
-                      <span className="truncate">{group.campaignName}</span>
-                    </button>
-                    {!isCollapsed && (
-                      <div className="pl-4 border-l border-slate-100 dark:border-slate-800 ml-4 space-y-0.5">
-                        {group.channels.map(chan => (
-                          <ChannelItem 
-                            key={chan.id} 
-                            chan={chan} 
-                            isActive={currentChannelId === chan.id} 
-                            onClick={() => { setSearchParams({ channel: chan.id }); setIsMobileSidebarOpen(false); }}
-                  onContextMenu={(e) => { e.preventDefault(); setContextMenu({ x: e.clientX, y: e.clientY, channel: chan }); }} 
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </div>
                 );
               })}
-              
-              {otherCampaignChans.length > 0 && (
-                <div className="space-y-0.5">
-                  <div className="px-3 py-1 text-xs font-semibold text-slate-400 uppercase tracking-wider">Other Campaigns</div>
-                  {otherCampaignChans.map(chan => (
-                    <ChannelItem 
-                      key={chan.id} 
-                      chan={chan} 
-                      isActive={currentChannelId === chan.id} 
-                      onClick={() => { setSearchParams({ channel: chan.id }); setIsMobileSidebarOpen(false); }}
-                  onContextMenu={(e) => { e.preventDefault(); setContextMenu({ x: e.clientX, y: e.clientY, channel: chan }); }} 
-                    />
+
+              {/* Quick Start DM Matches when searching */}
+              {directChatUsersToStart.length > 0 && (
+                <div className="pt-2 pb-1">
+                  <p className="px-4 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#7C6AF2] dark:text-indigo-300">
+                    Start New Chat
+                  </p>
+                  {directChatUsersToStart.map((p) => (
+                    <button
+                      type="button"
+                      key={p.id}
+                      onClick={() => {
+                        setPrivateChatSearch('');
+                        void handleOpenDirectMessage(p.id);
+                      }}
+                      className="w-full px-3.5 py-2.5 flex items-center gap-3 hover:bg-[#F8F9FB] dark:hover:bg-slate-800/60 transition-colors cursor-pointer text-left"
+                    >
+                      <div className="w-11 h-11 rounded-full overflow-hidden bg-[#ECE8FD] text-[#7C6AF2] dark:bg-indigo-950/60 dark:text-indigo-300 flex items-center justify-center font-bold text-sm shrink-0">
+                        {p.avatar_url ? (
+                          <img src={p.avatar_url} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          getInitials(p.full_name || p.email || 'U')
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[14px] font-semibold text-[#14151A] dark:text-white truncate">
+                          {p.full_name || p.email}
+                        </p>
+                        <p className="text-[12px] text-[#7C6AF2] dark:text-indigo-300 font-medium truncate">
+                          Tap to start direct message
+                        </p>
+                      </div>
+                    </button>
                   ))}
                 </div>
               )}
 
-              {campaignChannelsGrouped.length === 0 && otherCampaignChans.length === 0 && (
-                <p className="px-3 text-xs text-slate-400 italic">No campaign channels</p>
-              )}
-            </div>
-          </div>
-
-          {/* Team Channels */}
-          <div>
-            <h3 className="px-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
-              Team Channels
-            </h3>
-            <div className="space-y-2">
-              {teamChannelsGrouped.map(group => {
-                const isCollapsed = collapsedTeams[group.teamId];
-                return (
-                  <div key={group.teamId} className="space-y-0.5">
-                    <button type="button" 
-                      onClick={() => toggleTeamCollapse(group.teamId)}
-                      className="w-full flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors"
-                    >
-                      <ChevronRight size={12} className={`transform transition-transform ${isCollapsed ? '' : 'rotate-90'}`} />
-                      <Shield size={12} style={{ color: group.color }} />
-                      <span className="truncate">{group.teamName}</span>
-                    </button>
-                    {!isCollapsed && (
-                      <div className="pl-4 border-l border-slate-100 dark:border-slate-800 ml-4 space-y-0.5">
-                        {group.channels.map(chan => (
-                          <ChannelItem 
-                            key={chan.id} 
-                            chan={chan} 
-                            isActive={currentChannelId === chan.id} 
-                            onClick={() => { setSearchParams({ channel: chan.id }); setIsMobileSidebarOpen(false); }}
-                  onContextMenu={(e) => { e.preventDefault(); setContextMenu({ x: e.clientX, y: e.clientY, channel: chan }); }} 
-                          />
-                        ))}
-                      </div>
-                    )}
+              {unifiedWhatsAppChats.length === 0 && directChatUsersToStart.length === 0 && (
+                <div className="px-6 py-12 text-center space-y-2.5">
+                  <div className="w-12 h-12 rounded-full bg-[#F4F5F7] dark:bg-slate-800 text-[#666D7C] flex items-center justify-center mx-auto">
+                    <MessageSquare size={20} />
                   </div>
-                );
-              })}
-              
-              {otherTeamChans.length > 0 && (
-                <div className="space-y-0.5">
-                  <div className="px-3 py-1 text-xs font-semibold text-slate-400 uppercase tracking-wider">Other Teams</div>
-                  {otherTeamChans.map(chan => (
-                    <ChannelItem 
-                      key={chan.id} 
-                      chan={chan} 
-                      isActive={currentChannelId === chan.id} 
-                      onClick={() => { setSearchParams({ channel: chan.id }); setIsMobileSidebarOpen(false); }}
-                  onContextMenu={(e) => { e.preventDefault(); setContextMenu({ x: e.clientX, y: e.clientY, channel: chan }); }} 
-                    />
-                  ))}
-                </div>
-              )}
-
-              {teamChannelsGrouped.length === 0 && otherTeamChans.length === 0 && (
-                <p className="px-3 text-xs text-slate-400 italic">No team channels</p>
-              )}
-            </div>
-          </div>
-
-          {/* Private Channels */}
-          <div>
-            <div className="px-3 mb-2 flex items-center justify-between">
-              <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                Private Chats
-              </h3>
-            </div>
-            
-            <div className="px-3 mb-2">
-              <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={12} />
-                <input
-                  type="text"
-                  placeholder="Search user..."
-                  value={privateChatSearch}
-                  onChange={(e) => setPrivateChatSearch(e.target.value)}
-                  className="w-full pl-7 pr-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs outline-none focus:border-[#7C6AF2] dark:focus:border-[#7C6AF2] transition-colors text-slate-800 dark:text-slate-200"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-0.5">
-              {privateChans.filter(chan => {
-                if (!privateChatSearch) return true;
-                return getDmDisplayName(chan).toLowerCase().includes(privateChatSearch.toLowerCase());
-              }).map(chan => (
-                <ChannelItem
-                  key={chan.id}
-                  chan={{ ...chan, name: getDmDisplayName(chan) }}
-                  isActive={currentChannelId === chan.id}
-                  onClick={() => { setSearchParams({ channel: chan.id }); setIsMobileSidebarOpen(false); }}
-                  onContextMenu={(e) => { e.preventDefault(); setContextMenu({ x: e.clientX, y: e.clientY, channel: chan }); }}
-                />
-              ))}
-              
-              {/* Show un-chatted users if searching */}
-              {privateChatSearch && workspaceProfiles
-                .filter(p => p.id !== profile?.id && p.full_name?.toLowerCase().includes(privateChatSearch.toLowerCase()))
-                .filter(p => !privateChans.some(c => (c as any).metadata?.dm_partner_id === p.id))
-                .map(p => (
-                  <button type="button"
-                    key={p.id}
-                    onClick={() => handleOpenDirectMessage(p.id)}
-                    className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors group"
+                  <p className="text-[13.5px] font-semibold text-[#14151A] dark:text-white">
+                    {chatFilter === 'unread' ? 'No unread chats' : 'No matching chats'}
+                  </p>
+                  <p className="text-xs text-[#666D7C] dark:text-slate-400">
+                    {privateChatSearch
+                      ? 'Try another name or start a new direct chat.'
+                      : 'Start a direct conversation with a teammate.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewDmModal(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white text-xs font-semibold transition-colors cursor-pointer"
                   >
-                    <div className="w-5 h-5 rounded-full overflow-hidden bg-[#ECE8FD] flex-shrink-0 flex items-center justify-center border border-slate-200 dark:border-slate-700">
-                      {p.avatar_url ? (
-                        <img src={p.avatar_url} alt="" className="w-full h-full object-cover" />
-                      ) : (
-                        <span className="text-[9px] font-bold text-[#7C6AF2]">
-                          {p.full_name?.charAt(0).toUpperCase()}
-                        </span>
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1 text-left">
-                      <p className="text-[13px] font-medium text-slate-600 dark:text-slate-400 truncate">
-                        {p.full_name} <span className="text-[10px] text-[#7C6AF2] opacity-100 lg:opacity-0 lg:group-hover:opacity-100 ml-1 transition-opacity">(Start chat)</span>
-                      </p>
-                    </div>
+                    <MessageSquarePlus size={13} /> New Chat
                   </button>
-                ))
-              }
-
-              {privateChans.length === 0 && !privateChatSearch && (
-                <p className="px-3 text-xs text-slate-400 italic">No private channels</p>
+                </div>
               )}
-            </div>
-          </div>
             </>
           )}
-
         </div>
+
+        {/* Compact Rail Footer: New Chat Action */}
+        {showCompactDesktopRail && (
+          <div className="h-[58px] shrink-0 border-t border-[#EAECEF] dark:border-slate-800 flex items-center justify-center bg-white dark:bg-slate-900">
+            <button
+              type="button"
+              onClick={() => setShowNewDmModal(true)}
+              className="w-9 h-9 rounded-xl bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+              title="Start direct chat"
+              aria-label="Start direct chat"
+            >
+              <MessageSquarePlus size={16} />
+            </button>
+          </div>
+        )}
       </aside>
 
-      {/* 2. CENTER PANEL: MESSAGE THREAD */}
-      <main className={`flex-1 flex flex-col h-full min-w-0 bg-white dark:bg-slate-950 relative ${isWidget && !currentChannelId ? 'hidden' : ''}`}>
+      {/* 2. CENTER PANEL: WHATSAPP CONVERSATION THREAD */}
+      <main className={`flex-1 flex flex-col h-full min-w-0 bg-[#F8F9FB] dark:bg-slate-950 relative ${isWidget && !currentChannelId ? 'hidden' : ''}`}>
         {activeChannel ? (
           <>
-            {/* Active Channel Header */}
-            <div className="min-h-[52px] sm:h-15 flex-shrink-0 px-3 sm:px-6 py-1.5 border-b border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2 z-10">
-              <div className="min-w-0 flex-1 flex items-center gap-2">
-                {isWidget ? (
-                  <button type="button" onClick={() => setWidgetChannelId('')} className="p-2 -ml-2 mr-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg shrink-0 flex items-center">
-                    <CornerUpLeft size={20} />
-                  </button>
-                ) : (
-                  <button type="button" 
-                    onClick={() => setIsMobileSidebarOpen(true)}
-                    className="md:hidden p-2 -ml-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors shrink-0"
-                  >
-                    <Menu size={20} />
-                  </button>
-                )}
-                <div className="min-w-0 flex-1">
-                  <h3 className="text-[15px] sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-1.5 min-w-0">
-                    {React.createElement(getChannelIcon(activeChannel.channel_type), { size: 16, className: 'text-[#7C6AF2] flex-shrink-0' })}
-                    <span className="truncate">{getDmDisplayName(activeChannel)}</span>
-                  </h3>
-                  {activeChannel.description && !activeChannel.description.startsWith('Direct message thread between') && (
-                    <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate leading-tight">{activeChannel.description}</p>
-                  )}
+            {/* Active Conversation Header */}
+            {(() => {
+              const { partner, title, palette } = getChannelAvatarInfo(activeChannel);
+              const headerSubtitle =
+                activeChannel.channel_type === 'private'
+                  ? 'Direct message'
+                  : activeChannel.description && !activeChannel.description.startsWith('Direct message thread between')
+                    ? activeChannel.description
+                    : `${activeChannel.channel_type === 'campaign' ? 'Campaign group' : activeChannel.channel_type === 'team' ? 'Team group' : 'Workspace group'} · ${channelMembers.length || 1} members`;
+              return (
+                <div className="min-h-[56px] flex-shrink-0 px-3 sm:px-5 py-2 border-b border-[#EAECEF] dark:border-slate-800 bg-[#F4F5F7] dark:bg-slate-800 flex items-center justify-between gap-2 z-10">
+                  <div className="min-w-0 flex-1 flex items-center gap-2.5">
+                    {isWidget ? (
+                      <button
+                        type="button"
+                        onClick={() => setWidgetChannelId('')}
+                        className="p-1.5 -ml-1 text-[#666D7C] dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 rounded-full shrink-0 flex items-center cursor-pointer"
+                        title="Back to chats"
+                        aria-label="Back to chats"
+                      >
+                        <ArrowLeft size={19} />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setIsMobileSidebarOpen(true)}
+                        className="md:hidden p-1.5 -ml-1 text-[#666D7C] dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 rounded-full transition-colors shrink-0 cursor-pointer"
+                        title="Back to chats"
+                        aria-label="Back to chats"
+                      >
+                        <ArrowLeft size={19} />
+                      </button>
+                    )}
+
+                    <div
+                      onClick={() => setShowDetailsPanel(!showDetailsPanel)}
+                      className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden cursor-pointer ${partner?.avatar_url ? '' : palette}`}
+                    >
+                      {partner?.avatar_url ? (
+                        <img src={partner.avatar_url} alt="" className="w-full h-full object-cover" />
+                      ) : activeChannel.channel_type === 'private' ? (
+                        getInitials(title)
+                      ) : (
+                        React.createElement(getChannelIcon(activeChannel.channel_type), { size: 16 })
+                      )}
+                    </div>
+
+                    <div
+                      onClick={() => setShowDetailsPanel(!showDetailsPanel)}
+                      className="min-w-0 flex-1 cursor-pointer"
+                    >
+                      <h3 className="text-[14.5px] sm:text-[15px] font-bold text-[#14151A] dark:text-white truncate leading-tight">
+                        {title}
+                      </h3>
+                      <p className="text-[11px] sm:text-[11.5px] text-[#666D7C] dark:text-slate-400 truncate leading-tight mt-0.5">
+                        {headerSubtitle}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {!isWidget && (
+                      <button
+                        type="button"
+                        onClick={() => setShowContextBar((v) => !v)}
+                        className={`p-2 rounded-full transition-colors cursor-pointer ${showContextBar ? 'bg-[#F4F1FE] text-[#7C6AF2] dark:bg-indigo-950/60 dark:text-indigo-300' : 'text-[#666D7C] dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10'}`}
+                        title="Jump to campaign / task / team chat"
+                      >
+                        <SlidersHorizontal size={17} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleClearChat}
+                      className="p-2 rounded-full text-[#666D7C] dark:text-slate-300 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-400 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                      title="Clear Chat (For me only)"
+                    >
+                      <Trash2 size={17} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowDetailsPanel(!showDetailsPanel)}
+                      className={`p-2 rounded-full transition-colors cursor-pointer ${showDetailsPanel ? 'bg-[#F4F1FE] text-[#7C6AF2] dark:bg-indigo-950/60 dark:text-indigo-300' : 'text-[#666D7C] dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10'}`}
+                      title="Chat info & members"
+                    >
+                      <Info size={18} />
+                    </button>
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-                <button type="button" 
-                  onClick={handleClearChat}
-                  className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-400 dark:hover:bg-rose-950/30 transition-colors"
-                  title="Clear Chat (For me only)"
-                >
-                  <Trash2 size={20} />
-                </button>
-                <button type="button" 
-                  onClick={() => setShowDetailsPanel(!showDetailsPanel)}
-                  className={`p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ${showDetailsPanel ? 'bg-[#F4F1FE] text-[#7C6AF2] dark:bg-indigo-950/40 dark:text-[#7C6AF2]' : ''}`}
-                >
-                  <Info size={20} />
-                </button>
-              </div>
-            </div>
+              );
+            })()}
 
-            {/* Context Selector Bar */}
-            {!isWidget && (
-              <div className="bg-[#F8F9FB] dark:bg-slate-900 border-b border-[#EAECEF] dark:border-slate-800 px-3 sm:px-5 py-1.5 sm:py-2 flex flex-wrap items-center justify-between gap-2 text-xs z-10">
-              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0 max-w-full">
-                <span className="font-semibold text-[#666D7C] dark:text-slate-400">Context:</span>
-                
-                <CustomSelect
-                  value={selectedContextType}
-                  onChange={(e) => {
-                    setSelectedContextType(e.target.value);
-                    setSelectedEntityId('');
-                  }}
-                  className="bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-semibold text-[#14151A] dark:text-white outline-none focus:border-[#7C6AF2] cursor-pointer"
-                >
-                  <option value="workspace">Workspace General</option>
-                  <option value="campaign">Campaign</option>
-                  <option value="media_program">Media Program</option>
-                  <option value="task">Assignment / Task</option>
-                  <option value="team">Team</option>
-                </CustomSelect>
-
-                {selectedContextType !== 'workspace' && (
+            {/* Collapsible Context Switcher Bar (hidden by default so conversation feels clean like WhatsApp) */}
+            {!isWidget && showContextBar && (
+              <div className="bg-white dark:bg-slate-900 border-b border-[#EAECEF] dark:border-slate-800 px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs z-10">
+                <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0 max-w-full">
+                  <span className="font-semibold text-[#666D7C] dark:text-slate-400">Jump to:</span>
                   <CustomSelect
-                    value={selectedEntityId}
-                    onChange={(e) => setSelectedEntityId(e.target.value)}
-                    className="bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-semibold text-[#14151A] dark:text-white outline-none focus:border-[#7C6AF2] max-w-[200px] cursor-pointer"
+                    value={selectedContextType}
+                    onChange={(e) => {
+                      setSelectedContextType(e.target.value);
+                      setSelectedEntityId('');
+                    }}
+                    className="bg-[#F4F5F7] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-semibold text-[#14151A] dark:text-white outline-none focus:border-[#7C6AF2] cursor-pointer"
                   >
-                    <option value="">Select Item...</option>
-                    {selectedContextType === 'campaign' && campaigns.map(c => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                    {selectedContextType === 'media_program' && programs.map(p => (
-                      <option key={p.id} value={p.id}>{p.name}</option>
-                    ))}
-                    {selectedContextType === 'task' && tasks.map(t => (
-                      <option key={t.id} value={t.id}>{t.title}</option>
-                    ))}
-                    {selectedContextType === 'team' && teams.map(t => (
-                      <option key={t.id} value={t.id}>{t.name}</option>
-                    ))}
+                    <option value="workspace">Workspace General</option>
+                    <option value="campaign">Campaign</option>
+                    <option value="media_program">Media Program</option>
+                    <option value="task">Assignment / Task</option>
+                    <option value="team">Team</option>
                   </CustomSelect>
-                )}
 
-                <button
-                  type="button"
-                  onClick={handleOpenContextChat}
-                  className="px-3 py-1.5 bg-[#18181B] hover:bg-[#27272A] text-white rounded-lg font-bold transition-all shadow-sm flex items-center gap-1 cursor-pointer"
-                >
-                  Open Chat
-                </button>
-              </div>
+                  {selectedContextType !== 'workspace' && (
+                    <CustomSelect
+                      value={selectedEntityId}
+                      onChange={(e) => setSelectedEntityId(e.target.value)}
+                      className="bg-[#F4F5F7] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-semibold text-[#14151A] dark:text-white outline-none focus:border-[#7C6AF2] max-w-[200px] cursor-pointer"
+                    >
+                      <option value="">Select Item...</option>
+                      {selectedContextType === 'campaign' && campaigns.map(c => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                      {selectedContextType === 'media_program' && programs.map(p => (
+                        <option key={p.id} value={p.id}>{p.name}</option>
+                      ))}
+                      {selectedContextType === 'task' && tasks.map(t => (
+                        <option key={t.id} value={t.id}>{t.title}</option>
+                      ))}
+                      {selectedContextType === 'team' && teams.map(t => (
+                        <option key={t.id} value={t.id}>{t.name}</option>
+                      ))}
+                    </CustomSelect>
+                  )}
 
-              {activeChannel?.context_type && activeChannel?.context_type !== 'workspace' && (
-                <div className="flex items-center gap-1.5 bg-[#F4F1FE] dark:bg-indigo-950/30 px-3 py-1 rounded-full border border-[#EAE6FE] dark:border-indigo-900/30 text-[#7C6AF2] dark:text-[#7C6AF2] font-bold capitalize">
-                  {activeChannel.context_type.replace('_', ' ')} chat active
+                  <button
+                    type="button"
+                    onClick={handleOpenContextChat}
+                    className="px-3 py-1.5 bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white rounded-lg font-bold transition-all shadow-sm flex items-center gap-1 cursor-pointer"
+                  >
+                    Open Chat
+                  </button>
                 </div>
-              )}
-            </div>
+              </div>
             )}
 
-            {/* Message Thread Scroll Box */}
-            <div className="flex-1 overflow-y-auto py-4 space-y-1">
+            {/* Message Thread Scroll Box (WhatsApp Wallpaper) */}
+            <div
+              className="flex-1 overflow-y-auto py-3 px-1 sm:px-3 space-y-1 bg-[#F8F9FB] dark:bg-slate-950"
+              style={{
+                backgroundImage: 'radial-gradient(rgba(15, 23, 42, 0.045) 1px, transparent 1px)',
+                backgroundSize: '20px 20px',
+              }}
+            >
               {isLoadingMessages ? (
                 <ChatMessagesSkeleton />
               ) : messages.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 px-4 text-center">
-                  <MessageSquare size={isWidget ? 32 : 48} className="opacity-20 mb-3 text-slate-400" />
-                  <p className={`font-semibold text-slate-700 dark:text-slate-300 break-words max-w-full ${isWidget ? 'text-sm' : ''}`}>Welcome to #{activeChannel.name}!</p>
-                  <p className={`${isWidget ? 'text-xs' : 'text-sm'} mt-1`}>This is the start of this channel thread.</p>
+                <div className="h-full flex flex-col items-center justify-center text-[#666D7C] dark:text-slate-400 px-4 text-center">
+                  <div className="bg-white dark:bg-slate-900 border border-black/5 dark:border-white/5 rounded-2xl px-6 py-5 shadow-xs max-w-xs">
+                    <MessageSquare size={28} className="mx-auto mb-2.5 text-[#7C6AF2] dark:text-indigo-300" />
+                    <p className="font-semibold text-[13.5px] text-[#14151A] dark:text-white break-words">
+                      {getChannelDisplayTitle(activeChannel)}
+                    </p>
+                    <p className="text-[12px] text-[#666D7C] dark:text-slate-400 mt-1">
+                      Messages are ready. Say hello to start the conversation.
+                    </p>
+                  </div>
                 </div>
               ) : (
                 messages
@@ -1535,282 +1764,230 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                     if (!clearedAt) return true;
                     return new Date(msg.created_at) > new Date(clearedAt);
                   })
-                  .map((msg) => {
+                  .map((msg, idx, filteredList) => {
                   const isOwnMessage = !!currentUserId && msg.sender_id === currentUserId;
                   const isDeleted = !!msg.deleted_at;
                   const parentMsg = msg.parent_id ? messages.find(m => m.id === msg.parent_id) : null;
-                  // 3-minute edit window
                   const secondsSinceSent = safeDifferenceInSeconds(msg.created_at);
-                  const EDIT_WINDOW_SECS = 3 * 60; // 3 minutes
+                  const EDIT_WINDOW_SECS = 3 * 60;
                   const canEdit = isOwnMessage && !isDeleted && secondsSinceSent < EDIT_WINDOW_SECS;
                   const editSecondsLeft = Math.max(0, EDIT_WINDOW_SECS - secondsSinceSent);
 
+                  const prevMsg = idx > 0 ? filteredList[idx - 1] : null;
+                  const msgDateLabel = formatChatDateDivider(msg.created_at);
+                  const prevDateLabel = prevMsg ? formatChatDateDivider(prevMsg.created_at) : '';
+                  const showDateDivider = msgDateLabel && msgDateLabel !== prevDateLabel;
+                  const showGroupSenderName =
+                    !isOwnMessage &&
+                    activeChannel.channel_type !== 'private' &&
+                    (!prevMsg || prevMsg.sender_id !== msg.sender_id || showDateDivider);
+                  const timeHm = safeFormat(msg.created_at, 'HH:mm', '');
+
+                  const dateDividerNode = showDateDivider ? (
+                    <div className="flex justify-center my-2.5">
+                      <span className="px-3 py-1 rounded-lg bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 text-[11px] font-medium text-[#666D7C] dark:text-slate-300 shadow-xs">
+                        {msgDateLabel}
+                      </span>
+                    </div>
+                  ) : null;
 
                   if (isOwnMessage) {
                     return (
-                      <div id={`msg-${msg.id}`} key={msg.id} className="flex items-end gap-2 px-4 py-1 group justify-end">
+                      <React.Fragment key={msg.id}>
+                        {dateDividerNode}
+                        <div id={`msg-${msg.id}`} className="flex items-end gap-1.5 px-2.5 sm:px-4 py-0.5 justify-end">
+                          <div
+                            onContextMenu={(e) => handleMessageContextMenu(e, msg, true, canEdit, editSecondsLeft)}
+                            onTouchStart={(e) => handleMessageTouchStart(e, msg, true, canEdit, editSecondsLeft)}
+                            onTouchMove={cancelMessageLongPress}
+                            onTouchEnd={cancelMessageLongPress}
+                            onTouchCancel={cancelMessageLongPress}
+                            className="flex flex-col items-end max-w-[82%] sm:max-w-[68%]"
+                          >
+                            <div className={`text-[13.5px] rounded-2xl rounded-tr-sm px-3.5 py-2 leading-relaxed shadow-xs ${
+                              isDeleted
+                                ? 'bg-[#F4F1FE]/70 dark:bg-indigo-950/30 text-[#666D7C] dark:text-slate-400 italic border border-[#EAE6FE] dark:border-indigo-900/40'
+                                : 'bg-[#F4F1FE] dark:bg-indigo-950/70 text-[#14151A] dark:text-slate-100 border border-[#E5DEFC] dark:border-indigo-800/60'
+                            }`}>
+                              {parentMsg && (
+                                <div
+                                  onClick={() => {
+                                    const el = document.getElementById(`msg-${parentMsg.id}`);
+                                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                  }}
+                                  className="mb-1.5 flex flex-col text-[11px] bg-black/5 dark:bg-black/25 px-2.5 py-1.5 rounded-lg border-l-4 border-[#7C6AF2] max-w-full cursor-pointer"
+                                >
+                                  <span className="font-semibold text-[#7C6AF2] dark:text-indigo-300 truncate">{getMessageSenderName(parentMsg)}</span>
+                                  <span className="truncate text-[#666D7C] dark:text-slate-300">{parentMsg.content}</span>
+                                </div>
+                              )}
 
-                        {/* Hover Actions Bar — floats to the left of the bubble */}
-                        {!isDeleted && !editingMessageId && (
-                          <div className="hidden group-hover:flex items-center gap-1 bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-lg p-1 shadow-sm z-20 shrink-0 self-end mb-1">
-                            <button type="button" 
-                              onClick={() => setReplyingToMessage(msg)}
-                              className="p-1 text-slate-400 hover:text-[#7C6AF2] rounded hover:bg-slate-50 dark:hover:bg-slate-700"
-                              title="Reply"
-                            >
-                              <CornerUpLeft size={13} />
-                            </button>
-                            {canEdit && (
-                              <button type="button" 
-                                onClick={() => { setEditingMessageId(msg.id); setEditInput(msg.content); }}
-                                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded hover:bg-slate-50 dark:hover:bg-slate-700"
-                                title={`Edit (${Math.ceil(editSecondsLeft / 60)}m left)`}
-                              >
-                                <Edit2 size={13} />
-                              </button>
-                            )}
-                            <button type="button" 
-                              onClick={() => handleDeleteMessage(msg.id)}
-                              className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 dark:hover:bg-rose-950/20"
-                              title="Delete for Everyone"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                            <button type="button" 
-                              onClick={() => handleDeleteMessageForMe(msg)}
-                              className="p-1 text-slate-400 hover:text-amber-600 rounded hover:bg-[#FFEDD5] dark:hover:bg-amber-950/20"
-                              title="Delete for Me"
-                            >
-                              <EyeOff size={13} />
-                            </button>
-                          </div>
-                        )}
-
-                        {/* Msg Details */}
-                        <div className="flex flex-col items-end max-w-[72%]">
-                          {parentMsg && (
-                            <div 
-                              onClick={() => {
-                                const el = document.getElementById(`msg-${parentMsg.id}`);
-                                el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                              }}
-                              className="mb-1 flex items-center gap-1.5 text-[11px] text-[#666D7C] dark:text-slate-400 bg-[#F4F1FE] dark:bg-indigo-950/30 px-2.5 py-1 rounded-lg border-r-2 border-[#7C6AF2] max-w-full cursor-pointer hover:bg-[#ECE8FD] transition-colors"
-                            >
-                              <CornerUpLeft size={10} className="text-[#7C6AF2] shrink-0 scale-x-[-1]" />
-                              <span className="font-semibold text-[#7C6AF2] dark:text-[#7C6AF2] shrink-0 truncate">{getMessageSenderName(parentMsg)}:</span>
-                              <span className="truncate text-slate-500">{parentMsg.content}</span>
-                            </div>
-                          )}
-
-                          {/* Name + timestamp */}
-                          <div className="flex items-baseline gap-1.5 mb-0.5">
-                            <span className="text-[10px] text-slate-400">
-                              {safeFormatDistanceToNow(msg.created_at)}
-                            </span>
-                            {msg.edited_at && !isDeleted && (
-                              <span className="text-[9px] text-slate-400 italic">edited</span>
-                            )}
-                            {canEdit && editSecondsLeft < 60 && (
-                              <span className="text-[9px] text-amber-500 font-medium">⏱ edit closes in {editSecondsLeft}s</span>
-                            )}
-                          </div>
-
-                          {/* Message Bubble */}
-                          <div className={`text-sm rounded-2xl rounded-br-sm px-4 py-2.5 leading-relaxed ${isDeleted ? 'bg-[#ECE8FD] dark:bg-indigo-900/20 text-[#7C6AF2] italic' : 'bg-[#7C6AF2] text-white'}`}>
-                            {editingMessageId === msg.id ? (
-                              <form onSubmit={handleEditMessage} className="flex items-center gap-2 w-full max-w-full min-w-[140px]">
-                                <input 
-                                  type="text" 
-                                  value={editInput}
-                                  onChange={(e) => setEditInput(e.target.value)}
-                                  className="flex-1 min-w-0 px-3 py-1.5 text-sm bg-indigo-700 text-white border border-[#7C6AF2] rounded-lg outline-none focus:ring-1 focus:ring-white"
-                                />
-                                <button type="submit" className="px-2.5 py-1.5 bg-white text-[#7C6AF2] rounded-lg text-xs font-semibold hover:bg-[#F4F1FE] transition-colors">
-                                  Save
-                                </button>
-                              </form>
-                            ) : (
-                              <p className="whitespace-pre-wrap break-words">
-                                {renderMessageContent(msg.content, true)}
-                              </p>
-                            )}
-                          </div>
-
-                          {/* File attachment */}
-                          {!isDeleted && msg.message_type === 'attachment' && msg.metadata?.attachment && (
-                            <div className="relative group/attachment">
-                              <AttachmentBubble metadata={msg.metadata} isOwn />
-                              <button type="button" 
-                                onClick={() => handleRemoveAttachment(msg)}
-                                className="absolute -top-2 -right-2 bg-rose-500 text-white rounded-full p-1 opacity-0 group-hover/attachment:opacity-100 transition-opacity shadow-sm z-10"
-                                title="Remove attachment"
-                              >
-                                <X size={12} />
-                              </button>
-                            </div>
-                          )}
-
-                          {!isDeleted && msg.linked_entity_type && msg.linked_entity_id && (
-                            <EntityCard 
-                              entityType={msg.linked_entity_type} 
-                              entityId={msg.linked_entity_id} 
-                              activeWorkspace={activeWorkspace}
-                              currentUserId={currentUserId}
-                              isOwn
-                            />
-                          )}
-
-                          {/* Reactions */}
-                          {!isDeleted && (msg.chat_message_reactions?.length || 0) > 0 && (
-                            <div className="flex flex-wrap gap-1 mt-1 justify-end">
-                              {Object.entries(
-                                (msg.chat_message_reactions || []).reduce((acc: any, curr) => {
-                                  acc[curr.emoji] = (acc[curr.emoji] || 0) + 1;
-                                  return acc;
-                                }, {})
-                              ).map(([emoji, count]: [string, any]) => {
-                                const didReact = msg.chat_message_reactions?.some(r => r.user_id === (currentUserId || profile?.id) && r.emoji === emoji);
-                                return (
-                                  <button type="button" 
-                                    key={emoji}
-                                    onClick={() => handleAddReaction(msg.id, emoji)}
-                                    className={`px-1.5 py-0.5 rounded-full border text-[10px] flex items-center gap-1 transition-all select-none ${didReact ? 'bg-[#F4F1FE] border-[#E5DEFC] text-[#7C6AF2] dark:bg-indigo-950/40 dark:border-indigo-800' : 'bg-white border-slate-200 text-slate-500 hover:border-slate-350 dark:bg-slate-900 dark:border-slate-800'}`}
-                                  >
-                                    <span>{emoji}</span>
-                                    <span className="font-semibold text-[9px]">{count}</span>
+                              {editingMessageId === msg.id ? (
+                                <form onSubmit={handleEditMessage} className="flex items-center gap-2 w-full max-w-full min-w-[160px]">
+                                  <input
+                                    type="text"
+                                    value={editInput}
+                                    onChange={(e) => setEditInput(e.target.value)}
+                                    className="flex-1 min-w-0 px-2.5 py-1 text-sm bg-white/90 dark:bg-slate-900 text-[#14151A] dark:text-white border border-[#7C6AF2] rounded-lg outline-none"
+                                  />
+                                  <button type="submit" className="px-2.5 py-1 bg-[#18181B] text-white rounded-lg text-xs font-semibold hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] transition-colors cursor-pointer">
+                                    Save
                                   </button>
-                                );
-                              })}
+                                </form>
+                              ) : (
+                                <div>
+                                  <p className="whitespace-pre-wrap break-words">
+                                    {renderMessageContent(msg.content, true)}
+                                  </p>
+                                  <div className="flex items-center justify-end gap-1 mt-0.5 text-[10px] text-[#949BA8] dark:text-slate-400 select-none">
+                                    {msg.edited_at && !isDeleted && <span className="italic">edited</span>}
+                                    <span>{timeHm}</span>
+                                    <CheckCheck size={13} className="text-[#7C6AF2] dark:text-indigo-300" />
+                                  </div>
+                                </div>
+                              )}
                             </div>
-                          )}
-                        </div>
 
-                        {/* Avatar */}
-                        <div className="w-8 h-8 rounded-full bg-[#ECE8FD] text-[#7C6AF2] font-bold flex items-center justify-center text-xs shrink-0 overflow-hidden select-none self-end">
-                          {msg.sender?.avatar_url ? (
-                            <img src={msg.sender.avatar_url} alt="avatar" className="w-full h-full object-cover" />
-                          ) : (
-                            getInitials(getMessageSenderName(msg))
-                          )}
+                            {!isDeleted && msg.message_type === 'attachment' && msg.metadata?.attachment && (
+                              <AttachmentBubble metadata={msg.metadata} isOwn />
+                            )}
+
+                            {!isDeleted && msg.linked_entity_type && msg.linked_entity_id && (
+                              <EntityCard
+                                entityType={msg.linked_entity_type}
+                                entityId={msg.linked_entity_id}
+                                activeWorkspace={activeWorkspace}
+                                currentUserId={currentUserId}
+                                isOwn
+                              />
+                            )}
+
+                            {!isDeleted && (msg.chat_message_reactions?.length || 0) > 0 && (
+                              <div className="flex flex-wrap gap-1 mt-1 justify-end">
+                                {Object.entries(
+                                  (msg.chat_message_reactions || []).reduce((acc: any, curr) => {
+                                    acc[curr.emoji] = (acc[curr.emoji] || 0) + 1;
+                                    return acc;
+                                  }, {})
+                                ).map(([emoji, count]: [string, any]) => {
+                                  const didReact = msg.chat_message_reactions?.some(r => r.user_id === (currentUserId || profile?.id) && r.emoji === emoji);
+                                  return (
+                                    <button type="button"
+                                      key={emoji}
+                                      onClick={() => handleAddReaction(msg.id, emoji)}
+                                      className={`px-1.5 py-0.5 rounded-full border text-[10px] flex items-center gap-1 transition-all select-none ${didReact ? 'bg-[#F4F1FE] border-[#E5DEFC] text-[#7C6AF2] dark:bg-indigo-950/50 dark:border-indigo-800 dark:text-indigo-300' : 'bg-white border-black/10 text-[#666D7C] dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300'}`}
+                                    >
+                                      <span>{emoji}</span>
+                                      <span className="font-semibold text-[9px]">{count}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
                         </div>
-                      </div>
+                      </React.Fragment>
                     );
                   } else {
                     const senderDisplayName = getMessageSenderName(msg);
                     return (
-                      <div id={`msg-${msg.id}`} key={msg.id} className="flex items-end gap-2 px-4 py-1 group justify-start">
-                        {/* Avatar */}
-                        <div 
-                          onClick={() => msg.sender_id && handleOpenDirectMessage(msg.sender_id)}
-                          className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold flex items-center justify-center text-xs shrink-0 overflow-hidden select-none cursor-pointer hover:opacity-80 self-end"
-                          title={`Chat with ${senderDisplayName}`}
-                        >
-                          {msg.sender?.avatar_url ? (
-                            <img src={msg.sender.avatar_url} alt="avatar" className="w-full h-full object-cover" />
-                          ) : (
-                            getInitials(senderDisplayName)
-                          )}
-                        </div>
-
-                        {/* Msg Details */}
-                        <div className="flex flex-col items-start max-w-[72%]">
-                          {parentMsg && (
-                            <div 
-                              onClick={() => {
-                                const el = document.getElementById(`msg-${parentMsg.id}`);
-                                el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                              }}
-                              className="mb-1 flex items-center gap-1.5 text-[11px] text-[#666D7C] dark:text-slate-400 bg-[#F4F5F7] dark:bg-slate-800/80 px-2.5 py-1 rounded-lg border-l-2 border-[#7C6AF2] max-w-full cursor-pointer hover:bg-[#EAECEF] transition-colors"
-                            >
-                              <CornerUpLeft size={10} className="text-[#7C6AF2] shrink-0" />
-                              <span className="font-semibold text-[#7C6AF2] dark:text-[#7C6AF2] shrink-0">{getMessageSenderName(parentMsg)}:</span>
-                              <span className="truncate text-slate-500">{parentMsg.content}</span>
-                            </div>
-                          )}
-
-                          <div className="flex items-baseline gap-1.5 mb-0.5">
-                            <span 
+                      <React.Fragment key={msg.id}>
+                        {dateDividerNode}
+                        <div id={`msg-${msg.id}`} className="flex items-end gap-2 px-2.5 sm:px-4 py-0.5 group justify-start">
+                          {activeChannel.channel_type !== 'private' && (
+                            <div
                               onClick={() => msg.sender_id && handleOpenDirectMessage(msg.sender_id)}
-                              className="font-bold text-xs text-slate-900 dark:text-white cursor-pointer hover:text-[#7C6AF2] dark:hover:text-[#7C6AF2]"
+                              className="w-7 h-7 rounded-full bg-white dark:bg-slate-900 text-[#7C6AF2] dark:text-indigo-300 font-bold flex items-center justify-center text-[11px] shrink-0 overflow-hidden select-none cursor-pointer shadow-xs self-start mt-0.5"
                               title={`Chat with ${senderDisplayName}`}
                             >
-                              {senderDisplayName}
-                            </span>
-                            <span className="text-[10px] text-slate-400">
-                              {safeFormatDistanceToNow(msg.created_at)}
-                            </span>
-                            {msg.edited_at && !isDeleted && (
-                              <span className="text-[9px] text-slate-400 italic">edited</span>
-                            )}
-                          </div>
-
-                          {/* Message Bubble */}
-                          <div className={`text-sm rounded-2xl rounded-bl-sm px-4 py-2.5 leading-relaxed bg-[#F8F9FB] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 text-[#14151A] dark:text-slate-200 ${isDeleted ? 'text-[#949BA8] italic' : ''}`}>
-                            <p className="whitespace-pre-wrap break-words">
-                              {renderMessageContent(msg.content)}
-                            </p>
-                          </div>
-
-                          {/* File attachment */}
-                          {!isDeleted && msg.message_type === 'attachment' && msg.metadata?.attachment && (
-                            <AttachmentBubble metadata={msg.metadata} isOwn={false} />
-                          )}
-
-                          {!isDeleted && msg.linked_entity_type && msg.linked_entity_id && (
-                            <EntityCard 
-                              entityType={msg.linked_entity_type} 
-                              entityId={msg.linked_entity_id} 
-                              activeWorkspace={activeWorkspace}
-                              currentUserId={currentUserId}
-                              isOwn={false}
-                            />
-                          )}
-
-                          {/* Reactions */}
-                          {!isDeleted && (msg.chat_message_reactions?.length || 0) > 0 && (
-                            <div className="flex flex-wrap gap-1 mt-1 justify-start">
-                              {Object.entries(
-                                (msg.chat_message_reactions || []).reduce((acc: any, curr) => {
-                                  acc[curr.emoji] = (acc[curr.emoji] || 0) + 1;
-                                  return acc;
-                                }, {})
-                              ).map(([emoji, count]: [string, any]) => {
-                                const didReact = msg.chat_message_reactions?.some(r => r.user_id === (currentUserId || profile?.id) && r.emoji === emoji);
-                                return (
-                                  <button type="button" 
-                                    key={emoji}
-                                    onClick={() => handleAddReaction(msg.id, emoji)}
-                                    className={`px-1.5 py-0.5 rounded-full border text-[10px] flex items-center gap-1 transition-all select-none ${didReact ? 'bg-[#F4F1FE] border-[#E5DEFC] text-[#7C6AF2] dark:bg-indigo-950/40 dark:border-indigo-800' : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300 dark:bg-slate-900 dark:border-slate-800'}`}
-                                  >
-                                    <span>{emoji}</span>
-                                    <span className="font-semibold text-[9px]">{count}</span>
-                                  </button>
-                                );
-                              })}
+                              {msg.sender?.avatar_url ? (
+                                <img src={msg.sender.avatar_url} alt="avatar" className="w-full h-full object-cover" />
+                              ) : (
+                                getInitials(senderDisplayName)
+                              )}
                             </div>
                           )}
-                        </div>
 
-                        {/* Hover Actions Bar — floats to the right of the bubble */}
-                        {!isDeleted && !editingMessageId && (
-                          <div className="hidden group-hover:flex items-center gap-1 bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-lg p-1 shadow-sm z-20 shrink-0 self-end mb-1">
-                            <button type="button" 
-                              onClick={() => setReplyingToMessage(msg)}
-                              className="p-1 text-slate-400 hover:text-[#7C6AF2] rounded hover:bg-slate-50 dark:hover:bg-slate-700"
-                              title="Reply"
-                            >
-                              <CornerUpLeft size={13} />
-                            </button>
-                            <button type="button" 
-                              onClick={() => handleDeleteMessageForMe(msg)}
-                              className="p-1 text-slate-400 hover:text-amber-600 rounded hover:bg-[#FFEDD5] dark:hover:bg-amber-950/20"
-                              title="Delete for Me"
-                            >
-                              <EyeOff size={13} />
-                            </button>
+                          <div
+                            onContextMenu={(e) => handleMessageContextMenu(e, msg, false, false, 0)}
+                            onTouchStart={(e) => handleMessageTouchStart(e, msg, false, false, 0)}
+                            onTouchMove={cancelMessageLongPress}
+                            onTouchEnd={cancelMessageLongPress}
+                            onTouchCancel={cancelMessageLongPress}
+                            className="flex flex-col items-start max-w-[82%] sm:max-w-[68%]"
+                          >
+                            <div className={`text-[13.5px] rounded-2xl rounded-tl-sm px-3.5 py-2 leading-relaxed shadow-xs bg-white dark:bg-slate-900 text-[#14151A] dark:text-slate-100 ${isDeleted ? 'text-[#666D7C] italic' : ''}`}>
+                              {showGroupSenderName && (
+                                <button
+                                  type="button"
+                                  onClick={() => msg.sender_id && handleOpenDirectMessage(msg.sender_id)}
+                                  className="block text-left font-bold text-[12px] text-[#7C6AF2] dark:text-indigo-300 hover:underline mb-0.5 cursor-pointer"
+                                >
+                                  {senderDisplayName}
+                                </button>
+                              )}
+
+                              {parentMsg && (
+                                <div
+                                  onClick={() => {
+                                    const el = document.getElementById(`msg-${parentMsg.id}`);
+                                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                  }}
+                                  className="mb-1.5 flex flex-col text-[11px] bg-[#F4F5F7] dark:bg-black/25 px-2.5 py-1.5 rounded-lg border-l-4 border-[#7C6AF2] max-w-full cursor-pointer"
+                                >
+                                  <span className="font-semibold text-[#7C6AF2] truncate">{getMessageSenderName(parentMsg)}</span>
+                                  <span className="truncate text-[#666D7C] dark:text-slate-300">{parentMsg.content}</span>
+                                </div>
+                              )}
+
+                              <p className="whitespace-pre-wrap break-words">
+                                {renderMessageContent(msg.content)}
+                              </p>
+                              <div className="flex items-center justify-end gap-1 mt-0.5 text-[10px] text-[#949BA8] dark:text-slate-400 select-none">
+                                {msg.edited_at && !isDeleted && <span className="italic">edited</span>}
+                                <span>{timeHm}</span>
+                              </div>
+                            </div>
+
+                            {!isDeleted && msg.message_type === 'attachment' && msg.metadata?.attachment && (
+                              <AttachmentBubble metadata={msg.metadata} isOwn={false} />
+                            )}
+
+                            {!isDeleted && msg.linked_entity_type && msg.linked_entity_id && (
+                              <EntityCard
+                                entityType={msg.linked_entity_type}
+                                entityId={msg.linked_entity_id}
+                                activeWorkspace={activeWorkspace}
+                                currentUserId={currentUserId}
+                                isOwn={false}
+                              />
+                            )}
+
+                            {!isDeleted && (msg.chat_message_reactions?.length || 0) > 0 && (
+                              <div className="flex flex-wrap gap-1 mt-1 justify-start">
+                                {Object.entries(
+                                  (msg.chat_message_reactions || []).reduce((acc: any, curr) => {
+                                    acc[curr.emoji] = (acc[curr.emoji] || 0) + 1;
+                                    return acc;
+                                  }, {})
+                                ).map(([emoji, count]: [string, any]) => {
+                                  const didReact = msg.chat_message_reactions?.some(r => r.user_id === (currentUserId || profile?.id) && r.emoji === emoji);
+                                  return (
+                                    <button type="button"
+                                      key={emoji}
+                                      onClick={() => handleAddReaction(msg.id, emoji)}
+                                      className={`px-1.5 py-0.5 rounded-full border text-[10px] flex items-center gap-1 transition-all select-none ${didReact ? 'bg-[#F4F1FE] border-[#E5DEFC] text-[#7C6AF2] dark:bg-indigo-950/50 dark:border-indigo-800 dark:text-indigo-300' : 'bg-white border-black/10 text-[#666D7C] dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300'}`}
+                                    >
+                                      <span>{emoji}</span>
+                                      <span className="font-semibold text-[9px]">{count}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
-                        )}
-                      </div>
+                        </div>
+                      </React.Fragment>
                     );
                   }
                 })
@@ -1818,73 +1995,75 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Chat Composer Inputs */}
-            <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 z-10 relative">
+            {/* WhatsApp-Style Chat Composer */}
+            <div className="px-3 sm:px-4 py-2.5 border-t border-black/5 dark:border-slate-800 bg-[#F4F5F7] dark:bg-slate-800 z-10 relative">
               {replyingToMessage && (
-                <div className="absolute bottom-full left-4 right-4 mb-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2 flex items-center justify-between z-30">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <CornerUpLeft size={14} className="text-[#7C6AF2] shrink-0" />
-                    <span className="text-xs font-bold text-slate-600 dark:text-slate-400">Replying to {replyingToMessage.sender?.full_name || 'User'}:</span>
-                    <span className="text-xs text-slate-500 dark:text-slate-350 truncate">{replyingToMessage.content}</span>
+                <div className="mb-2 bg-white dark:bg-slate-900 border-l-4 border-[#7C6AF2] rounded-xl px-3 py-2 flex items-center justify-between shadow-xs">
+                  <div className="min-w-0 flex-1">
+                    <span className="block text-[11px] font-bold text-[#7C6AF2] dark:text-indigo-300">
+                      {getMessageSenderName(replyingToMessage)}
+                    </span>
+                    <span className="block text-xs text-[#666D7C] dark:text-slate-300 truncate">
+                      {replyingToMessage.content}
+                    </span>
                   </div>
-                  <button type="button" 
+                  <button type="button"
                     onClick={() => setReplyingToMessage(null)}
-                    className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-400 hover:text-slate-600"
+                    className="p-1 hover:bg-[#F4F5F7] dark:hover:bg-slate-700 rounded-full text-[#666D7C] cursor-pointer"
                   >
                     <X size={14} />
                   </button>
                 </div>
               )}
               {attachedEntity && (
-                <div className="absolute bottom-full left-4 right-4 mb-2 bg-[#F4F1FE] dark:bg-slate-800 border border-indigo-150 dark:border-slate-700 rounded-xl p-3 flex items-center justify-between z-30 shadow-sm animate-in fade-in duration-200">
+                <div className="mb-2 bg-white dark:bg-slate-900 border border-[#E5DEFC] dark:border-indigo-800/60 rounded-xl p-2.5 flex items-center justify-between shadow-xs">
                   <div className="flex items-center gap-2 min-w-0">
-                    <Plus size={16} className="text-[#7C6AF2] shrink-0" />
+                    <Plus size={15} className="text-[#7C6AF2] shrink-0" />
                     <div className="text-left min-w-0">
-                      <p className="text-[10px] uppercase font-bold text-[#7C6AF2] dark:text-[#7C6AF2]">Attached {attachedEntity.type}</p>
-                      <p className="text-xs font-semibold text-slate-800 dark:text-white truncate">{attachedEntity.title}</p>
+                      <p className="text-[10px] uppercase font-bold text-[#7C6AF2]">Attached {attachedEntity.type}</p>
+                      <p className="text-xs font-semibold text-[#14151A] dark:text-white truncate">{attachedEntity.title}</p>
                     </div>
                   </div>
-                  <button 
+                  <button
                     type="button"
                     onClick={() => setAttachedEntity(null)}
-                    className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-slate-400 hover:text-slate-600"
+                    className="p-1 hover:bg-[#F4F5F7] dark:hover:bg-slate-700 rounded-full text-[#666D7C] cursor-pointer"
                   >
-                    <X size={16} />
+                    <X size={15} />
                   </button>
                 </div>
               )}
-              {/* Pending file preview */}
               {pendingFile && (
-                <div className="absolute bottom-full left-4 right-4 mb-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 flex flex-col gap-2 z-30 shadow-md animate-in fade-in duration-200">
+                <div className="mb-2 bg-white dark:bg-slate-900 border border-black/10 dark:border-slate-700 rounded-xl p-2.5 flex flex-col gap-2 shadow-xs">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3 min-w-0">
                       {pendingFile.type === 'image' ? (
-                        <img src={pendingFile.previewUrl} alt="preview" className="w-12 h-12 object-cover rounded-lg border border-slate-200 dark:border-slate-700 shrink-0" />
+                        <img src={pendingFile.previewUrl} alt="preview" className="w-11 h-11 object-cover rounded-lg border border-black/10 shrink-0" />
                       ) : (
-                        <div className="w-12 h-12 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 rounded-lg flex items-center justify-center shrink-0">
-                          <FileText size={20} className="text-rose-500" />
+                        <div className="w-11 h-11 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 rounded-lg flex items-center justify-center shrink-0">
+                          <FileText size={18} className="text-rose-500" />
                         </div>
                       )}
                       <div className="text-left min-w-0">
-                        <p className="text-xs font-bold text-slate-800 dark:text-white truncate">{pendingFile.file.name}</p>
-                        <p className="text-[10px] text-slate-400">{(pendingFile.file.size / 1024).toFixed(0)} KB · {pendingFile.type.toUpperCase()}</p>
+                        <p className="text-xs font-bold text-[#14151A] dark:text-white truncate">{pendingFile.file.name}</p>
+                        <p className="text-[10px] text-[#666D7C]">{(pendingFile.file.size / 1024).toFixed(0)} KB · {pendingFile.type.toUpperCase()}</p>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => { URL.revokeObjectURL(pendingFile.previewUrl); setPendingFile(null); }}
-                      className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-slate-400 hover:text-slate-600 shrink-0"
+                      className="p-1 hover:bg-[#F4F5F7] dark:hover:bg-slate-700 rounded-full text-[#666D7C] shrink-0 cursor-pointer"
                     >
-                      <X size={16} />
+                      <X size={15} />
                     </button>
                   </div>
                   {uploadProgressPercent !== null && (
                     <div className="w-full flex flex-col gap-1 pt-1.5 border-t border-slate-100 dark:border-slate-700">
-                      <div className="flex justify-between items-center text-[11px] font-bold text-[#7C6AF2] dark:text-[#7C6AF2]">
+                      <div className="flex justify-between items-center text-[11px] font-bold text-[#7C6AF2]">
                         <span>Uploading attachment...</span>
                         <span>{uploadProgressPercent}%</span>
                       </div>
-                      <div className="w-full h-2 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
+                      <div className="w-full h-1.5 bg-[#F4F5F7] dark:bg-slate-700 rounded-full overflow-hidden">
                         <div className="h-full bg-[#7C6AF2] rounded-full transition-all duration-150" style={{ width: `${uploadProgressPercent}%` }} />
                       </div>
                     </div>
@@ -1892,7 +2071,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                 </div>
               )}
               {showMentionDropdown && (
-                <div className="absolute bottom-full left-4 mb-2 max-h-48 w-64 overflow-y-auto bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg z-50 flex flex-col p-1">
+                <div className="absolute bottom-full left-4 mb-2 max-h-48 w-64 overflow-y-auto bg-white dark:bg-slate-900 border border-black/10 dark:border-slate-700 rounded-xl shadow-lg z-50 flex flex-col p-1">
                   {[{ id: 'all', full_name: 'all' }, ...workspaceProfiles]
                     .filter(p => p.full_name?.toLowerCase().includes(mentionQuery.toLowerCase()))
                     .map((p, idx) => (
@@ -1900,9 +2079,9 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                         key={p.id}
                         type="button"
                         onClick={() => selectMention(p)}
-                        className={`flex items-center gap-2 px-3 py-2 text-left text-xs rounded-lg font-medium transition-colors ${idx === activeMentionIndex ? 'bg-[#F4F1FE] dark:bg-indigo-950/40 text-[#7C6AF2] dark:text-[#7C6AF2]' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900'}`}
+                        className={`flex items-center gap-2 px-3 py-2 text-left text-xs rounded-lg font-medium transition-colors cursor-pointer ${idx === activeMentionIndex ? 'bg-[#F4F1FE] dark:bg-indigo-950/60 text-[#7C6AF2] dark:text-indigo-300' : 'text-[#14151A] dark:text-slate-200 hover:bg-[#F4F5F7] dark:hover:bg-slate-800'}`}
                       >
-                        <div className="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-200 flex items-center justify-center text-[10px] font-bold overflow-hidden">
+                        <div className="w-5 h-5 rounded-full bg-[#F4F5F7] dark:bg-slate-700 text-[#666D7C] dark:text-slate-200 flex items-center justify-center text-[10px] font-bold overflow-hidden">
                           {p.id === 'all' ? <Users size={12} /> : (p.avatar_url ? <img src={p.avatar_url} className="w-full h-full object-cover" /> : getInitials(p.full_name))}
                         </div>
                         <span className="truncate">{p.full_name}</span>
@@ -1913,91 +2092,95 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                   )}
                 </div>
               )}
-              <form onSubmit={handleSendMessage} className="flex flex-col gap-2">
-                <div className="relative flex items-center gap-2">
-                  <input 
-                    type="text" 
-                    value={messageInput}
-                    onChange={(e) => handleInputChange(e.target.value)}
-                    onKeyDown={handleInputKeyDown}
-                    placeholder={`Message #${activeChannel.name}... (@ to mention)`}
-                    disabled={isSending}
-                    className="flex-1 pl-4 pr-12 py-2.5 bg-[#F8F9FB] dark:bg-slate-950 border border-[#EAECEF] dark:border-slate-800 rounded-xl text-[#14151A] dark:text-white outline-none focus:border-[#7C6AF2] text-sm font-medium placeholder-[#949BA8]"
-                  />
-                  {(isSending || isUploadingFile) ? (
-                    <span className="absolute right-2 p-2"><Loader2 size={16} className="animate-spin text-[#7C6AF2]" /></span>
-                  ) : (
+
+              <form onSubmit={handleSendMessage} className="flex items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar,.7z,.txt,.csv,.json,.svg,.psd,.ai"
+                  className="hidden"
+                  onChange={handleFileSelect}
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="p-2 rounded-full text-[#666D7C] dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                  title="Attach file or image"
+                >
+                  <Paperclip size={18} />
+                </button>
+
+                {!isWidget && (
+                  <>
                     <button
-                      type="submit"
-                      disabled={isSending || isUploadingFile || (!messageInput.trim() && !attachedEntity && !pendingFile)}
-                      className="absolute right-1.5 p-2 bg-[#18181B] hover:bg-[#27272A] text-white rounded-lg transition-colors disabled:opacity-40 cursor-pointer"
+                      type="button"
+                      onClick={() => {
+                        setAttachEntityId('');
+                        setShowAttachModal(true);
+                      }}
+                      className="p-2 rounded-full text-[#666D7C] dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                      title="Attach Campaign, Media Program, or Task"
                     >
-                      <Send size={15} />
+                      <Briefcase size={17} />
                     </button>
-                  )}
-                </div>
-                
-                <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar,.7z,.txt,.csv,.json,.svg,.psd,.ai"
-                    className="hidden"
-                    onChange={handleFileSelect}
-                  />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMeetingContextType(activeChannel?.context_type || 'workspace');
+                        setMeetingContextId(activeChannel?.context_id || '');
+                        setShowMeetingModal(true);
+                      }}
+                      className="p-2 rounded-full text-[#666D7C] dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                      title="Schedule a meeting"
+                    >
+                      <Video size={17} />
+                    </button>
+                  </>
+                )}
+
+                <input
+                  type="text"
+                  value={messageInput}
+                  onChange={(e) => handleInputChange(e.target.value)}
+                  onKeyDown={handleInputKeyDown}
+                  placeholder={`Message ${getChannelDisplayTitle(activeChannel)}...`}
+                  disabled={isSending}
+                  className="flex-1 min-w-0 px-4 py-2.5 bg-[#F4F5F7] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-full text-[#14151A] dark:text-white outline-none text-[13.5px] placeholder-[#949BA8] dark:placeholder-slate-400 shadow-xs"
+                />
+
+                {(isSending || isUploadingFile) ? (
+                  <span className="w-10 h-10 rounded-full bg-[#F4F1FE] dark:bg-indigo-950/60 flex items-center justify-center shrink-0">
+                    <Loader2 size={17} className="animate-spin text-[#7C6AF2] dark:text-indigo-300" />
+                  </span>
+                ) : (
                   <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex items-center gap-1.5 px-2.5 py-1 bg-[#F8F9FB] hover:bg-[#F4F5F7] border border-[#EAECEF] dark:bg-slate-800 dark:border-slate-700 text-[#666D7C] hover:text-[#14151A] dark:text-slate-300 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
-                    title="Attach image or PDF"
+                    type="submit"
+                    disabled={isSending || isUploadingFile || (!messageInput.trim() && !attachedEntity && !pendingFile)}
+                    className="w-10 h-10 rounded-full bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white flex items-center justify-center transition-colors disabled:opacity-40 cursor-pointer shrink-0 shadow-xs"
+                    aria-label="Send message"
                   >
-                    <Paperclip size={12} /> {!isWidget && 'File'}
+                    <Send size={16} />
                   </button>
-                  
-                  {!isWidget && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAttachEntityId('');
-                          setShowAttachModal(true);
-                        }}
-                        className="flex items-center gap-1.5 px-2.5 py-1 bg-[#F8F9FB] hover:bg-[#F4F5F7] border border-[#EAECEF] dark:bg-slate-800 dark:border-slate-700 text-[#666D7C] hover:text-[#14151A] dark:text-slate-300 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
-                        title="Attach Campaign, Media Program, or Task"
-                      >
-                        <Plus size={12} /> Attach Item
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMeetingContextType(activeChannel?.context_type || 'workspace');
-                          setMeetingContextId(activeChannel?.context_id || '');
-                          setShowMeetingModal(true);
-                        }}
-                        className="flex items-center gap-1.5 px-2.5 py-1 bg-[#F4F1FE] hover:bg-[#ECE8FD] border border-[#E5DEFC] dark:bg-indigo-950/30 dark:border-indigo-900/40 text-[#7C6AF2] rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
-                        title="Schedule a meeting"
-                      >
-                        <Video size={12} /> Schedule Meeting
-                      </button>
-                    </>
-                  )}
-                </div>
+                )}
               </form>
             </div>
           </>
         ) : (
-          <div className="h-full flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 p-6 text-center">
-            <button type="button" 
-              onClick={() => setIsMobileSidebarOpen(true)}
-              className="md:hidden mb-6 p-3 bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
-            >
-              <Menu size={24} />
-            </button>
-            <div className="w-16 h-16 bg-slate-100 dark:bg-slate-900 rounded-full flex items-center justify-center mb-4">
-              <MessageSquare size={32} className="text-slate-400" />
+          <div className="h-full flex flex-col items-center justify-center bg-[#F8F9FB] dark:bg-slate-950 text-[#666D7C] dark:text-slate-300 p-6 text-center">
+            <div className="w-16 h-16 bg-[#F4F5F7] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-full flex items-center justify-center mb-4 shadow-xs text-[#7C6AF2] dark:text-indigo-300">
+              <MessageSquare size={30} />
             </div>
-            <h3 className="text-xl font-bold text-slate-800 dark:text-slate-200">No Channel Selected</h3>
-            <p className="text-sm mt-1">Select a workspace, campaign, or team channel to begin chatting.</p>
+            <h3 className="text-lg font-bold text-[#14151A] dark:text-white">Team Chat</h3>
+            <p className="text-sm mt-1 max-w-xs text-[#666D7C] dark:text-slate-400">
+              Select a person or group from the left list, or start a new direct chat.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowNewDmModal(true)}
+              className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <MessageSquarePlus size={15} /> Start New Chat
+            </button>
           </div>
         )}
       </main>
@@ -2342,6 +2525,14 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                       value={attachEntityId}
                       onChange={(e) => setAttachEntityId(e.target.value)}
                       required
+                      searchable
+                      searchPlaceholder={
+                        attachType === 'campaign'
+                          ? 'Search campaign...'
+                          : attachType === 'media_program'
+                            ? 'Search media program...'
+                            : 'Search task / assignment...'
+                      }
                       className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-semibold outline-none text-slate-800 dark:text-white"
                     >
                       <option value="">Choose item...</option>
@@ -2703,9 +2894,45 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
         </div>
       )}
 
+      {/* WhatsApp-Style Message Context Menu (Right-Click / Long-Press) */}
+      {messageContextMenu && (
+        <ChatMessageContextMenu
+          menu={messageContextMenu}
+          onClose={() => setMessageContextMenu(null)}
+          onReact={handleAddReaction}
+          onReply={setReplyingToMessage}
+          onCopy={async (content) => {
+            try {
+              await navigator.clipboard.writeText(content);
+              showToast.success('Message copied');
+            } catch {
+              showToast.error('Failed to copy message');
+            }
+          }}
+          onEdit={(msg) => {
+            setEditingMessageId(msg.id);
+            setEditInput(msg.content);
+          }}
+          onRemoveAttachment={handleRemoveAttachment}
+          onDeleteForMe={handleDeleteMessageForMe}
+          onDeleteForEveryone={handleDeleteMessage}
+        />
+      )}
+
       {/* Global click to close context menu */}
-      {contextMenu && (
-        <div className="fixed inset-0 z-[9998]" onClick={() => setContextMenu(null)} onContextMenu={(e) => { e.preventDefault(); setContextMenu(null); }} />
+      {(contextMenu || messageContextMenu) && (
+        <div
+          className="fixed inset-0 z-[9998]"
+          onClick={() => {
+            setContextMenu(null);
+            setMessageContextMenu(null);
+          }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setContextMenu(null);
+            setMessageContextMenu(null);
+          }}
+        />
       )}
 
       {/* Clear Chat Confirm Dialog */}
@@ -2718,6 +2945,67 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
         onCancel={() => setIsClearChatModalOpen(false)}
       />
 
+      {/* New Direct Chat Modal */}
+      {showNewDmModal && (
+        <div
+          className="fixed inset-0 z-[120] bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowNewDmModal(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-700 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 bg-[#18181B] dark:bg-slate-950 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <MessageSquarePlus size={16} />
+                <h3 className="text-sm font-bold">Start Direct Chat</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowNewDmModal(false)}
+                className="p-1 rounded-full hover:bg-white/15 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="max-h-72 overflow-y-auto divide-y divide-[#EAECEF] dark:divide-slate-800">
+              {workspaceProfiles
+                .filter((p) => p.id && p.id !== (currentUserId || profile?.id))
+                .map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setShowNewDmModal(false);
+                      void handleOpenDirectMessage(p.id);
+                    }}
+                    className="w-full px-4 py-2.5 flex items-center gap-3 hover:bg-[#F8F9FB] dark:hover:bg-slate-800/60 transition-colors cursor-pointer text-left"
+                  >
+                    <div className="w-9 h-9 rounded-full overflow-hidden bg-[#ECE8FD] text-[#7C6AF2] dark:bg-indigo-950/60 dark:text-indigo-300 flex items-center justify-center font-bold text-xs shrink-0">
+                      {p.avatar_url ? (
+                        <img src={p.avatar_url} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        getInitials(p.full_name || p.email || 'U')
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13.5px] font-semibold text-[#14151A] dark:text-white truncate">
+                        {p.full_name || p.email}
+                      </p>
+                      {p.email && (
+                        <p className="text-[11px] text-[#666D7C] dark:text-slate-400 truncate">{p.email}</p>
+                      )}
+                    </div>
+                  </button>
+                ))}
+              {workspaceProfiles.filter((p) => p.id && p.id !== (currentUserId || profile?.id)).length === 0 && (
+                <p className="px-4 py-8 text-center text-xs text-[#666D7C]">No teammates available yet.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Generic Confirm Dialog */}
       <ConfirmDialog 
         open={genericConfirm.open}
@@ -2729,493 +3017,5 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
       />
       </div>
     </div>
-  );
-}
-
-
-
-function safeFormat(dateStr: any, formatStr: string, fallback = 'No date') {
-  if (!dateStr) return fallback;
-  try {
-    const d = typeof dateStr === 'string' ? parseISO(dateStr) : new Date(dateStr);
-    if (isNaN(d.getTime())) return fallback;
-    return format(d, formatStr);
-  } catch (e) {
-    return fallback;
-  }
-}
-
-function safeFormatDistanceToNow(dateStr: any, fallback = 'some time ago') {
-  if (!dateStr) return fallback;
-  try {
-    const d = typeof dateStr === 'string' ? parseISO(dateStr) : new Date(dateStr);
-    if (isNaN(d.getTime())) return fallback;
-    return formatDistanceToNow(d, { addSuffix: true });
-  } catch (e) {
-    return fallback;
-  }
-}
-
-function safeDifferenceInSeconds(dateStr: any, fallback = 999999) {
-  if (!dateStr) return fallback;
-  try {
-    const d = typeof dateStr === 'string' ? parseISO(dateStr) : new Date(dateStr);
-    if (isNaN(d.getTime())) return fallback;
-    return differenceInSeconds(new Date(), d);
-  } catch (e) {
-    return fallback;
-  }
-}
-
-// ─── Attachment Bubble Component ─────────────────────────────────────────────
-interface AttachmentBubbleProps {
-  metadata: any;
-  isOwn: boolean;
-}
-function AttachmentBubble({ metadata, isOwn }: AttachmentBubbleProps) {
-  const [lightbox, setLightbox] = React.useState(false);
-  const att = metadata?.attachment;
-  if (!att) return null;
-
-  const isImage = att.attachmentType === 'image' || att.mimeType?.startsWith('image/');
-  const fileSize = att.size ? `${(att.size / 1024).toFixed(0)} KB` : '';
-
-  if (isImage) {
-    return (
-      <>
-        <div
-          className={`mt-2 rounded-2xl overflow-hidden border max-w-xs cursor-zoom-in shadow-sm ${
-            isOwn ? 'border-[#D5CCF8]/60' : 'border-slate-200 dark:border-slate-700'
-          }`}
-          onClick={() => setLightbox(true)}
-          title="Click to expand"
-        >
-          <img
-            src={att.url}
-            alt={att.name || 'Image'}
-            className="w-full max-h-56 object-cover block"
-            onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-          />
-          <div className={`px-3 py-1.5 flex items-center gap-1.5 text-[10px] font-medium ${
-            isOwn ? 'bg-indigo-700/40 text-indigo-100' : 'bg-slate-50 dark:bg-slate-800 text-slate-500'
-          }`}>
-            <Image size={10} />
-            <span className="truncate max-w-[180px]">{att.name}</span>
-            {fileSize && <span className="shrink-0 opacity-70">· {fileSize}</span>}
-          </div>
-        </div>
-        {/* Lightbox */}
-        {lightbox && (
-          <div
-            className="fixed inset-0 bg-black/80 z-[200] flex items-center justify-center p-4 cursor-zoom-out"
-            onClick={() => setLightbox(false)}
-          >
-            <div className="relative max-w-4xl max-h-[90vh] w-full" onClick={e => e.stopPropagation()}>
-              <img src={att.url} alt={att.name} className="w-full h-full object-contain rounded-xl shadow-2xl" />
-              <div className="absolute top-3 right-3 flex gap-2">
-                <a
-                  href={att.url}
-                  download={att.name}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="p-2 bg-white/20 hover:bg-white/30 text-white rounded-lg backdrop-blur-sm"
-                  title="Download"
-                >
-                  <Download size={16} />
-                </a>
-                <button type="button" onClick={() => setLightbox(false)} className="p-2 bg-white/20 hover:bg-white/30 text-white rounded-lg backdrop-blur-sm">
-                  <X size={16} />
-                </button>
-              </div>
-              <p className="text-center text-white/60 text-xs mt-2">{att.name} {fileSize && `· ${fileSize}`}</p>
-            </div>
-          </div>
-        )}
-      </>
-    );
-  }
-
-  // PDF card
-  return (
-    <div className={`mt-2 rounded-2xl overflow-hidden border max-w-xs ${
-      isOwn
-        ? 'bg-indigo-700/40 border-indigo-400/30 text-indigo-50'
-        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white'
-    }`}>
-      <div className="px-4 py-3 flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 flex items-center justify-center shrink-0">
-          <FileText size={18} className="text-rose-500" />
-        </div>
-        <div className="min-w-0">
-          <p className="text-xs font-bold truncate max-w-[160px]">{att.name || 'Document'}</p>
-          <p className="text-[10px] opacity-60 mt-0.5">{fileSize} · PDF</p>
-        </div>
-      </div>
-      <div className={`px-4 py-2 border-t ${
-        isOwn ? 'border-[#7C6AF2]/30' : 'border-slate-100 dark:border-slate-700'
-      }`}>
-        <a
-          href={att.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          download={att.name}
-          className={`flex items-center gap-1.5 text-[11px] font-bold transition-colors ${
-            isOwn ? 'text-indigo-200 hover:text-white' : 'text-[#7C6AF2] dark:text-[#7C6AF2] hover:text-[#7C6AF2]'
-          }`}
-        >
-          <Download size={12} /> Download / Open
-        </a>
-      </div>
-    </div>
-  );
-}
-
-
-interface EntityCardProps {
-  entityType: string;
-  entityId: string;
-  activeWorkspace: any;
-  currentUserId: string | null;
-  isOwn?: boolean;
-}
-
-function EntityCard({ entityType, entityId, activeWorkspace, currentUserId, isOwn = false }: EntityCardProps) {
-  const cardBg = isOwn
-    ? 'bg-[#F4F1FE] dark:bg-indigo-950/30 border-[#E5DEFC] dark:border-indigo-800/50'
-    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800';
-  const cardText = isOwn ? 'text-[#14151A] dark:text-indigo-100' : 'text-slate-900 dark:text-white';
-  const dividerColor = isOwn ? 'border-[#EAE6FE] dark:border-indigo-900/50' : 'border-slate-100 dark:border-slate-800';
-  const { setSelectedTask } = useAppStore();
-  const [isLoading, setIsLoading] = useState(true);
-  const [entity, setEntity] = useState<any>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [rsvpStatus, setRsvpStatus] = useState<string>('pending');
-  const [participantCount, setParticipantCount] = useState(0);
-
-  const loadEntity = async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const data = await chatContextService.getMessageLinkedEntity(entityType, entityId);
-      if (!data) {
-        setError('You do not have access to this item.');
-        setEntity(null);
-      } else {
-        setEntity(data);
-        if (entityType === 'meeting') {
-          const meetingData = await meetingService.getMeeting(entityId);
-          if (meetingData) {
-            setEntity(meetingData);
-            setParticipantCount(meetingData.participants?.length || 0);
-            const selfPart = meetingData.participants?.find(p => p.user_id === currentUserId);
-            setRsvpStatus(selfPart?.response_status || 'pending');
-          }
-        }
-      }
-    } catch (err) {
-      console.error(err);
-      setError('You do not have access to this item.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadEntity();
-  }, [entityType, entityId, currentUserId]);
-
-  const handleRSVP = async (response: 'accepted' | 'tentative' | 'declined') => {
-    try {
-      await meetingService.updateParticipantResponse(entityId, response);
-      showToast.success(`RSVP updated to ${response}`);
-      loadEntity();
-    } catch (err) {
-      console.error(err);
-      showToast.error('Failed to update RSVP.');
-    }
-  };
-
-  if (isLoading) {
-    return (
-      <div className="mt-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 flex items-center justify-center w-full max-w-[260px]">
-        <Loader2 size={14} className="animate-spin text-[#7C6AF2] mr-2" />
-        <span className="text-xs text-slate-500">Loading details...</span>
-      </div>
-    );
-  }
-
-  if (error || !entity) {
-    return (
-      <div className="mt-2 bg-rose-50 dark:bg-rose-950/20 border border-rose-150 dark:border-rose-900/40 rounded-xl p-3 flex items-center gap-2 text-rose-700 dark:text-rose-400 w-full max-w-[260px]">
-        <AlertTriangle size={14} className="shrink-0" />
-        <span className="text-xs font-medium">{error || 'Item is unavailable.'}</span>
-      </div>
-    );
-  }
-
-  const getStatusColor = (status: string) => {
-    switch (status?.toLowerCase()) {
-      case 'published':
-      case 'approved':
-      case 'completed':
-        return 'bg-emerald-100 text-emerald-850 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/40';
-      case 'planning':
-      case 'idea':
-        return 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-350 border border-slate-200 dark:border-slate-700';
-      default:
-        return 'bg-amber-100 text-amber-850 dark:bg-amber-950/40 dark:text-amber-400 border border-[#FED7AA] dark:border-amber-900/40';
-    }
-  };
-
-  if (entityType === 'campaign') {
-    return (
-      <div className={`mt-2 border rounded-2xl p-4 shadow-sm text-left max-w-sm ${cardBg} ${cardText}`}>
-        <div className="flex items-center gap-2 mb-2">
-          <Briefcase size={16} className="text-[#7C6AF2] shrink-0" />
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Campaign</span>
-        </div>
-        <h4 className="font-bold text-sm truncate mb-1.5 text-slate-950 dark:text-white">{entity.name}</h4>
-        <div className="flex flex-wrap gap-2 mb-3">
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${getStatusColor(entity.status)}`}>
-            {entity.status}
-          </span>
-          {entity.health && (
-            <span className="px-2 py-0.5 rounded-full text-[10px] bg-[#F4F1FE] text-[#7C6AF2] dark:bg-indigo-950/30 dark:text-[#7C6AF2] font-semibold border border-[#EAE6FE] dark:border-indigo-900/35">
-              {entity.health}
-            </span>
-          )}
-        </div>
-        
-        {entity.progress !== undefined && (
-          <div className="mb-3">
-            <div className="flex justify-between text-[10px] text-slate-400 mb-1 font-semibold">
-              <span>Progress</span>
-              <span>{Math.round(entity.progress)}%</span>
-            </div>
-            <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-              <div className="bg-indigo-650 h-full rounded-full transition-all duration-350" style={{ width: `${entity.progress}%` }} />
-            </div>
-          </div>
-        )}
-
-        <div className={`flex justify-between items-center text-[10px] text-slate-400 font-medium pt-2 border-t ${dividerColor}`}>
-          <span>Due: {safeFormat(entity.due_date, 'PP')}</span>
-          <a 
-            href={`/projects/${entity.id}`}
-            className="px-2.5 py-1 bg-[#F4F1FE] text-indigo-650 hover:bg-[#ECE8FD] dark:bg-indigo-950/40 dark:text-[#7C6AF2] dark:hover:bg-indigo-900/40 rounded-lg text-[10px] font-bold transition-all flex items-center gap-1 border border-[#EAE6FE] dark:border-indigo-900/20"
-          >
-            Open <ExternalLink size={10} />
-          </a>
-        </div>
-      </div>
-    );
-  }
-
-  if (entityType === 'media_program') {
-    return (
-      <div className={`mt-2 border rounded-2xl p-4 shadow-sm text-left max-w-sm ${cardBg} ${cardText}`}>
-        <div className="flex items-center gap-2 mb-2">
-          <Calendar size={16} className="text-violet-500 shrink-0" />
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Media Program</span>
-        </div>
-        <h4 className="font-bold text-sm truncate mb-1.5 text-slate-950 dark:text-white">{entity.name}</h4>
-        <div className="flex gap-2 mb-3">
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${getStatusColor(entity.status)}`}>
-            {entity.status}
-          </span>
-          {entity.health && (
-            <span className="px-2 py-0.5 rounded-full text-[10px] bg-[#F4F1FE] text-[#7C6AF2] dark:bg-indigo-950/30 dark:text-[#7C6AF2] font-semibold border border-[#EAE6FE] dark:border-indigo-900/35">
-              {entity.health}
-            </span>
-          )}
-        </div>
-
-        {entity.progress !== undefined && (
-          <div className="mb-3">
-            <div className="flex justify-between text-[10px] text-slate-400 mb-1 font-semibold">
-              <span>Progress</span>
-              <span>{Math.round(entity.progress)}%</span>
-            </div>
-            <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-              <div className="bg-indigo-650 h-full rounded-full transition-all duration-350" style={{ width: `${entity.progress}%` }} />
-            </div>
-          </div>
-        )}
-
-        <div className={`flex justify-between items-center text-[10px] text-slate-400 font-medium pt-2 border-t ${dividerColor}`}>
-          <span>Due: {safeFormat(entity.due_date, 'PP')}</span>
-          <a 
-            href="/portfolios"
-            className="px-2.5 py-1 bg-[#F4F1FE] text-indigo-650 hover:bg-[#ECE8FD] dark:bg-indigo-950/40 dark:text-[#7C6AF2] dark:hover:bg-indigo-900/40 rounded-lg text-[10px] font-bold transition-all flex items-center gap-1 border border-[#EAE6FE] dark:border-indigo-900/20"
-          >
-            Open <ExternalLink size={10} />
-          </a>
-        </div>
-      </div>
-    );
-  }
-
-  if (entityType === 'task') {
-    return (
-      <div className={`mt-2 border rounded-2xl p-4 shadow-sm text-left max-w-sm ${cardBg} ${cardText}`}>
-        <div className="flex items-center gap-2 mb-2">
-          <CheckCircle size={16} className="text-emerald-500 shrink-0" />
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Task / Assignment</span>
-        </div>
-        <h4 className="font-bold text-sm truncate mb-1.5 text-slate-950 dark:text-white">{entity.title}</h4>
-        <div className="flex gap-2 mb-3">
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${getStatusColor(entity.status)}`}>
-            {entity.status}
-          </span>
-          {entity.priority && (
-            <span className="px-2 py-0.5 rounded-full text-[10px] bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400 font-semibold border border-red-100 dark:border-red-900/35">
-              {entity.priority}
-            </span>
-          )}
-        </div>
-
-        <div className={`flex justify-between items-center text-[10px] text-slate-400 font-medium pt-2 border-t ${dividerColor}`}>
-          <span>Due: {safeFormat(entity.due_date, 'PP')}</span>
-          <button 
-            type="button"
-            onClick={() => setSelectedTask(entity.id)}
-            className="px-2.5 py-1 bg-[#F4F1FE] text-indigo-650 hover:bg-[#ECE8FD] dark:bg-indigo-950/40 dark:text-[#7C6AF2] dark:hover:bg-indigo-900/40 rounded-lg text-[10px] font-bold transition-all flex items-center gap-1 border border-[#EAE6FE] dark:border-indigo-900/20 cursor-pointer"
-          >
-            Open <ExternalLink size={10} />
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (entityType === 'meeting') {
-    const isCancelled = entity.status === 'cancelled';
-    return (
-      <div className={`mt-2 border rounded-2xl p-4 shadow-sm text-left max-w-sm ${cardBg} ${cardText}`}>
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2">
-            <Video size={16} className={`${isCancelled ? 'text-slate-400' : 'text-purple-500'} shrink-0`} />
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Meeting</span>
-          </div>
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${isCancelled ? 'bg-red-50 text-red-700 border border-red-200 dark:bg-red-950/30 dark:text-red-400' : 'bg-purple-50 text-purple-700 border border-purple-100 dark:bg-purple-950/30 dark:text-purple-400'}`}>
-            {entity.status}
-          </span>
-        </div>
-        <h4 className={`font-bold text-sm truncate mb-2 text-slate-950 dark:text-white ${isCancelled ? 'line-through text-slate-500' : ''}`}>{entity.title}</h4>
-        
-        <div className="space-y-1.5 mb-4 text-xs font-medium text-slate-600 dark:text-slate-350">
-          <div className="flex items-center gap-1.5">
-            <Clock size={13} className="text-slate-400 shrink-0" />
-            <span>
-              {safeFormat(entity.start_time, 'PPp')}
-            </span>
-          </div>
-          {entity.location && (
-            <div className="flex items-center gap-1.5">
-              <MapPin size={13} className="text-slate-400 shrink-0" />
-              <span className="truncate">{entity.location}</span>
-            </div>
-          )}
-          {entity.agenda && (
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/50 p-2 rounded-lg border border-slate-100 dark:border-slate-800 mt-2 italic">
-              Agenda: {entity.agenda}
-            </p>
-          )}
-        </div>
-
-        {!isCancelled && (
-          <div className={`space-y-3 pt-3 border-t ${dividerColor}`}>
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
-              <span>Attending?</span>
-              <span className="text-[10px] text-slate-400 font-semibold">{participantCount} guest{participantCount !== 1 ? 's' : ''}</span>
-            </div>
-            
-            <div className="grid grid-cols-3 gap-1">
-              <button
-                type="button"
-                onClick={() => handleRSVP('accepted')}
-                className={`py-1 text-[10px] font-bold rounded-lg border transition-all cursor-pointer ${rsvpStatus === 'accepted' ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300'}`}
-              >
-                Accept
-              </button>
-              <button
-                type="button"
-                onClick={() => handleRSVP('tentative')}
-                className={`py-1 text-[10px] font-bold rounded-lg border transition-all cursor-pointer ${rsvpStatus === 'tentative' ? 'bg-[#F59E0B] border-[#F59E0B] text-white' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300'}`}
-              >
-                Maybe
-              </button>
-              <button
-                type="button"
-                onClick={() => handleRSVP('declined')}
-                className={`py-1 text-[10px] font-bold rounded-lg border transition-all cursor-pointer ${rsvpStatus === 'declined' ? 'bg-rose-600 border-rose-600 text-white shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300'}`}
-              >
-                Decline
-              </button>
-            </div>
-          </div>
-        )}
-
-        {entity.meeting_url && !isCancelled && (
-          <div className="mt-3">
-            <a 
-              href={entity.meeting_url} 
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="w-full py-2 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer"
-            >
-              Join <ExternalLink size={12} />
-            </a>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  return null;
-}
-
-
-interface ChannelItemProps {
-  key?: string;
-  chan: ChatChannel;
-  isActive: boolean;
-  onClick: () => void;
-  onContextMenu?: (e: React.MouseEvent) => void;
-}
-
-function ChannelItem({ chan, isActive, onClick, onContextMenu }: ChannelItemProps) {
-  const getIcon = (type: string) => {
-    switch (type) {
-      case 'campaign': return Briefcase;
-      case 'team': return Shield;
-      case 'private': return Lock;
-      default: return Hash;
-    }
-  };
-
-  return (
-    <button type="button"
-      onClick={onClick}
-      onContextMenu={onContextMenu}
-      className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[13px] transition-colors group cursor-pointer ${
-        isActive 
-          ? 'bg-[#F4F5F7] text-[#14151A] dark:bg-slate-800 dark:text-white font-semibold' 
-          : 'text-[#666D7C] dark:text-slate-400 hover:bg-[#F8F9FB] dark:hover:bg-slate-800/60 hover:text-[#14151A] dark:hover:text-slate-200'
-      }`}
-    >
-      <div className="flex items-center gap-2 truncate">
-        {React.createElement(getIcon(chan.channel_type), { 
-          size: 14, 
-          className: isActive ? 'text-[#14151A] dark:text-white' : 'text-[#949BA8] group-hover:text-[#666D7C]' 
-        })}
-        <span className="truncate">{chan.name}</span>
-      </div>
-      {chan.unreads && chan.unreads > 0 ? (
-        <span className="bg-[#18181B] text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-          {chan.unreads}
-        </span>
-      ) : null}
-    </button>
   );
 }

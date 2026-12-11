@@ -40,19 +40,32 @@ export function AppLayout() {
     void resumeAiChatJobIfNeeded(workspace.id, profile.id);
   }, [workspace?.id, profile?.id, profile?.full_name, workspace?.name]);
 
+  const isChatWidgetOpenRef = React.useRef(isChatWidgetOpen);
   React.useEffect(() => {
-    if (!workspace?.id || !profile?.id) return;
+    isChatWidgetOpenRef.current = isChatWidgetOpen;
+  }, [isChatWidgetOpen]);
+
+  const pathnameRef = React.useRef(location.pathname);
+  React.useEffect(() => {
+    pathnameRef.current = location.pathname;
     if (location.pathname === '/chat') {
       setChatUnreadCount(0);
-      return;
     }
+  }, [location.pathname]);
+
+  React.useEffect(() => {
+    if (!workspace?.id || !profile?.id) return;
 
     const channel = chatService.subscribeToAllWorkspaceMessages(
       workspace.id,
       profile.id,
       (msg) => {
         if (msg.sender_id === profile.id || msg.message_type === 'system') return;
-        if (!isChatWidgetOpen) {
+        if (pathnameRef.current === '/chat') {
+          setChatUnreadCount(0);
+          return;
+        }
+        if (!isChatWidgetOpenRef.current) {
           setChatUnreadCount((current) => current + 1);
         }
       }
@@ -61,13 +74,21 @@ export function AppLayout() {
     return () => {
       channel?.unsubscribe();
     };
-  }, [workspace?.id, profile?.id, location.pathname, isChatWidgetOpen]);
+  }, [workspace?.id, profile?.id]);
 
-  // Fetch the drawer after first paint so opening a task is instant, without delaying the initial load.
+  // Prefetch TaskDetailDrawer only on task-centric routes so non-task routes (Chat, Reports, Settings, Social) stay lean.
   React.useEffect(() => {
+    const p = location.pathname;
+    const isTaskRoute =
+      p === '/' ||
+      p === '/dashboard' ||
+      p === '/my-tasks' ||
+      p === '/inbox' ||
+      p.startsWith('/projects');
+    if (!isTaskRoute) return;
     const timer = window.setTimeout(() => { void loadTaskDetailDrawer().catch(() => {}); }, 4000);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [location.pathname]);
 
   const handleOpenChatWidget = React.useCallback(() => {
     if (location.pathname === '/chat') {

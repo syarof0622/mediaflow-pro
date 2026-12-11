@@ -104,14 +104,64 @@ function mfp_bearer_token(): string {
     return trim($matches[1]);
 }
 
+function mfp_jwt_expiry(string $token): int {
+    $parts = explode('.', $token);
+    if (count($parts) !== 3) return time() + 45;
+    $b64 = strtr($parts[1], '-_', '+/');
+    $pad = strlen($b64) % 4;
+    if ($pad > 0) $b64 .= str_repeat('=', 4 - $pad);
+    $decoded = json_decode((string) base64_decode($b64, true), true);
+    $exp = is_array($decoded) ? (int) ($decoded['exp'] ?? 0) : 0;
+    return $exp > 0 ? $exp : (time() + 45);
+}
+
+function mfp_auth_cache_dir(): string {
+    $dir = dirname(__DIR__) . '/cache/auth-session';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0750, true);
+    }
+    return $dir;
+}
+
+function mfp_auth_cache_get(string $key): ?array {
+    $path = mfp_auth_cache_dir() . '/' . hash('sha256', $key) . '.json';
+    if (!is_file($path)) return null;
+    $raw = @file_get_contents($path);
+    if (!is_string($raw) || $raw === '') return null;
+    $data = json_decode($raw, true);
+    if (!is_array($data) || (int) ($data['expires_at'] ?? 0) <= time()) {
+        @unlink($path);
+        return null;
+    }
+    return is_array($data['payload'] ?? null) ? $data['payload'] : null;
+}
+
+function mfp_auth_cache_set(string $key, array $payload, int $ttlSeconds, ?int $hardExpiry = null): void {
+    $exp = time() + max(1, $ttlSeconds);
+    if ($hardExpiry !== null) {
+        $exp = min($exp, $hardExpiry);
+    }
+    if ($exp <= time()) return;
+    $path = mfp_auth_cache_dir() . '/' . hash('sha256', $key) . '.json';
+    @file_put_contents($path, json_encode(['expires_at' => $exp, 'payload' => $payload]), LOCK_EX);
+}
+
 function mfp_authenticated_user(array $config): array {
     $token = mfp_bearer_token();
     $runtime = $config['runtime'];
+    $cacheKey = 'auth:' . ($runtime['SUPABASE_URL'] ?? '') . ':' . $token;
+    $cached = mfp_auth_cache_get($cacheKey);
+    if ($cached && !empty($cached['id'])) {
+        return ['id' => (string) $cached['id'], 'token' => $token];
+    }
+
     [$status, $user] = mfp_curl('GET', rtrim($runtime['SUPABASE_URL'], '/') . '/auth/v1/user', [
         'apikey: ' . $runtime['SUPABASE_ANON_KEY'],
         'Authorization: Bearer ' . $token,
     ]);
     if ($status !== 200 || !is_array($user) || empty($user['id'])) mfp_json(401, ['error' => 'Unauthorized']);
+
+    mfp_auth_cache_set($cacheKey, ['id' => $user['id']], 45, mfp_jwt_expiry($token));
     return ['id' => $user['id'], 'token' => $token];
 }
 
@@ -120,6 +170,11 @@ function mfp_require_workspace_member(array $config, array $user, string $worksp
         mfp_json(400, ['error' => 'Invalid request']);
     }
     $runtime = $config['runtime'];
+    $memberCacheKey = 'member:' . ($runtime['SUPABASE_URL'] ?? '') . ':' . $workspaceId . ':' . $user['id'] . ':' . ($requireLicense ? '1' : '0');
+    if (mfp_auth_cache_get($memberCacheKey) !== null) {
+        return;
+    }
+
     $query = '/rest/v1/workspace_members?select=workspace_id,workspaces!inner(license_status)'
         . '&workspace_id=eq.' . rawurlencode($workspaceId)
         . '&user_id=eq.' . rawurlencode($user['id']) . '&status=eq.active&limit=1';
@@ -147,6 +202,8 @@ function mfp_require_workspace_member(array $config, array $user, string $worksp
             mfp_json(403, ['error' => 'License required']);
         }
     }
+
+    mfp_auth_cache_set($memberCacheKey, ['ok' => true], 45);
 }
 
 function mfp_workspace_path(string $workspaceId, string $path): string {

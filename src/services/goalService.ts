@@ -40,7 +40,8 @@ export const goalService = {
           .from('publication_goals')
           .select('*')
           .eq('workspace_id', workspaceId)
-          .order('created_at', { ascending: false });
+          .order('created_at', { ascending: false })
+          .limit(200);
 
         if (error) throw new Error(error.message);
         return data || [];
@@ -58,7 +59,6 @@ export const goalService = {
         .single();
       
       if (error) throw new Error(error.message);
-      invalidateQueryCachePrefix('goals:');
       return data;
     }
     return null;

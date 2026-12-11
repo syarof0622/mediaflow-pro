@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { cachedQuery } from '../lib/queryCache';
 
 type ActivityRecord = {
   id: string;
@@ -40,25 +41,27 @@ function writeLocalActivities(logs: ActivityRecord[]) {
 export const activityService = {
   listActivity: async (workspaceId: string): Promise<any[]> => {
     if (isSupabaseConfigured && supabase) {
-      try {
-        const { data, error } = await supabase
-          .from('activity_logs')
-          .select(`
-            *,
-            profiles:actor_id (id, full_name, avatar_url, email)
-          `)
-          .eq('workspace_id', workspaceId)
-          .order('created_at', { ascending: false })
-          .limit(100);
-          
-        if (error) throw error;
+      return cachedQuery(`activity:${workspaceId}`, async () => {
+        try {
+          const { data, error } = await supabase
+            .from('activity_logs')
+            .select(`
+              id, workspace_id, actor_id, entity_type, entity_id, action, metadata, created_at,
+              profiles:actor_id (id, full_name, avatar_url, email)
+            `)
+            .eq('workspace_id', workspaceId)
+            .order('created_at', { ascending: false })
+            .limit(80);
+            
+          if (error) throw error;
 
-        const remote = (data || []) as ActivityRecord[];
-        const local = readLocalActivities().filter(log => log.workspace_id === workspaceId);
-        return [...remote, ...local].filter((item, index, array) => array.findIndex(entry => entry.id === item.id) === index);
-      } catch {
-        return readLocalActivities().filter(log => log.workspace_id === workspaceId);
-      }
+          const remote = (data || []) as ActivityRecord[];
+          const local = readLocalActivities().filter(log => log.workspace_id === workspaceId);
+          return [...remote, ...local].filter((item, index, array) => array.findIndex(entry => entry.id === item.id) === index);
+        } catch {
+          return readLocalActivities().filter(log => log.workspace_id === workspaceId);
+        }
+      }, 30_000);
     }
     return readLocalActivities().filter(log => log.workspace_id === workspaceId);
   },

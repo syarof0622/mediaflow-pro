@@ -1,4 +1,6 @@
 import { useDemoStore } from '../../store/demoStore';
+import { getTaskPipelineStage } from '../../lib/pipelineStages';
+import { useTaskStageSummaries } from '../../hooks/useWorkspaceQueries';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import { 
@@ -50,7 +52,7 @@ import {
   isPlanAtLeast,
   isSuperAdmin
 } from '../../lib/permissions';
-import { Task } from '../../types';
+import { readStorageJson, writeStorageJson } from '../../lib/storage';
 
 
 export function Sidebar() {
@@ -65,34 +67,23 @@ export function Sidebar() {
   const user = profile;
   const role = workspaceRole;
 
-  const [inboxCount, setInboxCount] = useState<number | null>(null);
-  const [tasksCount, setTasksCount] = useState<number | null>(null);
-  const [realTasks, setRealTasks] = useState<Task[]>([]);
   const [showWorkspacePicker, setShowWorkspacePicker] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [campaignsExpanded, setCampaignsExpanded] = useState(false);
   const [openSections, setOpenSections] = useState<{ overview: boolean; comms: boolean; creative: boolean; workspace: boolean }>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('mfp:sidebar_sections') || '{}');
-      return {
-        overview: saved.overview !== false,
-        comms: saved.comms !== undefined ? saved.comms !== false : saved.tools !== false,
-        creative: saved.creative !== undefined ? saved.creative !== false : saved.tools !== false,
-        workspace: saved.workspace !== false,
-      };
-    } catch {
-      return { overview: true, comms: true, creative: true, workspace: true };
-    }
+    const saved = readStorageJson<Record<string, boolean>>('mfp:sidebar_sections', {});
+    return {
+      overview: saved.overview !== false,
+      comms: saved.comms !== undefined ? saved.comms !== false : saved.tools !== false,
+      creative: saved.creative !== undefined ? saved.creative !== false : saved.tools !== false,
+      workspace: saved.workspace !== false,
+    };
   });
 
   const toggleSection = (key: 'overview' | 'comms' | 'creative' | 'workspace') => {
     setOpenSections((prev) => {
       const next = { ...prev, [key]: !prev[key] };
-      try {
-        localStorage.setItem('mfp:sidebar_sections', JSON.stringify(next));
-      } catch {
-        // ignore
-      }
+      writeStorageJson('mfp:sidebar_sections', next);
       return next;
     });
   };
@@ -136,71 +127,57 @@ export function Sidebar() {
     }
   }, [location.pathname]);
 
+  const { data: realTasks = [] } = useTaskStageSummaries(user?.id ? currentWorkspace?.id : null);
+  const [unreadNotifsCount, setUnreadNotifsCount] = useState(0);
+
   useEffect(() => {
-    let unreadNotifsCount = 0;
-    let reviewTasksCount = 0;
-
-    const syncInboxBadge = () => {
-      const totalInbox = unreadNotifsCount + reviewTasksCount;
-      setInboxCount(totalInbox > 0 ? totalInbox : null);
-    };
-
-    const fetchTaskCounts = async () => {
-      if (!currentWorkspace?.id || !user?.id) return;
-      try {
-        const data = await taskService.listTasks(currentWorkspace.id);
-        setRealTasks(data);
-        const myTasks = data.filter(
-          (t) => t.assignee_id === user.id && t.status !== 'Published' && t.status !== 'Scheduled'
-        );
-        const reviewTasks = data.filter(
-          (t) =>
-            t.approval_status === 'Review Requested' ||
-            (t.approval_status === 'Needs Revision' && t.assignee_id === user.id)
-        );
-        reviewTasksCount = reviewTasks.length;
-        setTasksCount(myTasks.length > 0 ? myTasks.length : null);
-        syncInboxBadge();
-      } catch (err) {
-        console.error('Failed to fetch task counts', err);
-      }
-    };
-
     const fetchNotificationCount = async () => {
       if (!user?.id || !isSupabaseConfigured) return;
       try {
         const notifs = await notificationService.listNotifications(user.id);
-        unreadNotifsCount = notifs.filter((n) => !n.read_at).length;
-        syncInboxBadge();
+        setUnreadNotifsCount(notifs.filter((n) => !n.read_at).length);
       } catch {
         // ignore transient notification count errors
       }
     };
 
-    void fetchTaskCounts();
     void fetchNotificationCount();
-
-    const handleTaskChange = () => void fetchTaskCounts();
     const handleNotifChange = () => void fetchNotificationCount();
-    document.addEventListener('task-created', handleTaskChange);
-    document.addEventListener('task-updated', handleTaskChange);
     document.addEventListener('notifications-updated', handleNotifChange);
     return () => {
-      document.removeEventListener('task-created', handleTaskChange);
-      document.removeEventListener('task-updated', handleTaskChange);
       document.removeEventListener('notifications-updated', handleNotifChange);
     };
-  }, [currentWorkspace?.id, user?.id]);
+  }, [user?.id]);
 
   const tasks = isSupabaseConfigured ? realTasks : mockTasks;
+
+  const tasksCount = useMemo(() => {
+    if (!user?.id) return null;
+    const count = tasks.filter(
+      (t) => t.assignee_id === user.id && t.status !== 'Published' && t.status !== 'Scheduled'
+    ).length;
+    return count > 0 ? count : null;
+  }, [tasks, user?.id]);
+
+  const inboxCount = useMemo(() => {
+    const reviewTasksCount = user?.id
+      ? tasks.filter(
+          (t) =>
+            t.approval_status === 'Review Requested' ||
+            (t.approval_status === 'Needs Revision' && t.assignee_id === user.id)
+        ).length
+      : 0;
+    const total = unreadNotifsCount + reviewTasksCount;
+    return total > 0 ? total : null;
+  }, [tasks, unreadNotifsCount, user?.id]);
 
   const campaignStageCounts = useMemo(() => {
     const counts = { draft: 0, inDesign: 0, inReview: 0, published: 0 };
     tasks.forEach((t) => {
-      const s = (t.status || '').toLowerCase();
-      if (s === 'published' || s === 'scheduled') counts.published += 1;
-      else if (s === 'in review' || t.approval_status === 'Review Requested' || t.approval_status === 'Needs Revision') counts.inReview += 1;
-      else if (s === 'in progress' || s === 'in design' || s === 'editing') counts.inDesign += 1;
+      const stage = getTaskPipelineStage(t);
+      if (stage === 'Published') counts.published += 1;
+      else if (stage === 'In Review') counts.inReview += 1;
+      else if (stage === 'In Design') counts.inDesign += 1;
       else counts.draft += 1;
     });
     return counts;

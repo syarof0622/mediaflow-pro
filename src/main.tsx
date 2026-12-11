@@ -52,5 +52,3 @@ const bootstrap = async () => {
 };
 
 bootstrap();
-// Cache buster: Thu Jul  9 12:44:13 WIB 2026
-console.log('Cache Buster: 1783575870');

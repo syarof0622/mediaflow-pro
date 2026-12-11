@@ -159,7 +159,7 @@ export const workflowAutomationService = {
     // Anti-loop guard: prevent running on same task if already in progress
     const lockKey = `${event.task_id}_${event.trigger_type}`;
     if (runningAutomations.has(lockKey)) {
-      console.log('Automation loop guard triggered, skipping:', lockKey);
+      console.warn('Automation loop guard triggered, skipping:', lockKey);
       return;
     }
     

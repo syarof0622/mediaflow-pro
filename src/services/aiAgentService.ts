@@ -1215,10 +1215,13 @@ ${JSON.stringify(campaignContext)}`;
       const { data, error } = await supabase
         .from('ai_agent_runs')
         .insert([payload])
-        .select()
+        .select('id,workspace_id,user_id,agent_type,prompt,status,created_at,updated_at')
         .single();
       if (error) throw error;
-      return data;
+      return {
+        ...(payload as any),
+        ...data,
+      } as AIAgentRun;
     }
     // Fallback
     const run = { ...payload, id: `run-${Date.now()}`, created_at: new Date().toISOString() } as AIAgentRun;
@@ -1235,10 +1238,13 @@ ${JSON.stringify(campaignContext)}`;
         .from('ai_agent_runs')
         .update(updates)
         .eq('id', runId)
-        .select()
+        .select('id,status,updated_at')
         .single();
       if (error) throw error;
-      return data;
+      return {
+        ...(updates as any),
+        ...data,
+      } as AIAgentRun;
     }
     const idx = mockAgentRuns.findIndex(r => r.id === runId);
     if (idx > -1) {

@@ -1,4 +1,4 @@
-import { isSupabaseConfigured } from '../../lib/supabase';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { useDemoStore } from '../../store/demoStore';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -53,16 +53,39 @@ export function GlobalSearchModal() {
     const delayDebounceFn = setTimeout(async () => {
       setIsSearching(true);
       try {
-        const [allTasks, allCampaigns] = await Promise.all([
-          taskService.listTasks(workspace.id),
-          campaignService.listCampaigns(workspace.id)
-        ]);
-
-        const q = query.toLowerCase();
-        const matchedTasks = allTasks.filter(t => t.title.toLowerCase().includes(q) || t.description?.toLowerCase().includes(q)).slice(0, 10);
-        const matchedCampaigns = allCampaigns.filter(c => c.name.toLowerCase().includes(q) || c.description?.toLowerCase().includes(q)).slice(0, 5);
-
-        setResults({ tasks: matchedTasks, campaigns: matchedCampaigns });
+        const q = query.trim();
+        if (isSupabaseConfigured && supabase) {
+          const safePattern = `%${q.replace(/[%_,()]/g, '')}%`;
+          const [tasksRes, campaignsRes] = await Promise.all([
+            supabase
+              .from('content_tasks')
+              .select('id,workspace_id,campaign_id,title,status,priority')
+              .eq('workspace_id', workspace.id)
+              .ilike('title', safePattern)
+              .limit(10),
+            supabase
+              .from('campaigns')
+              .select('id,workspace_id,name,status,campaign_type,progress')
+              .eq('workspace_id', workspace.id)
+              .ilike('name', safePattern)
+              .limit(5),
+          ]);
+          const matchedTasks = ((tasksRes.data || []) as any[]).map((t) => ({
+            ...t,
+            project_id: t.campaign_id,
+          })) as Task[];
+          const matchedCampaigns = (campaignsRes.data || []) as unknown as Project[];
+          setResults({ tasks: matchedTasks, campaigns: matchedCampaigns });
+        } else {
+          const [allTasks, allCampaigns] = await Promise.all([
+            taskService.listTasks(workspace.id),
+            campaignService.listCampaigns(workspace.id),
+          ]);
+          const lower = q.toLowerCase();
+          const matchedTasks = allTasks.filter((t) => t.title.toLowerCase().includes(lower)).slice(0, 10);
+          const matchedCampaigns = allCampaigns.filter((c) => c.name.toLowerCase().includes(lower)).slice(0, 5);
+          setResults({ tasks: matchedTasks, campaigns: matchedCampaigns });
+        }
       } catch (err) {
         console.error('Search error:', err);
       } finally {
