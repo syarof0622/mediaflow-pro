@@ -312,11 +312,7 @@ function mfp_ai_admin_headers(string $serviceKey): array {
 }
 
 function mfp_ai_job_dir(): string {
-    $dir = dirname(__DIR__) . '/cache/ai-jobs';
-    if (!is_dir($dir)) {
-        @mkdir($dir, 0750, true);
-    }
-    return $dir;
+    return mfp_ensure_cache_dir('ai-jobs');
 }
 
 function mfp_ai_is_valid_job_id(string $jobId): bool {

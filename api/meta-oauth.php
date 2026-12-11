@@ -68,8 +68,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_GET['action'] ?? '') === 
         $renderPopupResponse(['type' => 'MFP_META_OAUTH_RESULT', 'ok' => false, 'error' => 'META_APP_ID / META_APP_SECRET belum terkonfigurasi.']);
     }
 
-    $host = (string) ($_SERVER['HTTP_HOST'] ?? 'media.jtrends.web.id');
-    $redirectUri = 'https://' . $host . '/api/meta-oauth.php?action=callback';
+    $redirectUri = mfp_public_origin($config) . '/api/meta-oauth.php?action=callback';
 
     // 1. Exchange code -> short-lived user token
     $tokenUrl = 'https://graph.facebook.com/v21.0/oauth/access_token?' . http_build_query([
@@ -252,8 +251,7 @@ mfp_social_write_json($storeDir . '/oauth_state_' . $state . '.json', [
     'expires_at' => time() + 600,
 ]);
 
-$host = (string) ($_SERVER['HTTP_HOST'] ?? 'media.jtrends.web.id');
-$redirectUri = 'https://' . $host . '/api/meta-oauth.php?action=callback';
+$redirectUri = mfp_public_origin($config) . '/api/meta-oauth.php?action=callback';
 $authUrl = 'https://www.facebook.com/v21.0/dialog/oauth?' . http_build_query([
     'client_id' => $appId,
     'redirect_uri' => $redirectUri,

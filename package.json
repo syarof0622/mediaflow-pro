@@ -15,11 +15,12 @@
     "test:ci": "npm run lint && npm run test:contracts && npm run test && npm run build && npm run test:e2e",
     "schema:sync": "node scripts/sync_schema_remediation.mjs",
     "test:contracts": "node scripts/verify_security_contracts.mjs",
+    "test:php": "for f in api/*.php; do php -l \"$f\" || exit 1; done && php scripts/test_php_helpers.php",
     "seed": "tsx scripts/seed_demo_data.ts",
     "inspect": "node scripts/inspect_db.js",
-    "test-fetch": "node -e \"fetch('https://tfegquauqudcwiecflvb.supabase.co/rest/v1/', { headers: { apikey: process.env.VITE_SUPABASE_ANON_KEY } }).then(r => r.json()).then(console.log).catch(console.error)\"",
+    "test-fetch": "node -e \"fetch(process.env.VITE_SUPABASE_URL + '/rest/v1/', { headers: { apikey: process.env.VITE_SUPABASE_ANON_KEY } }).then(r => r.json()).then(console.log).catch(console.error)\"",
     "test-dns-supabase": "node scripts/test_dns_supabase.js",
-    "test-doh": "node -e \"fetch('https://1.1.1.1/dns-query?name=tfegquauqudcwiecflvb.supabase.co', { headers: { accept: 'application/dns-json' } }).then(r => r.json()).then(console.log).catch(console.error)\""
+    "test-doh": "node -e \"fetch('https://1.1.1.1/dns-query?name=' + new URL(process.env.VITE_SUPABASE_URL).hostname, { headers: { accept: 'application/dns-json' } }).then(r => r.json()).then(console.log).catch(console.error)\""
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

@@ -173,7 +173,7 @@ $maskSecret = static function (?string $val): string {
 $toDbPlatform = static fn(string $p): string => mfp_social_to_db_platform($p);
 $normalizeStatePlatforms = static fn(array $state): array => mfp_social_normalize_state_platforms($state);
 $siteToken = mfp_social_site_token($workspaceId, $serviceKey);
-$trackerScriptUrl = 'https://media.jtrends.web.id/api/web-tracker.js';
+$trackerScriptUrl = mfp_public_origin($config) . '/api/web-tracker.js';
 $validateSafeExternalUrl = static fn(string $url): ?string => mfp_social_validate_external_url($url);
 
 $fetchWorkspaceTaskLinks = static function () use ($hasAdminDb, $supabaseBase, $adminHeaders, $workspaceId): array {

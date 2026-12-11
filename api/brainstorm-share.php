@@ -24,10 +24,7 @@ if ($serviceKey === '' || $supabaseBase === '') {
 }
 $adminHeaders = mfp_ai_admin_headers($serviceKey);
 
-$shareDir = dirname(__DIR__) . '/cache/brainstorm-shares';
-if (!is_dir($shareDir)) {
-    @mkdir($shareDir, 0750, true);
-}
+$shareDir = mfp_ensure_cache_dir('brainstorm-shares');
 $shareFile = $shareDir . '/' . strtolower($boardId) . '.json';
 
 $readShareConfig = static function () use ($shareFile): array {
@@ -92,7 +89,8 @@ $boardWorkspaceId = (string) ($board['workspace_id'] ?? '');
 
 if ($action === 'set_mode') {
     $user = mfp_authenticated_user($config);
-    mfp_require_workspace_member($config, $user, $boardWorkspaceId);
+    $role = mfp_require_workspace_member($config, $user, $boardWorkspaceId);
+    mfp_require_non_guest_role($role);
     mfp_rate_limit($boardWorkspaceId . ':' . $user['id'], 'brainstorm-share', 30);
 
     $mode = ($request['share_mode'] ?? 'teams') === 'public' ? 'public' : 'teams';

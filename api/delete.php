@@ -11,7 +11,8 @@ if (!is_array($data)) mfp_json(400, ['error' => 'Invalid request']);
 
 $user = mfp_authenticated_user($config);
 $workspaceId = (string) ($data['workspace_id'] ?? '');
-mfp_require_workspace_member($config, $user, $workspaceId);
+$role = mfp_require_workspace_member($config, $user, $workspaceId);
+mfp_require_non_guest_role($role);
 mfp_rate_limit($workspaceId . ':' . $user['id'], 'delete', 60);
 $path = ltrim((string) ($data['path'] ?? ''), '/');
 if (str_starts_with($path, 'storage/')) $path = substr($path, strlen('storage/'));
