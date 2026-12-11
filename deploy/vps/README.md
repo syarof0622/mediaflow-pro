@@ -38,10 +38,52 @@ are never committed: `config/storage-config.php` and `config/runtime-config.json
 3. For nginx: `nginx -t && systemctl reload nginx`.
    For cron files: `chmod 644 /etc/cron.d/<file>` (cron picks them up automatically).
 
-## Deploying the app
+## Deploying the app (automatic)
 
-- PHP: copy the changed `api/*.php` files to `/var/www/media.jtrends.web.id/api/`
-  with owner `www-data:www-data` and mode `644`, after backing up `api/`.
-- Frontend: `npm ci && npm run build`, then copy `dist/` (`assets/`, `fonts/`,
-  `react-patch.js`, `theme.js`) and replace `index.html` last. Keep old files in
-  `assets/` so open sessions do not break.
+`.github/workflows/deploy.yml` deploys `main` after the **CI** workflow passes
+on it. It can also be started by hand from the Actions tab (**Deploy to VPS →
+Run workflow**).
+
+1. GitHub builds the frontend and collects `api/*.php`, `api/web-tracker.js` and
+   `api/.htaccess`.
+2. It connects as the unprivileged user `mfpdeploy` (SSH key only, port 22222)
+   and uploads the release to `/home/mfpdeploy/incoming/<commit-sha>/`.
+3. It runs `sudo /usr/local/sbin/mfp-deploy-apply <commit-sha>`. This is the
+   only command `mfpdeploy` may run as root (`/etc/sudoers.d/mfpdeploy`). The
+   script lives here as `deploy/vps/mfp-deploy-apply` and:
+   - copies the upload to a root-owned temp folder and refuses symlinks
+   - lints every PHP file and aborts before changing anything if one fails
+   - backs up `api/` and the frontend to `/var/backups/mediaflow/` (keeps 10)
+   - installs `api/` files as `www-data:www-data 644`, then the frontend,
+     replacing `index.html` last
+   - never touches `config/`, `cache/`, `storage/` or nginx, and keeps old
+     hashed assets so open sessions keep working
+4. The workflow checks that the live site serves the new build.
+
+GitHub settings it uses:
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `VPS_SSH_KEY` | private key of the `mfpdeploy` deploy key |
+| Variable | `VPS_HOST` | VPS IP address |
+| Variable | `VPS_PORT` | `22222` |
+| Variable | `VPS_USER` | `mfpdeploy` |
+| Variable | `VPS_KNOWN_HOSTS` | the VPS SSH host keys (pins the server identity) |
+
+Without `VPS_SSH_KEY` the job is skipped with a warning.
+
+### Rolling back
+
+On the VPS, as root, pick a folder in `/var/backups/mediaflow/` and run:
+
+```bash
+B=/var/backups/mediaflow/<folder>
+rm -rf /var/www/media.jtrends.web.id/api && cp -a "$B/api" /var/www/media.jtrends.web.id/api
+cp -a "$B/assets/." /var/www/media.jtrends.web.id/assets/
+cp -a "$B/index.html" "$B/react-patch.js" "$B/theme.js" /var/www/media.jtrends.web.id/
+```
+
+### Updating the apply script
+
+After changing `deploy/vps/mfp-deploy-apply`, install it on the VPS as root:
+`install -o root -g root -m 755 mfp-deploy-apply /usr/local/sbin/mfp-deploy-apply`.

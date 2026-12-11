@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Install a staged MediaFlow Pro release into the live app folder.
+#
+# Installed on the VPS as /usr/local/sbin/mfp-deploy-apply (root:root, 0755).
+# The unprivileged "mfpdeploy" user uploads a release to
+#   /home/mfpdeploy/incoming/<commit-sha>/{web,api}
+# and runs this script through a sudoers rule that allows only this command.
+#
+# It never touches config/, cache/, storage/ or nginx, and never deletes app
+# files: old hashed assets stay so open browser sessions keep working.
+set -euo pipefail
+umask 022
+
+APP_DIR=/var/www/media.jtrends.web.id
+INCOMING_ROOT=/home/mfpdeploy/incoming
+BACKUP_ROOT=/var/backups/mediaflow
+KEEP_BACKUPS=10
+
+sha="${1:-}"
+if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "usage: mfp-deploy-apply <40-char commit sha>" >&2
+  exit 2
+fi
+
+src="$INCOMING_ROOT/$sha"
+src_real="$(realpath -e "$src" 2>/dev/null || true)"
+if [[ -z "$src_real" || "$src_real" != "$INCOMING_ROOT/$sha" ]]; then
+  echo "staged release not found: $src" >&2
+  exit 1
+fi
+# Work on a root-owned copy so the upload cannot change while it is checked
+# and installed. -P copies symlinks as links (never follows them).
+work="$(mktemp -d /var/tmp/mfp-deploy.XXXXXX)"
+trap 'rm -rf "$work"' EXIT
+cp -R -P "$src/." "$work/"
+web="$work/web"
+api="$work/api"
+for required in "$web/index.html" "$web/assets"; do
+  [[ -e "$required" ]] || { echo "missing ${required#$work/}" >&2; exit 1; }
+done
+# Refuse symlinks anywhere in the upload so nothing can point outside it.
+if find "$work" -type l | grep -q .; then
+  echo "staged release contains symlinks; refusing" >&2
+  exit 1
+fi
+
+echo "== PHP lint"
+if [[ -d "$api" ]]; then
+  while IFS= read -r -d '' f; do
+    php -l "$f" >/dev/null || { echo "PHP syntax error in ${f#$work/}" >&2; exit 1; }
+  done < <(find "$api" -maxdepth 1 -type f -name '*.php' -print0)
+fi
+
+stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+backup="$BACKUP_ROOT/$stamp-${sha:0:7}"
+echo "== Backup to $backup"
+mkdir -p "$backup"
+cp -a "$APP_DIR/api" "$backup/api"
+for item in index.html assets fonts react-patch.js theme.js; do
+  [[ -e "$APP_DIR/$item" ]] && cp -a "$APP_DIR/$item" "$backup/"
+done
+
+echo "== Install API"
+if [[ -d "$api" ]]; then
+  find "$api" -maxdepth 1 -type f \( -name '*.php' -o -name '*.js' -o -name '.htaccess' \) -print0 |
+    xargs -0 -r install -o www-data -g www-data -m 644 -t "$APP_DIR/api/"
+fi
+
+echo "== Install frontend"
+mkdir -p "$APP_DIR/assets" "$APP_DIR/fonts"
+cp -R "$web/assets/." "$APP_DIR/assets/"
+[[ -d "$web/fonts" ]] && cp -R "$web/fonts/." "$APP_DIR/fonts/"
+for item in react-patch.js theme.js; do
+  [[ -f "$web/$item" ]] && install -m 644 "$web/$item" "$APP_DIR/$item"
+done
+find "$APP_DIR/assets" "$APP_DIR/fonts" -type d -exec chmod 755 {} +
+find "$APP_DIR/assets" "$APP_DIR/fonts" -type f -exec chmod 644 {} +
+# index.html last, atomically, so visitors switch to the new build at once.
+install -m 644 "$web/index.html" "$APP_DIR/index.html.new"
+mv -f "$APP_DIR/index.html.new" "$APP_DIR/index.html"
+
+echo "$sha" > "$APP_DIR/cache/deployed-commit.txt" 2>/dev/null || true
+
+echo "== Clean up"
+rm -rf "$src"
+ls -1d "$BACKUP_ROOT"/*/ 2>/dev/null | sort | head -n -"$KEEP_BACKUPS" | xargs -r rm -rf
+
+echo "Deployed $sha (backup: $backup)"
