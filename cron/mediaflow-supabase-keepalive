@@ -1,0 +1,4 @@
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+# Supabase free-plan keep-alive (HEAD request, no response body)
+17 8,20 * * * www-data /usr/bin/php /var/www/media.jtrends.web.id/api/supabase-keepalive.php >> /var/www/media.jtrends.web.id/cache/supabase-keepalive.log 2>&1
