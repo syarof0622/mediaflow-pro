@@ -65,10 +65,10 @@ GitHub settings it uses:
 | Kind | Name | Value |
 |---|---|---|
 | Secret | `VPS_SSH_KEY` | private key of the `mfpdeploy` deploy key |
-| Variable | `VPS_HOST` | VPS IP address |
-| Variable | `VPS_PORT` | `22222` |
-| Variable | `VPS_USER` | `mfpdeploy` |
-| Variable | `VPS_KNOWN_HOSTS` | the VPS SSH host keys (pins the server identity) |
+| Variable (optional) | `VPS_HOST` | defaults to `103.42.245.20` |
+| Variable (optional) | `VPS_PORT` | defaults to `22222` |
+| Variable (optional) | `VPS_USER` | defaults to `mfpdeploy` |
+| Variable (optional) | `VPS_KNOWN_HOSTS` | defaults to the VPS host keys pinned in the workflow |
 
 Without `VPS_SSH_KEY` the job is skipped with a warning.
 
