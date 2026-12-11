@@ -101,3 +101,40 @@ describe('Backend API & Egress Safety Contracts', () => {
     expect(timelineSrc).not.toContain('taskService.getTaskDependencies(');
   });
 });
+
+describe('Role, origin and cache hardening contracts', () => {
+  it('blocks guests from deleting files and changing board sharing', () => {
+    expect(readRepoFile('api/delete.php')).toContain('mfp_require_non_guest_role($role)');
+    expect(readRepoFile('api/brainstorm-share.php')).toContain('mfp_require_non_guest_role($role)');
+  });
+
+  it('builds tracker and OAuth URLs from the configured public origin', () => {
+    for (const file of ['api/social-sync.php', 'api/_social-sync-engine.php', 'api/meta-oauth.php']) {
+      const src = readRepoFile(file);
+      expect(src).toContain('mfp_public_origin(');
+      expect(src).not.toContain('https://media.jtrends.web.id/api/');
+      expect(src).not.toMatch(/\$_SERVER\['HTTP_HOST'\]/);
+    }
+  });
+
+  it('creates cache directories through the protected helper', () => {
+    for (const file of ['api/_ai-helper.php', 'api/_social-sync-engine.php', 'api/brainstorm-share.php']) {
+      expect(readRepoFile(file)).toContain('mfp_ensure_cache_dir(');
+    }
+    expect(readRepoFile('api/_auth-helper.php')).toContain('Require all denied');
+  });
+});
+
+describe('Supabase keep-alive contracts', () => {
+  it('keeps the PHP keep-alive CLI-only and body-less', () => {
+    const php = readRepoFile('api/supabase-keepalive.php');
+    expect(php).toContain("if (PHP_SAPI !== 'cli')");
+    expect(php).toContain('CURLOPT_NOBODY => true');
+  });
+
+  it('pings with a HEAD request on a schedule', () => {
+    const wf = readRepoFile('.github/workflows/supabase-keepalive.yml');
+    expect(wf).toContain('schedule:');
+    expect(wf).toMatch(/curl[^\n]*-I \\/);
+  });
+});

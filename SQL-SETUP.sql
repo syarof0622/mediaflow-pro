@@ -7942,3 +7942,105 @@ $$;
 REVOKE ALL ON FUNCTION public.create_chat_notifications(uuid, uuid, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.create_chat_notifications(uuid, uuid, jsonb) TO authenticated;
 -- END MIGRATION 058_chat_notifications_and_profiles_rls.sql
+
+-- BEGIN MIGRATION 059_invite_links_delete_rls.sql
+-- Ensure authorized workspace members (owner, admin, editor) and workspace owners
+-- can permanently delete generated invite_links via Supabase RLS.
+-- Migration 004 created SELECT, INSERT, and UPDATE policies on invite_links
+-- without a FOR DELETE policy, causing direct client .delete() calls to remove 0 rows.
+
+ALTER TABLE IF EXISTS public.invite_links ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "invite_links_delete" ON public.invite_links;
+CREATE POLICY "invite_links_delete" ON public.invite_links
+  FOR DELETE
+  TO authenticated
+  USING (
+    workspace_id IN (
+      SELECT wm.workspace_id
+      FROM public.workspace_members wm
+      WHERE wm.user_id = auth.uid()
+        AND wm.role IN ('owner', 'admin', 'editor')
+    )
+    OR workspace_id IN (
+      SELECT w.id
+      FROM public.workspaces w
+      WHERE w.owner_id = auth.uid()
+    )
+  );
+-- END MIGRATION 059_invite_links_delete_rls.sql
+
+-- BEGIN MIGRATION 060_egress_optimization_rpc.sql
+-- Egress optimization for get_my_assigned_tasks():
+-- Replaces unbounded `SELECT ct.*` (which pulled rich HTML / inline-base64
+-- description, content_brief, caption, and revision_notes across every task)
+-- with lightweight list columns and a strict LIMIT 200 cap.
+
+DROP FUNCTION IF EXISTS public.get_my_assigned_tasks();
+
+CREATE OR REPLACE FUNCTION public.get_my_assigned_tasks()
+RETURNS TABLE (
+  id uuid,
+  workspace_id uuid,
+  campaign_id uuid,
+  parent_task_id uuid,
+  section_id uuid,
+  title text,
+  status text,
+  priority text,
+  approval_status text,
+  assignee_id uuid,
+  creator_id uuid,
+  reviewer_id uuid,
+  start_date date,
+  due_date date,
+  scheduled_at timestamptz,
+  published_at timestamptz,
+  "position" integer,
+  content_type text,
+  channel text,
+  hashtags text,
+  archived boolean,
+  created_at timestamptz,
+  updated_at timestamptz
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  RETURN QUERY
+  SELECT
+    ct.id,
+    ct.workspace_id,
+    ct.campaign_id,
+    ct.parent_task_id,
+    ct.section_id,
+    ct.title,
+    ct.status,
+    ct.priority,
+    ct.approval_status,
+    ct.assignee_id,
+    ct.creator_id,
+    ct.reviewer_id,
+    ct.start_date,
+    ct.due_date,
+    ct.scheduled_at,
+    ct.published_at,
+    ct.position,
+    ct.content_type,
+    ct.channel,
+    ct.hashtags,
+    ct.archived,
+    ct.created_at,
+    ct.updated_at
+  FROM public.content_tasks ct
+  WHERE
+    ct.assignee_id = auth.uid()
+    OR ct.creator_id = auth.uid()
+    OR ct.reviewer_id = auth.uid()
+  ORDER BY ct.created_at DESC
+  LIMIT 200;
+END;
+$$;
+-- END MIGRATION 060_egress_optimization_rpc.sql

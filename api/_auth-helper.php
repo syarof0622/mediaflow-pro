@@ -116,11 +116,7 @@ function mfp_jwt_expiry(string $token): int {
 }
 
 function mfp_auth_cache_dir(): string {
-    $dir = dirname(__DIR__) . '/cache/auth-session';
-    if (!is_dir($dir)) {
-        @mkdir($dir, 0750, true);
-    }
-    return $dir;
+    return mfp_ensure_cache_dir('auth-session');
 }
 
 function mfp_auth_cache_get(string $key): ?array {
@@ -165,17 +161,22 @@ function mfp_authenticated_user(array $config): array {
     return ['id' => $user['id'], 'token' => $token];
 }
 
-function mfp_require_workspace_member(array $config, array $user, string $workspaceId, bool $requireLicense = true): void {
+/**
+ * Verify active workspace membership (and license) and return the member's
+ * role in lowercase (owner, admin, member, guest, ...).
+ */
+function mfp_require_workspace_member(array $config, array $user, string $workspaceId, bool $requireLicense = true): string {
     if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $workspaceId)) {
         mfp_json(400, ['error' => 'Invalid request']);
     }
     $runtime = $config['runtime'];
     $memberCacheKey = 'member:' . ($runtime['SUPABASE_URL'] ?? '') . ':' . $workspaceId . ':' . $user['id'] . ':' . ($requireLicense ? '1' : '0');
-    if (mfp_auth_cache_get($memberCacheKey) !== null) {
-        return;
+    $cachedMember = mfp_auth_cache_get($memberCacheKey);
+    if ($cachedMember !== null && isset($cachedMember['role'])) {
+        return (string) $cachedMember['role'];
     }
 
-    $query = '/rest/v1/workspace_members?select=workspace_id,workspaces!inner(license_status)'
+    $query = '/rest/v1/workspace_members?select=workspace_id,role,workspaces!inner(license_status)'
         . '&workspace_id=eq.' . rawurlencode($workspaceId)
         . '&user_id=eq.' . rawurlencode($user['id']) . '&status=eq.active&limit=1';
     [$status, $rows] = mfp_curl('GET', rtrim($runtime['SUPABASE_URL'], '/') . $query, [
@@ -203,7 +204,63 @@ function mfp_require_workspace_member(array $config, array $user, string $worksp
         }
     }
 
-    mfp_auth_cache_set($memberCacheKey, ['ok' => true], 45);
+    $role = strtolower(trim((string) ($rows[0]['role'] ?? '')));
+    mfp_auth_cache_set($memberCacheKey, ['ok' => true, 'role' => $role], 45);
+    return $role;
+}
+
+/** Reject guests (read-only collaborators) from destructive or sharing actions. */
+function mfp_require_non_guest_role(string $role): void {
+    if ($role === '' || $role === 'guest') {
+        mfp_json(403, ['error' => 'Insufficient permissions']);
+    }
+}
+
+/**
+ * Canonical public HTTPS origin of this installation (no trailing slash).
+ * Order: APP_BASE_URL (storage-config.php), VERIFIED_DOMAIN or an absolute
+ * CPANEL_UPLOAD_URL (runtime-config.json), the request host, then the
+ * original production origin so existing deployments keep working.
+ */
+function mfp_public_origin(?array $config = null): string {
+    $config = $config ?? mfp_load_config();
+    $candidates = [
+        (string) ($config['private']['APP_BASE_URL'] ?? ''),
+        (string) ($config['runtime']['VERIFIED_DOMAIN'] ?? ''),
+        (string) ($config['runtime']['CPANEL_UPLOAD_URL'] ?? ''),
+        (string) ($_SERVER['HTTP_HOST'] ?? ''),
+    ];
+    foreach ($candidates as $candidate) {
+        $candidate = trim($candidate);
+        if ($candidate === '') continue;
+        if (!preg_match('#^https?://#i', $candidate)) {
+            // Bare host names only; relative paths such as /api/upload.php are skipped.
+            if (str_starts_with($candidate, '/')) continue;
+            $candidate = 'https://' . $candidate;
+        }
+        $host = parse_url($candidate, PHP_URL_HOST);
+        $port = parse_url($candidate, PHP_URL_PORT);
+        if (!is_string($host) || !preg_match('/^[a-z0-9.-]+$/i', $host)) continue;
+        if (in_array(strtolower($host), ['your-domain.com', 'management.example.com'], true)) continue;
+        return 'https://' . strtolower($host) . ($port ? ':' . (int) $port : '');
+    }
+    return 'https://media.jtrends.web.id';
+}
+
+/**
+ * Create a directory under cache/ and make sure the cache root denies web
+ * access even when the deploy scripts did not create its .htaccess.
+ */
+function mfp_ensure_cache_dir(string $subdir = ''): string {
+    $root = dirname(__DIR__) . '/cache';
+    if (!is_dir($root)) @mkdir($root, 0750, true);
+    $htaccess = $root . '/.htaccess';
+    if (is_dir($root) && !is_file($htaccess)) {
+        @file_put_contents($htaccess, "Require all denied\n<IfModule !mod_authz_core.c>\n  Deny from all\n</IfModule>\n", LOCK_EX);
+    }
+    $dir = $subdir === '' ? $root : $root . '/' . trim($subdir, '/');
+    if (!is_dir($dir)) @mkdir($dir, 0750, true);
+    return $dir;
 }
 
 function mfp_workspace_path(string $workspaceId, string $path): string {
@@ -273,8 +330,8 @@ function mfp_safe_storage_file(string $relativePath): string {
 }
 
 function mfp_rate_limit(string $scope, string $operation, int $limit, int $windowSeconds = 60): void {
-    $cacheDir = dirname(__DIR__) . '/cache';
-    if (!is_dir($cacheDir) && !mkdir($cacheDir, 0750, true) && !is_dir($cacheDir)) {
+    $cacheDir = mfp_ensure_cache_dir();
+    if (!is_dir($cacheDir)) {
         mfp_json(500, ['error' => 'Rate limiter unavailable']);
     }
     $file = $cacheDir . '/rate-' . hash('sha256', $scope . ':' . $operation) . '.json';

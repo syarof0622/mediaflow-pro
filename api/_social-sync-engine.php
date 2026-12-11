@@ -12,11 +12,7 @@ declare(strict_types=1);
  */
 
 function mfp_social_store_dir(): string {
-    $dir = dirname(__DIR__) . '/cache/social-monitoring';
-    if (!is_dir($dir)) {
-        @mkdir($dir, 0750, true);
-    }
-    return $dir;
+    return mfp_ensure_cache_dir('social-monitoring');
 }
 
 function mfp_social_read_json(string $path, array $default = []): array {
@@ -64,7 +60,8 @@ function mfp_social_site_token(string $workspaceId, string $serviceKey = ''): st
 }
 
 function mfp_social_tracker_script(string $siteToken): string {
-    return '<script defer src="https://media.jtrends.web.id/api/web-tracker.js" data-site="' . $siteToken . '"></script>';
+    $src = mfp_public_origin() . '/api/web-tracker.js';
+    return '<script defer src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" data-site="' . htmlspecialchars($siteToken, ENT_QUOTES, 'UTF-8') . '"></script>';
 }
 
 function mfp_social_validate_external_url(string $url): ?string {
