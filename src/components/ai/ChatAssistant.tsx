@@ -817,8 +817,8 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
             </button>
           )}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-3">
-          <div className="flex flex-wrap items-center gap-1 min-w-0 text-[11px] text-[#666D7C] dark:text-slate-400">
+        <div className="flex flex-nowrap sm:flex-wrap items-center justify-between gap-2 pt-3">
+          <div className="flex flex-nowrap sm:flex-wrap items-center gap-1 min-w-0 text-[11px] text-[#666D7C] dark:text-slate-400">
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -849,13 +849,13 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                 aria-expanded={isFolderMenuOpen}
                 aria-label="Pilih Workspace atau Folder Konteks"
                 title={`Konteks: ${currentCampaign?.name || activeWorkspace?.name || 'Workspace'}`}
-                className="touch-hit inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-[#F4F5F7] dark:bg-slate-800 hover:bg-[#EAECEF] dark:hover:bg-slate-700 font-medium text-[#14151A] dark:text-slate-200 transition-colors cursor-pointer max-w-[130px] sm:max-w-[175px]"
+                className="touch-hit inline-flex items-center justify-center gap-1 h-7 max-sm:w-7 px-2.5 max-sm:px-0 rounded-full bg-[#F4F5F7] dark:bg-slate-800 hover:bg-[#EAECEF] dark:hover:bg-slate-700 font-medium text-[#14151A] dark:text-slate-200 transition-colors cursor-pointer max-w-[130px] sm:max-w-[175px]"
               >
                 <FolderKanban size={12} className="text-[#7C6AF2] shrink-0" />
-                <span className="truncate">
+                <span className="truncate hidden sm:inline">
                   {currentCampaign?.name || activeWorkspace?.name || 'Workspace'}
                 </span>
-                <ChevronDown size={11} className="text-[#949BA8] shrink-0" />
+                <ChevronDown size={11} className="text-[#949BA8] shrink-0 hidden sm:block" />
               </button>
 
               {isFolderMenuOpen && (
@@ -981,7 +981,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
               type="button"
               onClick={() => navigate('/settings?tab=integrations')}
               aria-label="Pengaturan AI & Model"
-              className="touch-hit relative inline-flex items-center justify-center w-7 h-7 rounded-full hover:bg-[#F4F5F7] dark:hover:bg-slate-800 text-[#666D7C] dark:text-slate-400 cursor-pointer shrink-0"
+              className="touch-hit relative hidden sm:inline-flex items-center justify-center w-7 h-7 rounded-full hover:bg-[#F4F5F7] dark:hover:bg-slate-800 text-[#666D7C] dark:text-slate-400 cursor-pointer shrink-0"
               title="Pengaturan AI & Model"
             >
               <Settings size={14} />
@@ -994,6 +994,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
               disabled={isLoading}
               placement={centered ? 'down' : 'up'}
               align="right"
+              iconOnlyOnPhone
             />
             {voiceDictation.isSupported && (
               <button

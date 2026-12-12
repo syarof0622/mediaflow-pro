@@ -313,7 +313,7 @@ export function CampaignBentoMetrics({
 
   return (
     <>
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
         {/* Left 5 Cols: Status Numbers + Interactive Spectrum */}
         <div className="mobile-section-card lg:col-span-5 bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
           <div>

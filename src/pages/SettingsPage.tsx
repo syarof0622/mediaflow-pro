@@ -695,12 +695,12 @@ export function SettingsPage() {
           breakpoint="lg"
           title="Settings"
           subtitle={`Configure personal identity, ${workspaceData.name || activeWorkspace?.name || 'workspace'} branding, notifications, appearance, integrations, and security logs.`}
-          subtitleClassName="truncate"
+          subtitleClassName="line-clamp-2 sm:truncate"
           actionsClassName="flex items-center gap-2.5 flex-wrap shrink-0"
           actions={
             <>
               <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#F4F5F7] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 text-[11.5px] font-semibold text-[#14151A] dark:text-slate-200 capitalize">
-                {role} • {isAdmin ? 'Full Access' : 'Member'}
+                {String(role).toLowerCase() === (isAdmin ? 'full access' : 'member') ? role : `${role} • ${isAdmin ? 'Full Access' : 'Member'}`}
               </span>
               {workspaceMembers.length > 0 && (
                 <div className="hidden sm:flex items-center -space-x-1.5">
@@ -826,7 +826,7 @@ export function SettingsPage() {
 
             {/* TAB 1: PROFILE */}
             {activeTab === 'profile' && (
-              <div className="animate-in fade-in w-full space-y-5">
+              <div className="animate-in fade-in w-full space-y-4 sm:space-y-5">
                 {/* Profile Summary Banner matching AHqWw */}
                 <div className="rounded-2xl border border-[#EAECEF] dark:border-slate-800 bg-[#FAFAFB] dark:bg-slate-800/40 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex items-center gap-4 min-w-0">

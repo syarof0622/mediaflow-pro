@@ -23,6 +23,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { TeamCapacitySkeleton } from '../components/layout/PageSkeletons';
 import { ListRowsSkeleton } from '../components/layout/LoadingSkeleton';
 import { PageHeader } from '../components/layout/PageShell';
+import { StatTile } from '../components/ui/StatTile';
 
 // ============================================================================
 // Styles & Helpers
@@ -1005,16 +1006,5 @@ function InvitationsTab({ invites, workspaceId, teams, campaigns, onRefresh }: {
 
 // ---------- Helpers ----------
 function MiniCard({ label, value, icon, accent, caption }: { label: string; value: number; icon: React.ReactNode; accent: string; caption?: string }) {
-  return (
-    <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl p-4 flex flex-col justify-between">
-      <div className="flex items-center justify-between gap-2 text-[#666D7C]">
-        <span className="text-[11.5px] font-medium truncate">{label}</span>
-        <span className="text-[#949BA8] shrink-0">{icon}</span>
-      </div>
-      <div className="flex items-baseline justify-between gap-2 mt-2.5">
-        <span className="text-2xl font-bold text-[#14151A] dark:text-white tabular-nums leading-none">{value}</span>
-        {caption && <span className={`text-[10.5px] font-semibold truncate ${accent}`}>{caption}</span>}
-      </div>
-    </div>
-  );
+  return <StatTile label={label} value={value} icon={icon} hint={caption} hintClassName={accent} />;
 }

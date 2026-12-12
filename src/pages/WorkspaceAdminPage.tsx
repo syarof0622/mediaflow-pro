@@ -38,6 +38,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { WorkspaceAdminSkeleton } from '../components/layout/PageSkeletons';
 import { ListRowsSkeleton } from '../components/layout/LoadingSkeleton';
 import { PageHeader } from '../components/layout/PageShell';
+import { StatTile } from '../components/ui/StatTile';
 
 type Tab = 'overview' | 'members' | 'roles' | 'invitations' | 'activity' | 'settings';
 
@@ -512,31 +513,11 @@ export function WorkspaceAdminPage() {
           />
 
           {/* 4 KPI Cards matching Pendev bMSDu */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <div className="rounded-[12px] border border-[#EAECEF] dark:border-slate-800 bg-[#FAFAFB] dark:bg-slate-900 px-[18px] h-[90px] flex flex-col justify-center gap-1">
-              <p className="text-[24px] font-bold text-[#14151A] dark:text-white leading-tight tabular-nums">
-                {overview?.totalMembers ?? members.length}
-              </p>
-              <p className="text-[11.5px] font-medium text-[#666D7C]">Total Members</p>
-            </div>
-            <div className="rounded-[12px] border border-[#EAECEF] dark:border-slate-800 bg-[#FAFAFB] dark:bg-slate-900 px-[18px] h-[90px] flex flex-col justify-center gap-1">
-              <p className="text-[24px] font-bold text-[#14151A] dark:text-white leading-tight tabular-nums">
-                {overview?.admins ?? members.filter((m) => m.role === 'owner' || m.role === 'admin').length}
-              </p>
-              <p className="text-[11.5px] font-medium text-[#666D7C]">Admins &amp; Owners</p>
-            </div>
-            <div className="rounded-[12px] border border-[#EAECEF] dark:border-slate-800 bg-[#FAFAFB] dark:bg-slate-900 px-[18px] h-[90px] flex flex-col justify-center gap-1">
-              <p className="text-[24px] font-bold text-[#14151A] dark:text-white leading-tight tabular-nums">
-                {overview?.activeCampaigns ?? 0}
-              </p>
-              <p className="text-[11.5px] font-medium text-[#666D7C]">Active Campaigns</p>
-            </div>
-            <div className="rounded-[12px] border border-[#EAECEF] dark:border-slate-800 bg-[#FAFAFB] dark:bg-slate-900 px-[18px] h-[90px] flex flex-col justify-center gap-1">
-              <p className="text-[24px] font-bold text-[#14151A] dark:text-white leading-tight tabular-nums">
-                {overview?.activeInvites ?? pendingInvites.length}
-              </p>
-              <p className="text-[11.5px] font-medium text-[#666D7C]">Pending Invites</p>
-            </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+            <StatTile label="Total Members" value={overview?.totalMembers ?? members.length} />
+            <StatTile label="Admins & Owners" value={overview?.admins ?? members.filter((m) => m.role === 'owner' || m.role === 'admin').length} />
+            <StatTile label="Active Campaigns" value={overview?.activeCampaigns ?? 0} />
+            <StatTile label="Pending Invites" value={overview?.activeInvites ?? pendingInvites.length} />
           </div>
 
           {/* Segmented Section Tabs + Owner Pill matching WlHAI / bMSDu */}
@@ -826,7 +807,7 @@ export function WorkspaceAdminPage() {
             {activeTab === 'roles' && (
               <div className="space-y-3.5">
                 {/* Top 2-Column Matrix Grid */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-3.5">
                   {/* Role Access Matrix Card */}
                   <div className="rounded-[14px] border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5">
                     <div className="flex items-center justify-between gap-2 pb-1">
@@ -1091,7 +1072,7 @@ export function WorkspaceAdminPage() {
                   </button>
                 }
               >
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-3.5">
                   {slicePaginated(invites, invitesPage, invitesPageSize).map((inv) => {
                     const isExpired = inv.expires_at ? new Date(inv.expires_at) < new Date() : false;
                     const isDisabled = (inv as any).disabled || isExpired;

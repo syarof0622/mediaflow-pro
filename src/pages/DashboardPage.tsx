@@ -840,7 +840,7 @@ export function DashboardPage() {
 
   if (isWorkspaceEmpty) {
     return (
-      <div className="p-4 sm:p-8 w-full space-y-6 h-full min-h-[calc(100dvh-64px)] flex flex-col items-center justify-center">
+      <div className="p-4 sm:p-8 w-full space-y-4 sm:space-y-6 h-full min-h-[calc(100dvh-64px)] flex flex-col items-center justify-center">
         <div className="max-w-md w-full bg-white dark:bg-slate-900 rounded-[16px] p-8 text-center border border-[#EAECEF] dark:border-slate-800 animate-in fade-in duration-300">
            <div className="w-12 h-12 bg-[#F4F1FE] dark:bg-indigo-900/40 text-[#7C6AF2] rounded-[12px] flex items-center justify-center mx-auto mb-5">
               <Sparkles size={24} />

@@ -6,6 +6,7 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import { CheckCircle2, Clock, MoreHorizontal, GripVertical, ChevronLeft, ChevronRight, CheckSquare, Inbox, CalendarDays } from 'lucide-react';
 import { TasksSkeleton } from '../components/layout/LoadingSkeleton';
 import { PageHeader } from '../components/layout/PageShell';
+import { StatTile } from '../components/ui/StatTile';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -265,23 +266,20 @@ export function MyTasksPage() {
         />
 
         {/* Mobile summary strip */}
-        <div className="sm:hidden grid grid-cols-3 gap-2">
-          <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#949BA8]">Total</p>
-            <p className="mt-0.5 text-lg font-bold text-[#14151A] dark:text-white tabular-nums">{tasks.length}</p>
-          </div>
-          <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#EA580C]">Today</p>
-            <p className="mt-0.5 text-lg font-bold text-[#14151A] dark:text-white tabular-nums">
-              {tasks.filter(t => t.due_date && t.due_date.split('T')[0] === new Date().toISOString().split('T')[0]).length}
-            </p>
-          </div>
-          <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#7C6AF2]">Upcoming</p>
-            <p className="mt-0.5 text-lg font-bold text-[#14151A] dark:text-white tabular-nums">
-              {tasks.filter(t => t.due_date && t.due_date.split('T')[0] > new Date().toISOString().split('T')[0]).length}
-            </p>
-          </div>
+        <div className="sm:hidden grid grid-cols-3 gap-3">
+          <StatTile compact label="Total" value={tasks.length} />
+          <StatTile
+            compact
+            label="Today"
+            valueClassName="text-[#EA580C]"
+            value={tasks.filter(t => t.due_date && t.due_date.split('T')[0] === new Date().toISOString().split('T')[0]).length}
+          />
+          <StatTile
+            compact
+            label="Upcoming"
+            valueClassName="text-[#7C6AF2]"
+            value={tasks.filter(t => t.due_date && t.due_date.split('T')[0] > new Date().toISOString().split('T')[0]).length}
+          />
         </div>
 
         {/* Segmented Tabs (.pen bwqN9 style) */}

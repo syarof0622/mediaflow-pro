@@ -17,6 +17,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { useNavigate } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { PageHeader, PAGE_HEADER_BADGE_CLASS } from '../components/layout/PageShell';
+import { StatTile } from '../components/ui/StatTile';
 import { AutomationsSkeleton } from '../components/layout/PageSkeletons';
 
 const TRIGGER_OPTIONS = [
@@ -367,7 +368,7 @@ export function AutomationsPage() {
         />
       </div>
 
-      <div className="flex-1 overflow-y-auto w-full px-4 sm:px-7 pt-2 sm:pt-3 space-y-5 pb-28 sm:pb-10 bg-[#F8F9FB] sm:bg-white dark:bg-slate-950">
+      <div className="flex-1 overflow-y-auto w-full px-4 sm:px-7 pt-2 sm:pt-3 space-y-4 sm:space-y-5 pb-28 sm:pb-10 bg-[#F8F9FB] sm:bg-white dark:bg-slate-950">
 
       {/* Hairline Summary Cards matching O19jUc */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
@@ -378,10 +379,7 @@ export function AutomationsPage() {
           { label: 'Runs This Week', value: runsThisWeek, color: 'text-[#7C6AF2]' },
           { label: 'Failed Runs', value: failedRuns, color: failedRuns > 0 ? 'text-[#DC2626]' : 'text-[#16A34A]' },
         ].map(card => (
-          <div key={card.label} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-[#EAECEF] dark:border-slate-800">
-            <p className={`text-2xl font-bold tabular-nums ${card.color}`}>{card.value}</p>
-            <p className="text-[11.5px] font-medium text-[#666D7C] mt-1">{card.label}</p>
-          </div>
+          <StatTile key={card.label} label={card.label} value={card.value} valueClassName={card.color} />
         ))}
       </div>
 
