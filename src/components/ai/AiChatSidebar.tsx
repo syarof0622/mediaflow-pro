@@ -546,7 +546,7 @@ export function AiChatSidebar({
       {/* Mobile / narrow viewport overlay drawer */}
       {isOpen && (
         <div
-          className="md:hidden fixed inset-0 z-40 flex bg-slate-900/35 backdrop-blur-[1px]"
+          className="md:hidden fixed inset-0 z-[60] flex bg-slate-900/35 backdrop-blur-[1px]"
           onClick={onHide}
         >
           <div className="h-full shadow-2xl" onClick={(e) => e.stopPropagation()}>

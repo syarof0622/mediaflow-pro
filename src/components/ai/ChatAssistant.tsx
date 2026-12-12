@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { AiMarkdownRenderer } from './AiMarkdownRenderer';
 import { AiModelPicker } from './AiModelPicker';
+import { MobileSheetLayer, isInsideMenuSheet } from '../ui/MobileSheetLayer';
 import { AiSkillsModal } from './AiSkillsModal';
 import { AiChatSidebar } from './AiChatSidebar';
 import { useAppStore } from '../../store/appStore';
@@ -406,7 +407,8 @@ export function ChatAssistant() {
     if (allWorkspaces.length <= 1 && authWorkspace) {
       void refreshWorkspaces();
     }
-    const handleOutside = (e: MouseEvent) => {
+    const handleOutside = (e: PointerEvent) => {
+      if (isInsideMenuSheet(e.target)) return;
       if (folderMenuRef.current && !folderMenuRef.current.contains(e.target as Node)) {
         setIsFolderMenuOpen(false);
       }
@@ -414,10 +416,10 @@ export function ChatAssistant() {
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsFolderMenuOpen(false);
     };
-    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('pointerdown', handleOutside);
     document.addEventListener('keydown', handleEsc);
     return () => {
-      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('pointerdown', handleOutside);
       document.removeEventListener('keydown', handleEsc);
     };
   }, [isFolderMenuOpen, allWorkspaces.length, authWorkspace, refreshWorkspaces]);
@@ -827,7 +829,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                   ? `${pendingAttachments.length} file terlampir — klik untuk tambah`
                   : 'Lampirkan file (PDF, Excel, Word, Gambar, Teks)'
               }
-              className={`relative inline-flex items-center justify-center gap-1 h-7 px-2 rounded-full transition-colors cursor-pointer shrink-0 disabled:opacity-50 ${
+              className={`touch-hit relative inline-flex items-center justify-center gap-1 h-7 px-2 rounded-full transition-colors cursor-pointer shrink-0 disabled:opacity-50 ${
                 pendingAttachments.length > 0
                   ? 'bg-[#F4F1FE] dark:bg-indigo-950/60 text-[#7C6AF2] dark:text-indigo-300 font-semibold'
                   : 'text-[#666D7C] dark:text-slate-300 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 hover:text-[#14151A] dark:hover:text-white'
@@ -847,7 +849,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                 aria-expanded={isFolderMenuOpen}
                 aria-label="Pilih Workspace atau Folder Konteks"
                 title={`Konteks: ${currentCampaign?.name || activeWorkspace?.name || 'Workspace'}`}
-                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-[#F4F5F7] dark:bg-slate-800 hover:bg-[#EAECEF] dark:hover:bg-slate-700 font-medium text-[#14151A] dark:text-slate-200 transition-colors cursor-pointer max-w-[130px] sm:max-w-[175px]"
+                className="touch-hit inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-[#F4F5F7] dark:bg-slate-800 hover:bg-[#EAECEF] dark:hover:bg-slate-700 font-medium text-[#14151A] dark:text-slate-200 transition-colors cursor-pointer max-w-[130px] sm:max-w-[175px]"
               >
                 <FolderKanban size={12} className="text-[#7C6AF2] shrink-0" />
                 <span className="truncate">
@@ -857,10 +859,11 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
               </button>
 
               {isFolderMenuOpen && (
+                <MobileSheetLayer onClose={() => setIsFolderMenuOpen(false)}>
                 <div
                   role="listbox"
                   aria-label="Daftar Workspace & Campaign"
-                  className={`absolute ${centered ? 'top-full mt-2' : 'bottom-full mb-2'} left-0 w-[265px] max-h-[320px] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-700 shadow-xl p-1.5 z-50`}
+                  className={`fixed inset-x-3 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[71] w-auto max-h-[min(70dvh,420px)] sm:absolute sm:inset-x-auto sm:bottom-auto sm:z-50 ${centered ? 'sm:top-full sm:mt-2' : 'sm:bottom-full sm:mb-2'} sm:left-0 sm:w-[265px] sm:max-h-[320px] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-700 shadow-xl p-1.5`}
                 >
                   <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#666D7C] dark:text-slate-400">
                     Pilih Workspace ({availableWorkspaces.length})
@@ -929,6 +932,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                     </>
                   )}
                 </div>
+                </MobileSheetLayer>
               )}
             </div>
             <button
@@ -941,7 +945,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                   ? 'Web Search aktif — klik untuk mematikan'
                   : 'Web Search nonaktif — klik untuk mengaktifkan'
               }
-              className={`relative inline-flex items-center justify-center w-7 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
+              className={`touch-hit relative inline-flex items-center justify-center w-7 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
                 webSearchEnabled
                   ? 'bg-[#EFF6FF] dark:bg-blue-950/60 text-[#2563EB] dark:text-blue-300 border border-[#BFDBFE] dark:border-blue-800/70'
                   : 'text-[#666D7C] dark:text-slate-400 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 hover:text-[#14151A] dark:hover:text-white'
@@ -959,7 +963,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
               type="button"
               onClick={() => setIsSkillsOpen(true)}
               aria-label="Kelola Skills AI"
-              className="relative inline-flex items-center justify-center gap-0.5 h-7 px-2 rounded-full text-[#7C6AF2] dark:text-indigo-300 hover:bg-[#F4F1FE] dark:hover:bg-indigo-950/50 transition-colors cursor-pointer shrink-0"
+              className="touch-hit relative inline-flex items-center justify-center gap-0.5 h-7 px-2 rounded-full text-[#7C6AF2] dark:text-indigo-300 hover:bg-[#F4F1FE] dark:hover:bg-indigo-950/50 transition-colors cursor-pointer shrink-0"
               title={`Skills AI (${activeSkillsCount} aktif)`}
             >
               <Wrench size={13.5} className="shrink-0" />
@@ -977,7 +981,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
               type="button"
               onClick={() => navigate('/settings?tab=integrations')}
               aria-label="Pengaturan AI & Model"
-              className="inline-flex items-center justify-center w-7 h-7 rounded-full hover:bg-[#F4F5F7] dark:hover:bg-slate-800 text-[#666D7C] dark:text-slate-400 cursor-pointer shrink-0"
+              className="touch-hit relative inline-flex items-center justify-center w-7 h-7 rounded-full hover:bg-[#F4F5F7] dark:hover:bg-slate-800 text-[#666D7C] dark:text-slate-400 cursor-pointer shrink-0"
               title="Pengaturan AI & Model"
             >
               <Settings size={14} />
@@ -1013,7 +1017,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                         ? 'Mentranskrip suara...'
                         : 'Live Dictate suara (gratis real-time, fallback Gemini AI)'
                 }
-                className={`inline-flex items-center justify-center h-8 rounded-full transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                className={`touch-hit relative inline-flex items-center justify-center h-8 rounded-full transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                   voiceDictation.isActive
                     ? 'px-2.5 gap-1.5 bg-[#FEF2F2] dark:bg-red-950/60 text-[#DC2626] dark:text-red-300 border border-[#FECACA] dark:border-red-800/70 ring-2 ring-[#DC2626]/20'
                     : voiceDictation.status === 'transcribing'
@@ -1041,7 +1045,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
               type="submit"
               disabled={(!chatInput.trim() && pendingAttachments.length === 0) || isLoading}
               aria-label="Kirim pesan"
-              className={`w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+              className={`touch-hit relative w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
                 (chatInput.trim() || pendingAttachments.length > 0) && !isLoading
                   ? 'bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white shadow-xs'
                   : 'bg-[#F4F5F7] dark:bg-slate-800 text-[#949BA8] cursor-not-allowed'
@@ -1105,7 +1109,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
       aria-expanded={false}
       aria-label="Tampilkan riwayat chat"
       title="Tampilkan sidebar riwayat"
-      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-semibold text-[#666D7C] dark:text-slate-300 hover:text-[#14151A] dark:hover:text-white hover:bg-[#F4F5F7] dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+      className="touch-hit inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-semibold text-[#666D7C] dark:text-slate-300 hover:text-[#14151A] dark:hover:text-white hover:bg-[#F4F5F7] dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
     >
       <PanelLeft size={13} />
       <span>Riwayat ({savedHistoryCount})</span>
@@ -1117,7 +1121,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
       <div className="w-full flex-1 min-h-[420px] bg-white dark:bg-slate-900 flex h-full overflow-hidden relative">
         {sharedModals}
         {sidebarNode}
-        <div className="flex-1 min-w-0 flex flex-col items-center justify-center px-4 sm:px-6 pt-12 pb-24 sm:py-10 relative overflow-y-auto">
+        <div className="flex-1 min-w-0 flex flex-col items-center px-4 sm:px-6 pt-12 pb-4 sm:py-10 relative overflow-y-auto">
           {/* Top bar inside main chat column (Expand sidebar button when hidden) */}
           {sidebarToggleButton && (
             <div className="absolute top-3 left-4 sm:left-6 z-20 flex items-center gap-2">
@@ -1133,7 +1137,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
             <div className="w-[620px] h-[340px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(59,130,246,0.14)_0%,rgba(124,106,242,0.10)_42%,transparent_75%)] dark:bg-[radial-gradient(ellipse_at_center,rgba(124,106,242,0.18)_0%,rgba(59,130,246,0.08)_45%,transparent_75%)] blur-2xl" />
           </div>
 
-          <div className="relative z-10 w-full max-w-[700px] flex flex-col items-center gap-5">
+          <div className="relative z-10 w-full max-w-[700px] flex flex-col items-center gap-5 my-auto">
             <div className="text-center space-y-1.5">
               <h2 className="text-[22px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[#14151A] dark:text-white">
                 Halo {firstName}, sebaiknya kita mulai dari mana?
@@ -1152,7 +1156,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                   type="button"
                   key={p.label}
                   onClick={() => handleSendMessage(p.text)}
-                  className="h-8 px-3.5 rounded-full border border-[#E4E7EC] dark:border-slate-700/80 bg-white/90 dark:bg-slate-800/80 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 text-[12px] font-medium text-[#344054] dark:text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                  className="touch-hit h-8 px-3.5 rounded-full border border-[#E4E7EC] dark:border-slate-700/80 bg-white/90 dark:bg-slate-800/80 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 text-[12px] font-medium text-[#344054] dark:text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   {p.label}
                 </button>
@@ -1179,7 +1183,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
               type="button"
               onClick={() => startNewChatSession(activeWorkspace?.id, activeUser?.id)}
               disabled={isLoading}
-              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-[#EAECEF] dark:border-slate-700 text-[11px] font-semibold text-[#666D7C] dark:text-slate-300 hover:text-[#14151A] dark:hover:text-white hover:bg-[#F4F5F7] dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
+              className="touch-hit inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-[#EAECEF] dark:border-slate-700 text-[11px] font-semibold text-[#666D7C] dark:text-slate-300 hover:text-[#14151A] dark:hover:text-white hover:bg-[#F4F5F7] dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
             >
               <RotateCcw size={12} />
               Chat baru
@@ -1476,7 +1480,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
       </div>
 
       {/* Bottom Gemini Pill Composer */}
-        <div className="px-4 sm:px-6 pb-20 sm:pb-4 pt-2 bg-white dark:bg-slate-900 flex-shrink-0">
+        <div className="px-4 sm:px-6 pb-3 sm:pb-4 pt-2 bg-white dark:bg-slate-900 flex-shrink-0">
           {renderComposer(false)}
         </div>
       </div>

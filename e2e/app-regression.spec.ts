@@ -145,6 +145,36 @@ test.describe('Cross-Page E2E Regression Suite', () => {
     expect(isDark).toBe(true);
   });
 
+  test('AI Assistant stays compact and usable on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 700 });
+    await page.goto('/ai', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByText(/sebaiknya kita mulai dari mana\?/i)).toBeVisible({ timeout: 15_000 });
+
+    // The page title/subtitle duplicate the top bar on phones and are hidden; tabs stay reachable.
+    await expect(page.getByText(/Draft, preview, and publish structured campaign plans/i)).toBeHidden();
+    const tabs = page.getByRole('button', { name: /^Runs \(/ });
+    await expect(tabs).toBeVisible();
+    const tabBox = await tabs.boundingBox();
+    expect(tabBox!.x + tabBox!.width, 'Runs tab is cut off').toBeLessThanOrEqual(360);
+
+    // The model list opens as a sheet that fits inside the viewport and above the bottom nav.
+    await page.getByRole('button', { name: /Pilih Model AI:/i }).click();
+    const list = page.getByRole('listbox', { name: 'Daftar Model AI' });
+    await expect(list).toBeVisible();
+    const box = await list.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(700);
+    const topElement = await list.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 8);
+      return !!hit && el.contains(hit);
+    });
+    expect(topElement, 'model list is covered by another layer').toBe(true);
+    await page.getByRole('option', { name: /DeepSeek V4\.1 Flash/i }).click();
+    await expect(page.getByRole('button', { name: /Pilih Model AI: DeepSeek V4\.1 Flash/i })).toBeVisible();
+  });
+
   test('AI Assistant defaults to Chat Assistant and switches smoothly to Campaign Builder', async ({ page }) => {
     await page.goto('/ai', { waitUntil: 'domcontentloaded' });
     await expect(page.getByText(/sebaiknya kita mulai dari mana\?/i)).toBeVisible({ timeout: 15_000 });

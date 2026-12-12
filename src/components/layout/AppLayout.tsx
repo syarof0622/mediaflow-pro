@@ -18,8 +18,10 @@ import { ChatWidget } from '../chat/ChatWidget';
 import { resumeAiBuilderJobIfNeeded, useAiBuilderRunner } from '../../lib/aiBuilderRunner';
 import { resumeAiChatJobIfNeeded, useAiChatRunner } from '../../lib/aiChatRunner';
 import { Sparkles, Loader2 } from 'lucide-react';
+import { useKeyboardOpenFlag } from '../../hooks/useKeyboardOpenFlag';
 
 export function AppLayout() {
+  useKeyboardOpenFlag();
   const { selectedTaskId } = useAppStore();
   const { workspace, profile } = useAuthStore();
   const location = useLocation();
