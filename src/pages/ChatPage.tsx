@@ -1564,7 +1564,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                   <button
                     type="button"
                     onClick={() => setShowNewDmModal(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white text-xs font-semibold transition-colors cursor-pointer"
+                    className="touch-hit inline-flex items-center gap-1.5 px-3.5 py-2 min-h-9 rounded-full bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white text-xs font-semibold transition-colors cursor-pointer"
                   >
                     <MessageSquarePlus size={13} /> New Chat
                   </button>
@@ -1580,7 +1580,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
             <button
               type="button"
               onClick={() => setShowNewDmModal(true)}
-              className="w-9 h-9 rounded-xl bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+              className="touch-hit w-10 h-10 sm:w-9 sm:h-9 rounded-xl bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white flex items-center justify-center shadow-xs transition-colors cursor-pointer"
               title="Start direct chat"
               aria-label="Start direct chat"
             >
