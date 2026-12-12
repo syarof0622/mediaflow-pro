@@ -532,7 +532,8 @@ export function ProjectTimelineView({ projectId, filterText = '' }: ProjectTimel
         {/* Toggle Sidebar Buttons */}
         <button type="button" 
           onClick={() => setSidebarOpen(!isSidebarOpen)}
-          className="absolute left-0 top-3 bg-slate-900/80 hover:bg-slate-900 text-white p-1.5 rounded-r-lg z-30 shadow-md border-r border-y border-slate-700 hover:scale-105 active:scale-95 transition-all"
+          aria-label={isSidebarOpen ? 'Sembunyikan daftar task' : 'Tampilkan daftar task'}
+          className={`absolute left-0 ${isSidebarOpen ? 'top-3' : 'top-16 sm:top-3'} bg-slate-900/80 hover:bg-slate-900 text-white p-1.5 rounded-r-lg z-30 shadow-md border-r border-y border-slate-700 hover:scale-105 active:scale-95 transition-all`}
         >
           {isSidebarOpen ? <ChevronFirst size={16} /> : <ChevronLast size={16} />}
         </button>

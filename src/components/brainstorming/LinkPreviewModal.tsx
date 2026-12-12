@@ -27,7 +27,7 @@ export function LinkPreviewModal({ url, onClose }: LinkPreviewModalProps) {
         onClick={onClose}
       />
       
-      <div className={`relative bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full ${modalMaxWidth} max-h-[90vh] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-200`}>
+      <div className={`relative bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full ${modalMaxWidth} max-h-[90dvh] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-200`}>
         
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 shrink-0">
@@ -56,7 +56,7 @@ export function LinkPreviewModal({ url, onClose }: LinkPreviewModalProps) {
         </div>
 
         {/* Content */}
-        <div className={`relative flex-1 bg-slate-100 dark:bg-slate-950 flex items-center justify-center overflow-hidden ${isPortrait ? '' : 'min-h-[30vh] sm:min-h-[500px]'}`}>
+        <div className={`relative flex-1 bg-slate-100 dark:bg-slate-950 flex items-center justify-center overflow-hidden ${isPortrait ? '' : 'min-h-[30dvh] sm:min-h-[500px]'}`}>
           {isLoading && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-slate-400">
               <Loader2 size={32} className="animate-spin text-[#7C6AF2]" />

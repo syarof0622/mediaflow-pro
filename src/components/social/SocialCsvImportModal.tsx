@@ -88,7 +88,7 @@ export function SocialCsvImportModal({
       onClick={onClose}
     >
       <div
-        className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-xl max-h-[92vh] overflow-y-auto"
+        className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-xl max-h-[92dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 border-b border-[#EAECEF] dark:border-slate-800 flex items-center justify-between">

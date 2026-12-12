@@ -201,7 +201,7 @@ export function CreateTaskModal({
           </button>
         </div>
 
-        <form onSubmit={handleSave} className="space-y-4 sm:space-y-5 overflow-y-auto overscroll-contain pr-1 pb-[max(1rem,env(safe-area-inset-bottom))] flex-1">
+        <form onSubmit={handleSave} className="space-y-4 sm:space-y-5 overflow-y-auto overscroll-contain pr-1 sm:pb-[max(1rem,env(safe-area-inset-bottom))] flex-1">
           {/* Title */}
           <div>
             <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -414,7 +414,7 @@ export function CreateTaskModal({
           </div>
 
           {/* Actions */}
-          <div className="pt-4 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 border-t border-slate-100 dark:border-slate-800 mt-2 shrink-0">
+          <div className="sticky bottom-0 sm:static bg-white dark:bg-slate-900 pt-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pb-1 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 border-t border-slate-100 dark:border-slate-800 mt-2 shrink-0">
             <div>
               {!canCreateTask && (
                 <span className="text-xs text-rose-500 font-medium px-2 block text-center sm:text-left">

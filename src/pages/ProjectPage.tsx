@@ -70,7 +70,10 @@ export function ProjectPage() {
   const [realProject, setRealProject] = useState<Project | null>(null);
   const [campaignTasks, setCampaignTasks] = useState<Task[]>([]);
   const [campaignSections, setCampaignSections] = useState<Section[]>([]);
-  const [showWidgets, setShowWidgets] = useState(true);
+  // On phones the summary widgets would push the list/board ~600px down, so they start collapsed (toggle: Widgets).
+  const [showWidgets, setShowWidgets] = useState(
+    () => !(typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches),
+  );
   const [showFilterInput, setShowFilterInput] = useState(false);
   const [projectLoading, setProjectLoading] = useState(isSupabaseConfigured);
   const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false);

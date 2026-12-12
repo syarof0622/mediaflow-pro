@@ -115,7 +115,7 @@ export function InviteAcceptPage() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-[#F8F9FB] flex items-center justify-center p-4">
+      <div className="min-h-dvh bg-[#F8F9FB] flex items-center justify-center p-4">
         <div className="bg-white max-w-md w-full rounded-[16px] border border-[#EAECEF] p-7 text-center">
           <div className="w-12 h-12 bg-[#FEE2E2] text-[#DC2626] rounded-[12px] flex items-center justify-center mx-auto mb-4">
             <AlertCircle size={24} />
@@ -135,7 +135,7 @@ export function InviteAcceptPage() {
 
   if (accepted) {
     return (
-      <div className="min-h-screen bg-[#F8F9FB] flex items-center justify-center p-4">
+      <div className="min-h-dvh bg-[#F8F9FB] flex items-center justify-center p-4">
         <div className="bg-white max-w-md w-full rounded-[16px] border border-[#EAECEF] p-7 text-center">
           <div className="w-12 h-12 bg-[#DCFCE7] text-[#15803D] rounded-[12px] flex items-center justify-center mx-auto mb-4">
             <CheckCircle2 size={24} />
@@ -149,7 +149,7 @@ export function InviteAcceptPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8F9FB] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
+    <div className="min-h-dvh bg-[#F8F9FB] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
       
       <div className="sm:mx-auto sm:w-full sm:max-w-md relative z-10">
         <div className="bg-white py-7 px-6 rounded-[16px] sm:px-8 border border-[#EAECEF] text-center">

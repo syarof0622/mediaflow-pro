@@ -44,7 +44,7 @@ export function PublicProjectPage() {
 
   if (error || !project) {
     return (
-      <div className="h-screen w-full flex flex-col items-center justify-center bg-[#F8F9FB] dark:bg-slate-950 px-4">
+      <div className="h-dvh w-full flex flex-col items-center justify-center bg-[#F8F9FB] dark:bg-slate-950 px-4">
         <div className="bg-white dark:bg-slate-900 p-8 rounded-[16px] border border-[#EAECEF] dark:border-slate-800 max-w-md w-full text-center">
           <div className="w-12 h-12 bg-[#FEE2E2] text-[#DC2626] rounded-[12px] flex items-center justify-center mx-auto mb-4">
             <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -62,7 +62,7 @@ export function PublicProjectPage() {
   }
 
   return (
-    <div className="flex flex-col h-screen bg-[#F8F9FB] dark:bg-slate-950 overflow-hidden">
+    <div className="flex flex-col h-dvh bg-[#F8F9FB] dark:bg-slate-950 overflow-hidden">
       {/* Crisp Public Header (.pen I7ho3W) */}
       <header className="h-16 flex-shrink-0 bg-white dark:bg-slate-900 border-b border-[#EAECEF] dark:border-slate-800 flex items-center justify-between px-4 sm:px-8 z-10 gap-3">
         <div className="flex items-center gap-3 min-w-0">

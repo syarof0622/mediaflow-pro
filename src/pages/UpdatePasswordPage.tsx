@@ -66,7 +66,7 @@ export function UpdatePasswordPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F9FB] flex flex-col justify-center px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+    <div className="min-h-dvh bg-[#F8F9FB] flex flex-col justify-center px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-7 px-6 rounded-[16px] sm:px-8 border border-[#EAECEF]">
           <div className="mb-6">

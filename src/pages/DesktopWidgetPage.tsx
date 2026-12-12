@@ -307,7 +307,7 @@ export function DesktopWidgetPage() {
 
   if (!isDemo && (!initialized || authLoading)) {
     return (
-      <div className="desktop-widget-root h-screen w-full bg-[#F8F9FB] dark:bg-slate-950 flex flex-col items-center justify-center gap-2 text-[#666D7C]">
+      <div className="desktop-widget-root h-dvh w-full bg-[#F8F9FB] dark:bg-slate-950 flex flex-col items-center justify-center gap-2 text-[#666D7C]">
         <Loader2 size={18} className="animate-spin text-[#7C6AF2]" />
         <span className="text-[11.5px] font-medium">Loading workspace...</span>
       </div>
@@ -316,7 +316,7 @@ export function DesktopWidgetPage() {
 
   if (!isDemo && !session) {
     return (
-      <div className="desktop-widget-root h-screen w-full bg-[#F8F9FB] dark:bg-slate-950 flex flex-col p-4 select-none">
+      <div className="desktop-widget-root h-dvh w-full bg-[#F8F9FB] dark:bg-slate-950 flex flex-col p-4 select-none">
         <div className="flex items-center justify-between pb-3 border-b border-[#EAECEF] dark:border-slate-800">
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-[8px] bg-gradient-to-br from-[#6366F1] via-[#EC4899] to-[#F59E0B] flex items-center justify-center text-white">
@@ -380,7 +380,7 @@ export function DesktopWidgetPage() {
   }
 
   return (
-    <div className="desktop-widget-root h-screen w-full bg-[#F8F9FB] dark:bg-slate-950 flex flex-col overflow-hidden text-[#14151A] dark:text-slate-100">
+    <div className="desktop-widget-root h-dvh w-full bg-[#F8F9FB] dark:bg-slate-950 flex flex-col overflow-hidden text-[#14151A] dark:text-slate-100">
       {/* Top Bar matching kOkZJ */}
       <header className="px-3.5 py-3 bg-white dark:bg-slate-900 border-b border-[#EAECEF] dark:border-slate-800 shrink-0">
         <div className="flex items-center justify-between gap-2">
@@ -554,7 +554,7 @@ export function DesktopWidgetPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`py-[5px] rounded-[7px] text-[11.5px] transition-all cursor-pointer ${
+                className={`touch-hit py-2 sm:py-[5px] rounded-[7px] text-[11.5px] transition-all cursor-pointer ${
                   active
                     ? 'bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-700 text-[#14151A] dark:text-white font-semibold shadow-[0_1px_3px_rgba(15,23,42,0.05)]'
                     : 'border border-transparent text-[#666D7C] dark:text-slate-400 font-medium hover:text-[#14151A]'
@@ -613,7 +613,7 @@ export function DesktopWidgetPage() {
                         type="button"
                         onClick={() => handleToggleDone(task)}
                         aria-label={done ? 'Reopen task' : 'Mark published'}
-                        className={`w-[15px] h-[15px] rounded-[4px] border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                        className={`touch-hit w-[15px] h-[15px] rounded-[4px] border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                           done
                             ? 'bg-[#16A34A] border-[#16A34A] text-white'
                             : 'border-[#D5D9E2] dark:border-slate-600 bg-white dark:bg-slate-800 text-transparent hover:border-[#7C6AF2]'

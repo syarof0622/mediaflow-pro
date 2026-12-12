@@ -767,7 +767,7 @@ export function GoalsPage() {
       {/* ========== Create / Edit Modal ========== */}
       {isFormOpen && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-[95vw] sm:max-w-lg w-full shadow-2xl border border-slate-100 dark:border-slate-700 relative max-h-[90vh] overflow-y-auto">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-[95vw] sm:max-w-lg w-full shadow-2xl border border-slate-100 dark:border-slate-700 relative max-h-[90dvh] overflow-y-auto">
             <div className="sticky top-0 bg-white dark:bg-slate-800 px-6 pt-5 pb-3 border-b border-slate-100 dark:border-slate-700 z-10">
               <button type="button" 
                 onClick={() => setIsFormOpen(false)}
@@ -914,6 +914,7 @@ export function GoalsPage() {
                 </div>
               </div>
 
+              <div className="sticky bottom-0 -mx-6 -mb-6 px-6 pt-3 pb-4 bg-white dark:bg-slate-800 border-t border-slate-100 dark:border-slate-700">
               <button 
                 type="submit"
                 disabled={isSaving}
@@ -921,6 +922,7 @@ export function GoalsPage() {
               >
                 {isSaving ? <Loader2 size={16} className="animate-spin" /> : editingGoal ? 'Update Goal' : 'Create Goal'}
               </button>
+              </div>
             </form>
           </div>
         </div>

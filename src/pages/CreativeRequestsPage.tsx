@@ -562,7 +562,7 @@ export function CreativeRequestsPage() {
       {/* Form Modal */}
       {isFormOpen && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-800 rounded-3xl max-w-[95vw] sm:max-w-md w-full p-4 sm:p-6 shadow-xl border border-slate-100 dark:border-slate-700 max-h-[90vh] overflow-y-auto relative">
+          <div className="bg-white dark:bg-slate-800 rounded-3xl max-w-[95vw] sm:max-w-md w-full p-4 sm:p-6 shadow-xl border border-slate-100 dark:border-slate-700 max-h-[90dvh] overflow-y-auto relative">
             <button type="button" onClick={() => setIsFormOpen(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"><X size={20} /></button>
             <h3 className="text-[16px] font-bold text-[#14151A] dark:text-white mb-4">{editingRequest ? 'Edit Request' : 'New Request'}</h3>
             <form onSubmit={handleSave} className="space-y-4 text-sm font-medium">
@@ -622,7 +622,7 @@ export function CreativeRequestsPage() {
       {/* Convert to Task Modal */}
       {isConvertOpen && convertingRequest && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-3xl max-w-[95vw] sm:max-w-md w-full p-4 sm:p-6 shadow-xl border border-slate-100 dark:border-slate-700 relative max-h-[90vh] overflow-y-auto">
+          <div className="bg-white dark:bg-slate-800 rounded-3xl max-w-[95vw] sm:max-w-md w-full p-4 sm:p-6 shadow-xl border border-slate-100 dark:border-slate-700 relative max-h-[90dvh] overflow-y-auto">
             <button type="button" onClick={() => { setConvertingRequest(null); setIsConvertOpen(false); }} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"><X size={20} /></button>
             <h3 className="text-[16px] font-bold text-[#14151A] dark:text-white mb-2 flex items-center gap-2"><Sparkles size={16} className="text-[#7C6AF2]" /> Convert to Task</h3>
             <form onSubmit={handleConvert} className="space-y-4 text-sm font-medium mt-4">

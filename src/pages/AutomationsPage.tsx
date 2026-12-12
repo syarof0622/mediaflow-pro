@@ -583,7 +583,7 @@ export function AutomationsPage() {
       {/* ─── Create/Edit Automation Modal ─── */}
       {isFormOpen && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-[95vw] sm:max-w-xl w-full shadow-xl border border-slate-200 dark:border-slate-800 overflow-y-auto max-h-[90vh]">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-[95vw] sm:max-w-xl w-full shadow-xl border border-slate-200 dark:border-slate-800 overflow-y-auto max-h-[90dvh]">
             <div className="p-6">
               <div className="flex items-center justify-between mb-6">
                 <h3 className="text-[16px] font-bold text-[#14151A] dark:text-white">
@@ -745,6 +745,7 @@ export function AutomationsPage() {
                   </button>
                 </div>
 
+                <div className="sticky bottom-0 -mx-6 -mb-6 px-6 pt-3 pb-4 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="submit"
                   disabled={isSaving}
@@ -753,6 +754,7 @@ export function AutomationsPage() {
                   {isSaving ? <Loader2 size={16} className="animate-spin" /> : null}
                   {editingAutomation ? 'Update Automation' : 'Create Automation'}
                 </button>
+                </div>
               </form>
             </div>
           </div>
@@ -783,7 +785,7 @@ export function AutomationsPage() {
       {/* ─── Test Modal ─── */}
       {isTestModalOpen && testAutomation && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-[95vw] sm:max-w-md w-full shadow-xl border border-slate-200 dark:border-slate-800 flex flex-col max-h-[85vh]">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-[95vw] sm:max-w-md w-full shadow-xl border border-slate-200 dark:border-slate-800 flex flex-col max-h-[85dvh]">
             <div className="p-6 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
               <div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">

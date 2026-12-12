@@ -565,7 +565,7 @@ export function UpgradeCenterPage() {
               </button>
             </div>
             
-            <div className="p-6 overflow-y-auto max-h-[calc(100vh-200px)]">
+            <div className="p-6 overflow-y-auto max-h-[calc(100dvh-200px)]">
               <form id="notice-form" onSubmit={handleSaveNotice} className="space-y-5">
                 <div>
                   <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">Title <span className="text-rose-500">*</span></label>

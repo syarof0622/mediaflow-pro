@@ -848,7 +848,7 @@ export function ProjectOverviewView({ projectId, filterText = '', project: propP
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/50 backdrop-blur-sm" onClick={() => setIsAssetsExpanded(false)}>
-            <div className="bg-white dark:bg-slate-900 rounded-[16px] border border-[#EAECEF] dark:border-slate-800 shadow-[0_12px_36px_rgba(20,21,26,0.12)] w-full max-w-5xl max-h-[88vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95" onClick={e => e.stopPropagation()}>
+            <div className="bg-white dark:bg-slate-900 rounded-[16px] border border-[#EAECEF] dark:border-slate-800 shadow-[0_12px_36px_rgba(20,21,26,0.12)] w-full max-w-5xl max-h-[88dvh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95" onClick={e => e.stopPropagation()}>
 
               {/* Header */}
               <div className="flex flex-col gap-3 px-6 pt-4 pb-3 border-b border-[#EAECEF] dark:border-slate-800">

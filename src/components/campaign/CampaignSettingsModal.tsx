@@ -71,7 +71,7 @@ export function CampaignSettingsModal({ project, onClose, onUpdate }: CampaignSe
 
   return (
     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-[95vw] sm:max-w-lg md:max-w-2xl shadow-2xl shrink-0 border border-slate-200 dark:border-slate-800 flex flex-col max-h-[90vh]">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-[95vw] sm:max-w-lg md:max-w-2xl shadow-2xl shrink-0 border border-slate-200 dark:border-slate-800 flex flex-col max-h-[90dvh]">
         
         <div className="flex items-center justify-between p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800">
           <h2 className="text-xl font-bold dark:text-white">Campaign Settings</h2>

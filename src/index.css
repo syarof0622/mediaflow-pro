@@ -410,6 +410,17 @@ select:not([multiple]):not([size]):not(.no-chevron) {
     background: #F8F9FB;
   }
 
+  /* Readability floor: nothing below 11px on phones (nav labels: 10px). */
+  .text-\[9px\],
+  .text-\[9\.5px\],
+  .text-\[10px\],
+  .text-\[10\.5px\] {
+    font-size: 11px;
+  }
+  .mobile-nav-entry.text-\[9px\] {
+    font-size: 10px;
+  }
+
   /* While the on-screen keyboard is open the floating nav would cover the focused field. */
   html[data-keyboard-open] .mobile-main-content {
     padding-bottom: 0;
@@ -630,6 +641,7 @@ select:not([multiple]):not([size]):not(.no-chevron) {
     overflow-x: auto;
     overscroll-behavior-inline: contain;
     scroll-snap-type: x mandatory;
+    scroll-padding-inline: 1rem;
     margin-inline: -1rem;
     padding-left: 1rem;
     padding-right: 1rem;
@@ -644,6 +656,7 @@ select:not([multiple]):not([size]):not(.no-chevron) {
     overflow-x: auto;
     overscroll-behavior-inline: contain;
     scroll-snap-type: x proximity;
+    scroll-padding-inline: 0.5rem;
   }
 
   .mobile-filter-strip > * {

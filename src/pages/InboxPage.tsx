@@ -406,7 +406,7 @@ export function InboxPage() {
                 <button
                   type="button"
                   onClick={() => setActiveFilter('all')}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
+                  className={`px-3 py-2 min-h-9 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
                     activeFilter === 'all' ? 'bg-[#18181B] text-white' : 'bg-white border border-[#EAECEF] text-[#666D7C]'
                   }`}
                 >
@@ -415,7 +415,7 @@ export function InboxPage() {
                 <button
                   type="button"
                   onClick={() => setActiveFilter('reviews')}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
+                  className={`px-3 py-2 min-h-9 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
                     activeFilter === 'reviews' ? 'bg-[#18181B] text-white' : 'bg-[#FEF3C7] text-[#B45309]'
                   }`}
                 >
@@ -424,7 +424,7 @@ export function InboxPage() {
                 <button
                   type="button"
                   onClick={() => setActiveFilter('unread')}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
+                  className={`px-3 py-2 min-h-9 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
                     activeFilter === 'unread' ? 'bg-[#18181B] text-white' : 'bg-[#EEF2FF] text-[#4338CA]'
                   }`}
                 >

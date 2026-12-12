@@ -792,7 +792,7 @@ export function HelpCenterTicketsSkeleton() {
 
 export function PublicProjectSkeleton() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8F9FB] dark:bg-slate-950" role="status" aria-label="Loading shared campaign...">
+    <div className="min-h-dvh flex flex-col bg-[#F8F9FB] dark:bg-slate-950" role="status" aria-label="Loading shared campaign...">
       <div className="h-16 bg-white dark:bg-slate-900 border-b border-[#EAECEF] dark:border-slate-800 px-4 sm:px-8 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <SkeletonBlock className="w-8 h-8 rounded-[9px]" />
@@ -815,7 +815,7 @@ export function PublicProjectSkeleton() {
 
 export function DesktopWidgetSkeleton() {
   return (
-    <div className="h-screen w-full bg-[#F8F9FB] dark:bg-slate-950 p-4 space-y-3" role="status" aria-label="Loading desktop widget...">
+    <div className="h-dvh w-full bg-[#F8F9FB] dark:bg-slate-950 p-4 space-y-3" role="status" aria-label="Loading desktop widget...">
       <div className="flex items-center justify-between">
         <SkeletonBlock className="h-5 w-32 rounded" />
         <SkeletonBlock className="h-6 w-20 rounded-full" />
@@ -832,7 +832,7 @@ export function DesktopWidgetSkeleton() {
 
 export function InviteAcceptSkeleton() {
   return (
-    <div className="min-h-screen bg-[#F8F9FB] dark:bg-slate-950 flex items-center justify-center p-4" role="status" aria-label="Checking invite link...">
+    <div className="min-h-dvh bg-[#F8F9FB] dark:bg-slate-950 flex items-center justify-center p-4" role="status" aria-label="Checking invite link...">
       <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-[16px] max-w-md w-full p-7 space-y-5">
         <SkeletonBlock className="w-12 h-12 rounded-xl mx-auto" />
         <div className="space-y-2 text-center">
@@ -847,7 +847,7 @@ export function InviteAcceptSkeleton() {
 
 export function AuthCardSkeleton() {
   return (
-    <div className="min-h-screen bg-[#F8F9FB] dark:bg-slate-950 flex items-center justify-center p-4" role="status" aria-label="Loading view...">
+    <div className="min-h-dvh bg-[#F8F9FB] dark:bg-slate-950 flex items-center justify-center p-4" role="status" aria-label="Loading view...">
       <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-[16px] max-w-md w-full p-7 space-y-4">
         <SkeletonBlock className="w-11 h-11 rounded-xl" />
         <SkeletonBlock className="h-6 w-48 rounded-lg" />
@@ -861,7 +861,7 @@ export function AuthCardSkeleton() {
 
 export function LandingPageSkeleton() {
   return (
-    <div className="min-h-screen bg-white dark:bg-slate-950 flex flex-col" role="status" aria-label="Loading MediaFlow Pro...">
+    <div className="min-h-dvh bg-white dark:bg-slate-950 flex flex-col" role="status" aria-label="Loading MediaFlow Pro...">
       <div className="h-[68px] border-b border-[#EAECEF] dark:border-slate-800 px-6 sm:px-14 flex items-center justify-between">
         <SkeletonBlock className="h-7 w-36 rounded-lg" />
         <div className="flex gap-3">
@@ -881,7 +881,7 @@ export function LandingPageSkeleton() {
 
 export function LegalDocumentSkeleton() {
   return (
-    <div className="min-h-screen bg-[#F8F9FB] dark:bg-slate-950 px-6 py-12" role="status" aria-label="Loading document...">
+    <div className="min-h-dvh bg-[#F8F9FB] dark:bg-slate-950 px-6 py-12" role="status" aria-label="Loading document...">
       <div className="max-w-3xl mx-auto bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl p-8 space-y-4">
         <SkeletonBlock className="h-7 w-56 rounded-lg" />
         <SkeletonBlock className="h-4 w-40 rounded" />

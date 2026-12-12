@@ -662,7 +662,7 @@ export function TemplatesPage() {
       {/* Create / Edit Form Modal */}
       {isFormOpen && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-800 rounded-3xl max-w-[95vw] sm:max-w-2xl w-full p-4 sm:p-6 shadow-xl border border-slate-100 dark:border-slate-700 max-h-[90vh] flex flex-col relative">
+          <div className="bg-white dark:bg-slate-800 rounded-3xl max-w-[95vw] sm:max-w-2xl w-full p-4 sm:p-6 shadow-xl border border-slate-100 dark:border-slate-700 max-h-[90dvh] flex flex-col relative">
             <button type="button" onClick={() => setIsFormOpen(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"><X size={20} /></button>
             <h3 className="text-[16px] font-bold text-[#14151A] dark:text-white mb-4">{editingTemplate ? 'Edit Template' : 'New Template'}</h3>
             <form onSubmit={handleSave} className="space-y-6 text-sm font-medium overflow-y-auto pr-2">
@@ -756,7 +756,7 @@ export function TemplatesPage() {
                 </div>
               </div>
 
-              <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800">
+              <div className="sticky bottom-0 bg-white dark:bg-slate-800 pt-4 pb-1 mt-4 border-t border-slate-100 dark:border-slate-800">
                 <button type="submit" disabled={isSaving} className="w-full py-3 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl font-bold flex items-center justify-center gap-2">
                   {isSaving ? <Loader2 size={16} className="animate-spin" /> : 'Save Template'}
                 </button>
@@ -769,7 +769,7 @@ export function TemplatesPage() {
       {/* Use Template Modal */}
       {isUseModalOpen && useTemplateRef && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-3xl max-w-[95vw] sm:max-w-md w-full p-4 sm:p-6 shadow-xl border border-slate-100 dark:border-slate-700 relative max-h-[90vh] overflow-y-auto">
+          <div className="bg-white dark:bg-slate-800 rounded-3xl max-w-[95vw] sm:max-w-md w-full p-4 sm:p-6 shadow-xl border border-slate-100 dark:border-slate-700 relative max-h-[90dvh] overflow-y-auto">
             <button type="button" onClick={() => { setUseTemplateRef(null); setIsUseModalOpen(false); }} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"><X size={20} /></button>
             <h3 className="text-[16px] font-bold text-[#14151A] dark:text-white mb-2 flex items-center gap-2"><Sparkles size={16} className="text-[#7C6AF2]" /> Use Template</h3>
             <p className="text-xs text-slate-500 mb-4">Create a new task based on <b>{useTemplateRef.name}</b></p>

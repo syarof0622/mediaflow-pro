@@ -83,7 +83,7 @@ function MiniCardActions({
           onEdit?.();
         }}
         title={editTitle}
-        className="w-5 h-5 flex items-center justify-center rounded hover:bg-white dark:hover:bg-slate-700 hover:text-[#14151A] dark:hover:text-white transition-colors cursor-pointer"
+        className="w-8 h-8 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-white dark:hover:bg-slate-700 hover:text-[#14151A] dark:hover:text-white transition-colors cursor-pointer"
         aria-label={editTitle}
       >
         <Pencil size={10} />
@@ -95,7 +95,7 @@ function MiniCardActions({
           onOpen?.();
         }}
         title={openTitle}
-        className="w-5 h-5 flex items-center justify-center rounded hover:bg-white dark:hover:bg-slate-700 hover:text-[#14151A] dark:hover:text-white transition-colors cursor-pointer"
+        className="w-8 h-8 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-white dark:hover:bg-slate-700 hover:text-[#14151A] dark:hover:text-white transition-colors cursor-pointer"
         aria-label={openTitle}
       >
         <ArrowUpRight size={10} />
@@ -107,7 +107,7 @@ function MiniCardActions({
           setMenuOpen((prev) => !prev);
         }}
         title="More options"
-        className={`w-5 h-5 flex items-center justify-center rounded hover:bg-white dark:hover:bg-slate-700 hover:text-[#14151A] dark:hover:text-white transition-colors cursor-pointer ${
+        className={`w-8 h-8 sm:w-5 sm:h-5 flex items-center justify-center rounded hover:bg-white dark:hover:bg-slate-700 hover:text-[#14151A] dark:hover:text-white transition-colors cursor-pointer ${
           menuOpen ? 'bg-white dark:bg-slate-700 text-[#14151A] dark:text-white' : ''
         }`}
         aria-label="Widget options"
