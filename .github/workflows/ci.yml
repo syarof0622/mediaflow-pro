@@ -31,6 +31,14 @@ jobs:
       - name: PHP syntax lint and helper tests
         run: npm run test:php
 
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: MCP server type-check and tests
+        run: npm run test:mcp
+
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
