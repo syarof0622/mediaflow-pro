@@ -1080,18 +1080,19 @@ export function AiAssistantPage() {
       {/* Main Content Scroll Area */}
       <div
         className={`flex-1 min-w-0 overflow-y-auto overflow-x-hidden ${
-          activeTab === 'chat' ? 'flex flex-col' : 'px-4 sm:px-7 pt-4 sm:pt-6 pb-28 sm:pb-10'
+          activeTab === 'chat' ? 'flex flex-col' : 'px-4 sm:px-7 pt-3 sm:pt-6 pb-28 sm:pb-10'
         }`}
       >
         <div
           className={`${
             activeTab === 'chat'
-              ? 'px-4 sm:px-7 pt-4 sm:pt-6 pb-3.5 border-b border-[#EAECEF] dark:border-slate-800 shrink-0'
+              ? 'px-4 sm:px-7 pt-2.5 sm:pt-6 pb-2.5 sm:pb-3.5 border-b border-[#EAECEF] dark:border-slate-800 shrink-0'
               : 'min-w-0 w-full space-y-4 sm:space-y-5'
           }`}
         >
           <PageHeader
             breakpoint="xl"
+            hideTextOnMobile={!isPreviewMode}
             title="AI Assistant"
             badge={
               isPreviewMode ? (
@@ -1113,35 +1114,35 @@ export function AiAssistantPage() {
                   <button
                     type="button"
                     onClick={() => setActiveTab('chat')}
-                    className={`px-3 py-1.5 rounded-[7px] text-[12px] transition-colors cursor-pointer ${
+                    className={`touch-hit px-3 py-1.5 rounded-[7px] text-[12px] transition-colors cursor-pointer ${
                       activeTab === 'chat'
                         ? 'bg-white dark:bg-slate-900 text-[#14151A] dark:text-white font-semibold border border-[#EAECEF] dark:border-slate-700'
                         : 'text-[#666D7C] font-medium hover:text-[#14151A] border border-transparent'
                     }`}
                   >
-                    Chat Assistant
+                    <span className="sm:hidden">Chat</span><span className="hidden sm:inline">Chat Assistant</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveTab('builder')}
-                    className={`px-3 py-1.5 rounded-[7px] text-[12px] transition-colors cursor-pointer ${
+                    className={`touch-hit px-3 py-1.5 rounded-[7px] text-[12px] transition-colors cursor-pointer ${
                       activeTab === 'builder'
                         ? 'bg-white dark:bg-slate-900 text-[#14151A] dark:text-white font-semibold border border-[#EAECEF] dark:border-slate-700'
                         : 'text-[#666D7C] font-medium hover:text-[#14151A] border border-transparent'
                     }`}
                   >
-                    Campaign Builder
+                    <span className="sm:hidden">Builder</span><span className="hidden sm:inline">Campaign Builder</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveTab('history')}
-                    className={`px-3 py-1.5 rounded-[7px] text-[12px] transition-colors cursor-pointer ${
+                    className={`touch-hit px-3 py-1.5 rounded-[7px] text-[12px] transition-colors cursor-pointer ${
                       activeTab === 'history'
                         ? 'bg-white dark:bg-slate-900 text-[#14151A] dark:text-white font-semibold border border-[#EAECEF] dark:border-slate-700'
                         : 'text-[#666D7C] font-medium hover:text-[#14151A] border border-transparent'
                     }`}
                   >
-                    Recent Runs ({historyRuns.length})
+                    <span className="sm:hidden">Runs ({historyRuns.length})</span><span className="hidden sm:inline">Recent Runs ({historyRuns.length})</span>
                   </button>
                 </div>
               </div>

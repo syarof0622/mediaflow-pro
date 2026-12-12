@@ -8,6 +8,7 @@ import {
 import { useSelectedAiModel } from '../../hooks/useSelectedAiModel';
 import { settingsService } from '../../services/settingsService';
 import { showToast } from '../../lib/toast';
+import { MobileSheetLayer, isInsideMenuSheet } from '../ui/MobileSheetLayer';
 
 export function AiProviderIcon({
   provider,
@@ -82,7 +83,8 @@ export function AiModelPicker({
 
   useEffect(() => {
     if (!open) return;
-    const handleOutside = (e: MouseEvent) => {
+    const handleOutside = (e: PointerEvent) => {
+      if (isInsideMenuSheet(e.target)) return;
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
@@ -90,10 +92,10 @@ export function AiModelPicker({
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
-    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('pointerdown', handleOutside);
     document.addEventListener('keydown', handleKey);
     return () => {
-      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('pointerdown', handleOutside);
       document.removeEventListener('keydown', handleKey);
     };
   }, [open]);
@@ -133,7 +135,7 @@ export function AiModelPicker({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`Pilih Model AI: ${activeMeta.label}`}
-        className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[11.5px] font-medium text-[#475467] dark:text-slate-300 bg-[#F4F5F7]/80 dark:bg-slate-800/80 hover:bg-[#EAECEF] dark:hover:bg-slate-800 border border-[#E4E7EC] dark:border-slate-700/80 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed max-w-[165px] sm:max-w-none"
+        className="touch-hit inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[11.5px] font-medium text-[#475467] dark:text-slate-300 bg-[#F4F5F7]/80 dark:bg-slate-800/80 hover:bg-[#EAECEF] dark:hover:bg-slate-800 border border-[#E4E7EC] dark:border-slate-700/80 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed max-w-[165px] sm:max-w-none"
       >
         <AiProviderIcon provider={activeMeta.provider} size={13} />
         <span className="truncate">{activeMeta.label}</span>
@@ -144,12 +146,15 @@ export function AiModelPicker({
       </button>
 
       {open && (
+        <MobileSheetLayer onClose={() => setOpen(false)}>
         <div
           role="listbox"
           aria-label="Daftar Model AI"
-          className={`absolute ${placement === 'up' ? 'bottom-full mb-2' : 'top-full mt-2'} ${
-            align === 'right' ? 'right-0' : 'left-0'
-          } w-[250px] sm:w-[270px] max-h-[min(420px,70dvh)] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-700 shadow-[0_14px_38px_rgba(15,23,42,0.14)] dark:shadow-[0_14px_38px_rgba(0,0,0,0.5)] p-1.5 z-50`}
+          className={`fixed inset-x-3 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[71] w-auto max-h-[min(70dvh,460px)] sm:absolute sm:inset-x-auto sm:bottom-auto sm:z-50 ${
+            placement === 'up' ? 'sm:bottom-full sm:mb-2' : 'sm:top-full sm:mt-2'
+          } ${
+            align === 'right' ? 'sm:right-0' : 'sm:left-0'
+          } sm:w-[270px] sm:max-h-[min(420px,70dvh)] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-700 shadow-[0_14px_38px_rgba(15,23,42,0.14)] dark:shadow-[0_14px_38px_rgba(0,0,0,0.5)] p-1.5`}
         >
           <div className="px-2.5 py-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#666D7C] dark:text-slate-400">
             <AiProviderIcon provider="gemini" size={11} />
@@ -165,14 +170,14 @@ export function AiModelPicker({
                 title={model.description}
                 aria-selected={active}
                 onClick={() => handleSelect(model)}
-                className={`w-full text-left px-2.5 py-1.5 rounded-xl flex items-center gap-2 transition-colors cursor-pointer ${
+                className={`w-full text-left px-3 py-2.5 sm:px-2.5 sm:py-1.5 rounded-xl flex items-center gap-2 transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#F4F1FE] dark:bg-indigo-950/60 text-[#14151A] dark:text-white'
                     : 'hover:bg-[#F8F9FB] dark:hover:bg-slate-800/70 text-[#14151A] dark:text-slate-200'
                 }`}
               >
                 <AiProviderIcon provider="gemini" size={13} />
-                <span className="flex-1 text-[12px] font-medium truncate">{model.label}</span>
+                <span className="flex-1 text-[13px] sm:text-[12px] font-medium truncate">{model.label}</span>
                 {active && <Check size={13} className="text-[#7C6AF2] shrink-0" />}
               </button>
             );
@@ -194,19 +199,20 @@ export function AiModelPicker({
                 title={model.description}
                 aria-selected={active}
                 onClick={() => handleSelect(model)}
-                className={`w-full text-left px-2.5 py-1.5 rounded-xl flex items-center gap-2 transition-colors cursor-pointer ${
+                className={`w-full text-left px-3 py-2.5 sm:px-2.5 sm:py-1.5 rounded-xl flex items-center gap-2 transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#EFF6FF] dark:bg-blue-950/60 text-[#14151A] dark:text-white'
                     : 'hover:bg-[#F8F9FB] dark:hover:bg-slate-800/70 text-[#14151A] dark:text-slate-200'
                 }`}
               >
                 <AiProviderIcon provider="deepseek" size={13} />
-                <span className="flex-1 text-[12px] font-medium truncate">{model.label}</span>
+                <span className="flex-1 text-[13px] sm:text-[12px] font-medium truncate">{model.label}</span>
                 {active && <Check size={13} className="text-[#2563EB] shrink-0" />}
               </button>
             );
           })}
         </div>
+        </MobileSheetLayer>
       )}
     </div>
   );

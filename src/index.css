@@ -386,6 +386,18 @@ select:not([multiple]):not([size]):not(.no-chevron) {
   }
 }
 
+/* Invisible 44px touch target for compact controls on touch devices (visual size unchanged). */
+@media (pointer: coarse) {
+  .touch-hit {
+    position: relative;
+  }
+  .touch-hit::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+}
+
 @media (max-width: 639px) {
   .mobile-app-shell {
     min-height: 100svh;
@@ -396,6 +408,14 @@ select:not([multiple]):not([size]):not(.no-chevron) {
     overscroll-behavior-y: contain;
     padding-bottom: calc(5.75rem + env(safe-area-inset-bottom));
     background: #F8F9FB;
+  }
+
+  /* While the on-screen keyboard is open the floating nav would cover the focused field. */
+  html[data-keyboard-open] .mobile-main-content {
+    padding-bottom: 0;
+  }
+  html[data-keyboard-open] .mobile-command-dock {
+    display: none;
   }
 
   .mobile-topbar {

@@ -18,6 +18,8 @@ interface PageHeaderProps {
   actionsClassName?: string;
   breakpoint?: 'sm' | 'lg' | 'xl';
   className?: string;
+  /** Hide title and subtitle below the sm breakpoint (the mobile top bar already shows the page name). */
+  hideTextOnMobile?: boolean;
 }
 
 export function PageHeader({
@@ -29,6 +31,7 @@ export function PageHeader({
   actionsClassName,
   breakpoint = 'sm',
   className = '',
+  hideTextOnMobile = false,
 }: PageHeaderProps) {
   const rowLayout =
     breakpoint === 'xl'
@@ -39,7 +42,7 @@ export function PageHeader({
 
   return (
     <div className={`flex ${rowLayout} ${className}`}>
-      <div className="min-w-0">
+      <div className={`min-w-0 ${hideTextOnMobile ? 'hidden sm:block' : ''}`.trim()}>
         <h1 className={PAGE_HEADER_TITLE_CLASS}>
           <span>{title}</span>
           {badge}
