@@ -16,6 +16,7 @@ import { settingsService, UserPreferences } from '../services/settingsService';
 import { AI_MODEL_CATALOG, DEFAULT_AI_MODEL, normalizeAiModelId, setSelectedAiModel } from '../services/aiAgentService';
 import { useSelectedAiModel } from '../hooks/useSelectedAiModel';
 import { SystemLogsTab } from '../components/settings/SystemLogsTab';
+import { McpAccessPanel } from '../components/settings/McpAccessPanel';
 import { UserProfile, Workspace } from '../types';
 import { showToast } from '../lib/toast';
 import { storageService } from '../services/storageService';
@@ -1731,6 +1732,7 @@ export function SettingsPage() {
             {/* TAB 5: INTEGRATIONS (Pendev UEQGz) */}
             {activeTab === 'integrations' && (
               <div className="animate-in fade-in w-full space-y-4">
+                <McpAccessPanel />
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   {integrations && Object.entries(integrations).map(([key, data]: [string, any]) => {
                     const isConnected = data.status === 'Connected' || data.status === 'Configured';

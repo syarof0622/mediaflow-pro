@@ -2,11 +2,16 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 let supabaseInstance: SupabaseClient | null = null;
+let supabaseBaseUrl = '';
 export let isSupabaseConfigured = false;
+
+/** Base URL of the configured Supabase project (no trailing slash), or '' before init. */
+export const getSupabaseUrl = (): string => supabaseBaseUrl;
 
 export const initSupabase = (supabaseUrl: string, supabaseAnonKey: string) => {
   if (supabaseUrl && supabaseAnonKey) {
     supabaseInstance = createClient(supabaseUrl, supabaseAnonKey);
+    supabaseBaseUrl = supabaseUrl.replace(/\/+$/, '');
     isSupabaseConfigured = true;
   }
 };
