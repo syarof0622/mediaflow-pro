@@ -818,7 +818,7 @@ export function DashboardPage() {
   // If no workspace found after auth loaded, show setup screen (don't try to seed)
   if (noWorkspaceFound) {
     return (
-      <div className="p-4 sm:p-8 w-full h-full min-h-[calc(100vh-64px)] flex flex-col items-center justify-center">
+      <div className="p-4 sm:p-8 w-full h-full min-h-[calc(100dvh-64px)] flex flex-col items-center justify-center">
         <div className="max-w-md w-full bg-white dark:bg-slate-900 rounded-[16px] p-8 text-center border border-[#EAECEF] dark:border-slate-800">
            <div className="w-12 h-12 bg-[#FFEDD5] dark:bg-amber-900/40 text-amber-500 rounded-[12px] flex items-center justify-center mx-auto mb-5">
               <AlertTriangle size={24} />
@@ -840,7 +840,7 @@ export function DashboardPage() {
 
   if (isWorkspaceEmpty) {
     return (
-      <div className="p-4 sm:p-8 w-full space-y-6 h-full min-h-[calc(100vh-64px)] flex flex-col items-center justify-center">
+      <div className="p-4 sm:p-8 w-full space-y-6 h-full min-h-[calc(100dvh-64px)] flex flex-col items-center justify-center">
         <div className="max-w-md w-full bg-white dark:bg-slate-900 rounded-[16px] p-8 text-center border border-[#EAECEF] dark:border-slate-800 animate-in fade-in duration-300">
            <div className="w-12 h-12 bg-[#F4F1FE] dark:bg-indigo-900/40 text-[#7C6AF2] rounded-[12px] flex items-center justify-center mx-auto mb-5">
               <Sparkles size={24} />
@@ -975,7 +975,7 @@ export function DashboardPage() {
                     <button
                       type="button"
                       onClick={() => setFocusTab('mine')}
-                      className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                      className={`touch-hit px-2.5 py-1.5 sm:py-1 rounded-md transition-colors cursor-pointer ${
                         focusTab === 'mine'
                           ? 'bg-white dark:bg-slate-900 font-semibold text-[#14151A] dark:text-white shadow-2xs'
                           : 'font-medium text-[#666D7C] hover:text-[#14151A] dark:hover:text-slate-200'
@@ -986,7 +986,7 @@ export function DashboardPage() {
                     <button
                       type="button"
                       onClick={() => setFocusTab('team')}
-                      className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                      className={`touch-hit px-2.5 py-1.5 sm:py-1 rounded-md transition-colors cursor-pointer ${
                         focusTab === 'team'
                           ? 'bg-white dark:bg-slate-900 font-semibold text-[#14151A] dark:text-white shadow-2xs'
                           : 'font-medium text-[#666D7C] hover:text-[#14151A] dark:hover:text-slate-200'
@@ -999,7 +999,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => navigate('/my-tasks')}
-                  className="text-[12px] font-semibold text-[#7C6AF2] hover:underline cursor-pointer"
+                  className="touch-hit text-[12px] font-semibold text-[#7C6AF2] hover:underline cursor-pointer"
                 >
                   Open My Tasks →
                 </button>
@@ -1029,7 +1029,7 @@ export function DashboardPage() {
                           type="button"
                           onClick={(e) => { e.stopPropagation(); handleUpdateTask(task.id, { status: 'Published' }); }}
                           aria-label={`Mark ${task.title} complete`}
-                          className="relative w-5 h-5 sm:w-[18px] sm:h-[18px] rounded-[5px] border border-[#D5D9E2] dark:border-slate-600 bg-white dark:bg-slate-800 flex items-center justify-center text-transparent hover:border-[#7C6AF2] hover:text-[#7C6AF2] transition-colors shrink-0 after:content-[''] after:absolute after:-inset-2"
+                          className="touch-hit relative w-5 h-5 sm:w-[18px] sm:h-[18px] rounded-[5px] border border-[#D5D9E2] dark:border-slate-600 bg-white dark:bg-slate-800 flex items-center justify-center text-transparent hover:border-[#7C6AF2] hover:text-[#7C6AF2] transition-colors shrink-0 after:content-[''] after:absolute after:-inset-2"
                         >
                           <Check size={11} strokeWidth={2.8} />
                         </button>
@@ -1138,7 +1138,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => navigate('/projects')}
-                  className="text-[12px] font-semibold text-[#7C6AF2] hover:underline cursor-pointer"
+                  className="touch-hit text-[12px] font-semibold text-[#7C6AF2] hover:underline cursor-pointer"
                 >
                   View all {activeProjectsCount} →
                 </button>
@@ -1251,7 +1251,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => navigate('/reports')}
-                  className="text-[11.5px] font-semibold text-[#7C6AF2] hover:underline cursor-pointer"
+                  className="touch-hit text-[11.5px] font-semibold text-[#7C6AF2] hover:underline cursor-pointer"
                 >
                   Reports →
                 </button>
@@ -1290,7 +1290,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => navigate('/workload')}
-                  className="text-[11.5px] font-semibold text-[#7C6AF2] hover:underline cursor-pointer"
+                  className="touch-hit text-[11.5px] font-semibold text-[#7C6AF2] hover:underline cursor-pointer"
                 >
                   Capacity →
                 </button>
@@ -1342,7 +1342,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => navigate('/goals')}
-                  className="text-[11.5px] font-semibold text-[#7C6AF2] hover:underline cursor-pointer"
+                  className="touch-hit text-[11.5px] font-semibold text-[#7C6AF2] hover:underline cursor-pointer"
                 >
                   All Goals →
                 </button>
@@ -1353,7 +1353,7 @@ export function DashboardPage() {
                   <button
                     type="button"
                     onClick={() => navigate('/goals')}
-                    className="text-[11.5px] font-semibold text-[#7C6AF2] hover:underline cursor-pointer"
+                    className="touch-hit text-[11.5px] font-semibold text-[#7C6AF2] hover:underline cursor-pointer"
                   >
                     + Set Publication Goal
                   </button>

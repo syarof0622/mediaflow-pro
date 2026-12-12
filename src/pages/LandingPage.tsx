@@ -213,7 +213,7 @@ export function LandingPage() {
   };
 
   return (
-    <div className="h-full min-h-screen bg-white text-[#14151A] flex flex-col font-sans selection:bg-[#7C6AF2]/15 overflow-y-auto overflow-x-hidden overscroll-y-contain scroll-smooth pb-20 sm:pb-0">
+    <div className="h-full min-h-dvh bg-white text-[#14151A] flex flex-col font-sans selection:bg-[#7C6AF2]/15 overflow-y-auto overflow-x-hidden overscroll-y-contain scroll-smooth pb-20 sm:pb-0">
       {/* Navbar matching Pendev KMwaF & IkuRg */}
       <header className="sticky top-0 z-40 bg-white/95 dark:bg-slate-950/90 backdrop-blur-md border-b border-[#EAECEF] dark:border-slate-800">
         <nav
@@ -917,22 +917,22 @@ export function LandingPage() {
               <h3 className="font-bold text-white text-[13.5px] mb-3">Sections</h3>
               <ul className="space-y-2.5 text-[13px]">
                 <li>
-                  <a href="#features" className="hover:text-white transition-colors">
+                  <a href="#features" className="inline-block py-1.5 sm:py-0 hover:text-white transition-colors">
                     Workspace Modules
                   </a>
                 </li>
                 <li>
-                  <a href="#workflow" className="hover:text-white transition-colors">
+                  <a href="#workflow" className="inline-block py-1.5 sm:py-0 hover:text-white transition-colors">
                     Workflow Stages
                   </a>
                 </li>
                 <li>
-                  <a href="#campaigns" className="hover:text-white transition-colors">
+                  <a href="#campaigns" className="inline-block py-1.5 sm:py-0 hover:text-white transition-colors">
                     Campaign Control
                   </a>
                 </li>
                 <li>
-                  <a href="#security" className="hover:text-white transition-colors">
+                  <a href="#security" className="inline-block py-1.5 sm:py-0 hover:text-white transition-colors">
                     Security &amp; Access
                   </a>
                 </li>

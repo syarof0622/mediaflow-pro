@@ -381,7 +381,7 @@ export function WorkspaceAdminPage() {
 
   if (!isAdmin) {
     return (
-      <div className="p-4 sm:p-8 w-full h-full min-h-[calc(100vh-64px)] flex flex-col items-center justify-center">
+      <div className="p-4 sm:p-8 w-full h-full min-h-[calc(100dvh-64px)] flex flex-col items-center justify-center">
         <div className="max-w-md w-full bg-white dark:bg-slate-900 rounded-[16px] p-8 text-center border border-[#EAECEF] dark:border-slate-800">
           <div className="w-12 h-12 bg-[#FEE2E2] text-[#DC2626] rounded-[12px] flex items-center justify-center mx-auto mb-4">
             <ShieldAlert size={24} />

@@ -145,6 +145,32 @@ test.describe('Cross-Page E2E Regression Suite', () => {
     expect(isDark).toBe(true);
   });
 
+  test('Project calendar fits a phone screen and lists the tapped day', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto('/projects', { waitUntil: 'domcontentloaded' });
+    await page.getByText('Madrasah Awareness Campaign').first().click();
+    const agenda = page.getByTestId('calendar-agenda');
+    // The campaign finishes loading after the first paint; retry the tab click until the view switches.
+    await expect(async () => {
+      await page.getByRole('button', { name: 'Calendar', exact: true }).click({ timeout: 2_000 });
+      await expect(agenda).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+
+    // All seven weekday columns are visible without horizontal scrolling.
+    const lastWeekday = page.locator('div.grid.grid-cols-7').first().locator('> div').last();
+    await lastWeekday.scrollIntoViewIfNeeded();
+    const box = await lastWeekday.boundingBox();
+    expect(box!.x + box!.width, 'Saturday column is cut off').toBeLessThanOrEqual(360);
+
+    // Tapping a day shows its agenda under the grid instead of crowding the cell.
+    const dayCell = page.locator('div.grid.grid-cols-7 > div.cursor-pointer').nth(10);
+    await dayCell.click();
+    await expect(agenda.getByRole('button', { name: /^\+?\s*Task$/ })).toBeVisible();
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+
   test('AI Assistant stays compact and usable on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 700 });
     await page.goto('/ai', { waitUntil: 'domcontentloaded' });

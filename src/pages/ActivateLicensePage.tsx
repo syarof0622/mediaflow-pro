@@ -49,7 +49,7 @@ export function ActivateLicensePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F9FB] dark:bg-slate-950 flex items-center justify-center p-4">
+    <div className="min-h-dvh bg-[#F8F9FB] dark:bg-slate-950 flex items-center justify-center p-4">
       <div className="bg-white dark:bg-slate-900 max-w-lg w-full rounded-2xl overflow-hidden border border-[#EAECEF] dark:border-slate-800">
         <div className="p-7 border-b border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-900/50">
           <div className="w-12 h-12 bg-[#ECEEF2] dark:bg-indigo-900/30 text-[#7C6AF2] rounded-xl flex items-center justify-center mb-4">
@@ -80,16 +80,16 @@ export function ActivateLicensePage() {
           </div>
 
           <div className="bg-slate-50 dark:bg-slate-900 rounded-xl p-4 border border-slate-200 dark:border-slate-700 space-y-2">
-            <div className="flex justify-between text-xs">
-              <span className="text-slate-500">Domain</span>
-              <span className="font-mono text-slate-700 dark:text-slate-300">{window.location.hostname}</span>
+            <div className="flex justify-between gap-3 text-xs">
+              <span className="text-slate-500 shrink-0 whitespace-nowrap">Domain</span>
+              <span className="font-mono text-slate-700 dark:text-slate-300 truncate min-w-0 text-right">{window.location.hostname}</span>
             </div>
-            <div className="flex justify-between text-xs">
-              <span className="text-slate-500">Install ID</span>
-              <span className="font-mono text-slate-700 dark:text-slate-300 truncate max-w-[200px]" title={getInstallId()}>{getInstallId()}</span>
+            <div className="flex justify-between gap-3 text-xs">
+              <span className="text-slate-500 shrink-0 whitespace-nowrap">Install ID</span>
+              <span className="font-mono text-slate-700 dark:text-slate-300 truncate min-w-0 text-right" title={getInstallId()}>{getInstallId()}</span>
             </div>
-            <div className="flex justify-between text-xs">
-              <span className="text-slate-500">App Version</span>
+            <div className="flex justify-between gap-3 text-xs">
+              <span className="text-slate-500 shrink-0 whitespace-nowrap">App Version</span>
               <span className="font-mono text-slate-700 dark:text-slate-300">{config?.APP_VERSION || '1.0.0'}</span>
             </div>
           </div>

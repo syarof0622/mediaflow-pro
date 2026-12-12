@@ -193,7 +193,7 @@ export function AuthPage() {
                 <div className="flex justify-between items-center mb-1.5">
                   <label htmlFor="auth-password" className="block text-sm font-semibold text-slate-800 dark:text-slate-200">Password</label>
                   {mode === 'login' && (
-                    <button type="button" onClick={() => setMode('forgot_password')} className="text-xs font-semibold text-[#7C6AF2] hover:text-[#7C6AF2]">
+                    <button type="button" onClick={() => setMode('forgot_password')} className="touch-hit text-xs font-semibold text-[#7C6AF2] hover:text-[#7C6AF2]">
                       Forgot Password?
                     </button>
                   )}
@@ -258,7 +258,7 @@ export function AuthPage() {
                 {mode === 'login' ? "Don't have an account? " : "Already have an account? "}
                 <button type="button"
                   onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
-                  className="font-semibold text-[#7C6AF2] hover:text-[#7C6AF2] transition-colors"
+                  className="touch-hit font-semibold text-[#7C6AF2] hover:text-[#7C6AF2] transition-colors"
                 >
                   {mode === 'login' ? 'Create Account' : 'Sign In'}
                 </button>

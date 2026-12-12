@@ -76,7 +76,7 @@ function SortableTaskRow({ task, onClick, onCheck }: { key?: React.Key, task: Ta
             onCheck(task);
           }}
           aria-label={`Mark ${task.title} complete`}
-          className={`min-w-7 min-h-7 sm:min-w-0 sm:min-h-0 flex items-center justify-center transition-transform active:scale-90 shrink-0 ${isCompleted ? 'text-[#16A34A]' : 'text-[#D5D9E2] hover:text-[#7C6AF2]'}`}
+          className={`touch-hit min-w-7 min-h-7 sm:min-w-0 sm:min-h-0 flex items-center justify-center transition-transform active:scale-90 shrink-0 ${isCompleted ? 'text-[#16A34A]' : 'text-[#D5D9E2] hover:text-[#7C6AF2]'}`}
         >
           <CheckCircle2 size={20} className={isCompleted ? "fill-[#DCFCE7] text-[#16A34A] dark:fill-emerald-900/20" : ""} />
         </button>

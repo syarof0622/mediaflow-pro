@@ -1259,8 +1259,12 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     <div className={`flex flex-col overflow-hidden bg-[#F8F9FB] dark:bg-slate-950 relative ${isWidget ? 'h-full w-full' : 'mobile-page-canvas flex-1 h-full'}`}>
       
       {!isWidget && (
-        <div className="flex-shrink-0 px-4 sm:px-7 pt-2.5 sm:pt-5 pb-2 sm:pb-3 bg-white dark:bg-slate-900 border-b border-[#EAECEF] dark:border-slate-800 flex flex-col gap-2 z-10 relative">
+        // Phones: the top bar already says "Team Chat" and the chat list has its own New Chat button,
+        // so the header only appears there when the admin-only New Group action is needed.
+        <div className={`flex-shrink-0 px-4 sm:px-7 pt-2.5 sm:pt-5 pb-2 sm:pb-3 bg-white dark:bg-slate-900 border-b border-[#EAECEF] dark:border-slate-800 flex-col gap-2 z-10 relative ${isAdmin ? 'flex' : 'hidden sm:flex'}`}>
           <PageHeader
+            hideTextOnMobile
+            className="flex-row! items-center! justify-end sm:justify-between"
             title="Team Chat"
             subtitle="Direct messages, campaign groups, and team discussions."
             subtitleClassName="hidden sm:block truncate"
@@ -1269,7 +1273,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                 <button
                   type="button"
                   onClick={() => setShowNewDmModal(true)}
-                  className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F4F1FE] hover:bg-[#ECE8FD] text-[#7C6AF2] dark:bg-indigo-950/50 dark:text-indigo-300 text-xs font-semibold transition-colors cursor-pointer"
+                  className="shrink-0 hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F4F1FE] hover:bg-[#ECE8FD] text-[#7C6AF2] dark:bg-indigo-950/50 dark:text-indigo-300 text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <MessageSquarePlus size={14} /> <span className="hidden sm:inline">New Chat</span>
                 </button>
@@ -1279,7 +1283,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                     onClick={() => setShowCreateModal(true)}
                     className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white text-xs font-semibold transition-colors cursor-pointer"
                   >
-                    <Plus size={14} /> <span className="hidden sm:inline">New Group</span>
+                    <Plus size={14} /> <span>New Group</span>
                   </button>
                 )}
               </div>

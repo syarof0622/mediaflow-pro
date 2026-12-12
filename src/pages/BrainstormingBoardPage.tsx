@@ -2178,7 +2178,7 @@ export function BrainstormingBoardPage({ isPublicRoute = false }: { isPublicRout
 
   if (accessDeniedReason) {
     return (
-      <div className="h-full min-h-screen w-full flex flex-col items-center justify-center bg-[#F8F9FB] dark:bg-slate-950 px-4">
+      <div className="h-full min-h-dvh w-full flex flex-col items-center justify-center bg-[#F8F9FB] dark:bg-slate-950 px-4">
         <div className="bg-white dark:bg-slate-900 p-8 rounded-2xl border border-[#EAECEF] dark:border-slate-800 max-w-md w-full text-center shadow-sm">
           <div className="w-12 h-12 rounded-xl bg-[#FEF2F2] dark:bg-rose-950/50 text-[#DC2626] flex items-center justify-center mx-auto mb-4">
             <Lock size={22} />
@@ -2390,11 +2390,11 @@ export function BrainstormingBoardPage({ isPublicRoute = false }: { isPublicRout
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in"
           onClick={() => setLightboxUrl(null)}
         >
-          <div className="relative max-w-5xl w-full max-h-screen flex items-center justify-center" onClick={e => e.stopPropagation()}>
+          <div className="relative max-w-5xl w-full max-h-dvh flex items-center justify-center" onClick={e => e.stopPropagation()}>
             <img
               src={lightboxUrl}
               alt="Preview"
-              className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl"
+              className="max-w-full max-h-[90dvh] object-contain rounded-lg shadow-2xl"
             />
             <div className="absolute -top-12 right-0 flex items-center gap-2">
               <button

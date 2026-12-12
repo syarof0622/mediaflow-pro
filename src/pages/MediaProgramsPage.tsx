@@ -487,7 +487,7 @@ export function MediaProgramsPage() {
                 </div>
               </div>
 
-              <div className="pt-2">
+              <div className="sticky bottom-0 bg-white dark:bg-slate-900 pt-3 pb-1 -mb-1">
                 <button 
                   type="submit"
                   disabled={isSaving}
@@ -504,7 +504,7 @@ export function MediaProgramsPage() {
       {/* Link Campaigns Modal */}
       {isLinkModalOpen && selectedProgramForLink && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-800 rounded-3xl max-w-[95vw] sm:max-w-md w-full p-4 sm:p-6 shadow-xl border border-slate-100 dark:border-slate-700 relative flex flex-col max-h-[80vh]">
+          <div className="bg-white dark:bg-slate-800 rounded-3xl max-w-[95vw] sm:max-w-md w-full p-4 sm:p-6 shadow-xl border border-slate-100 dark:border-slate-700 relative flex flex-col max-h-[80dvh]">
             <button type="button" 
               onClick={() => { setSelectedProgramForLink(null); setIsLinkModalOpen(false); }}
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"

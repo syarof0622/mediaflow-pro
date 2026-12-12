@@ -261,7 +261,7 @@ export function MediaReviewModal({ mediaLink, onClose }: MediaReviewModalProps) 
       <div className="bg-[#14151A] w-full h-full sm:h-[90vh] sm:max-h-[900px] sm:w-[95vw] sm:max-w-7xl sm:rounded-2xl shadow-2xl flex flex-col md:flex-row overflow-hidden border border-[#262933]">
         
         {/* Left Panel: Media Player */}
-        <div className="h-[38vh] md:h-auto md:flex-1 bg-black flex flex-col relative border-b md:border-b-0 md:border-r border-[#262933] shrink-0">
+        <div className="h-[38dvh] md:h-auto md:flex-1 bg-black flex flex-col relative border-b md:border-b-0 md:border-r border-[#262933] shrink-0">
           
           <div className="px-4 py-2.5 bg-[#14151A]/95 border-b border-[#262933] flex items-center justify-between gap-2 shrink-0 z-10">
             <div className="min-w-0 flex-1">

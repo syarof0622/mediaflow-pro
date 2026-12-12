@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 
 export function TermsOfServicePage() {
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 flex flex-col font-sans">
+    <div className="min-h-dvh bg-slate-50 dark:bg-slate-900 flex flex-col font-sans">
       <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 py-4 px-6 md:px-12 flex items-center justify-between sticky top-0 z-10">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 bg-[#7C6AF2] rounded-lg flex items-center justify-center text-white font-bold">
@@ -12,7 +12,7 @@ export function TermsOfServicePage() {
           </div>
           <span className="text-xl font-bold text-slate-900 dark:text-white">Mediaflow Pro</span>
         </div>
-        <Link to="/" className="text-sm font-semibold text-slate-600 hover:text-[#7C6AF2] dark:text-slate-400 dark:hover:text-[#7C6AF2] transition-colors">
+        <Link to="/" className="touch-hit text-sm font-semibold text-slate-600 hover:text-[#7C6AF2] dark:text-slate-400 dark:hover:text-[#7C6AF2] transition-colors">
           Back to Home
         </Link>
       </header>

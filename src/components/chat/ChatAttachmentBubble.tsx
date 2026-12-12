@@ -49,7 +49,7 @@ export function AttachmentBubble({ metadata, isOwn }: AttachmentBubbleProps) {
             className="fixed inset-0 bg-black/80 z-[200] flex items-center justify-center p-4 cursor-zoom-out"
             onClick={() => setLightbox(false)}
           >
-            <div className="relative max-w-4xl max-h-[90vh] w-full" onClick={(e) => e.stopPropagation()}>
+            <div className="relative max-w-4xl max-h-[90dvh] w-full" onClick={(e) => e.stopPropagation()}>
               <img src={att.url} alt={att.name} className="w-full h-full object-contain rounded-xl shadow-2xl" />
               <div className="absolute top-3 right-3 flex gap-2">
                 <a

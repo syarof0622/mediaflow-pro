@@ -581,7 +581,7 @@ function TeamsTab({ teams, workspaceId, userId, allMembers, onRefresh }: { teams
       {/* Form Modal */}
       {isFormOpen && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-[95vw] sm:max-w-md w-full shadow-2xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-[95vw] sm:max-w-md w-full shadow-2xl p-4 sm:p-6 max-h-[90dvh] overflow-y-auto">
             <h3 className="text-lg font-bold mb-4">{editingTeam ? 'Edit Team' : 'Create Team'}</h3>
             <form onSubmit={handleSave} className="space-y-4">
               <div>
@@ -608,7 +608,7 @@ function TeamsTab({ teams, workspaceId, userId, allMembers, onRefresh }: { teams
       {/* Manage Members Modal */}
       {managingTeam && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-[95vw] sm:max-w-lg w-full shadow-2xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto relative">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-[95vw] sm:max-w-lg w-full shadow-2xl p-4 sm:p-6 max-h-[90dvh] overflow-y-auto relative">
             <button onClick={() => setManagingTeam(null)} className="absolute top-4 right-4 p-2 text-slate-400 hover:bg-slate-100 rounded-full">
               <X size={18} />
             </button>
@@ -631,7 +631,7 @@ function TeamsTab({ teams, workspaceId, userId, allMembers, onRefresh }: { teams
               </div>
             </form>
 
-            <div className="space-y-2 max-h-[40vh] overflow-y-auto pr-2">
+            <div className="space-y-2 max-h-[40dvh] overflow-y-auto pr-2">
               {isLoadingMembers ? (
                 <ListRowsSkeleton rows={3} label="Loading members..." />
               ) : teamMembers.length === 0 ? (
@@ -916,7 +916,7 @@ function InvitationsTab({ invites, workspaceId, teams, campaigns, onRefresh }: {
 
       {isFormOpen && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-[95vw] sm:max-w-md w-full shadow-2xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto border border-[#EAECEF]">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-[95vw] sm:max-w-md w-full shadow-2xl p-4 sm:p-6 max-h-[90dvh] overflow-y-auto border border-[#EAECEF]">
             <h3 className="text-lg font-bold mb-4 text-[#14151A] dark:text-white">Create Invite Link</h3>
             
             {generatedLink ? (

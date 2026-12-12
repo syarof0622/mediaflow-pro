@@ -7,7 +7,7 @@ export default function LicenseGuard({ children }: { children: React.ReactNode }
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8F9FB] dark:bg-slate-950">
+      <div className="min-h-dvh flex items-center justify-center bg-[#F8F9FB] dark:bg-slate-950">
         <div className="text-[#666D7C] text-sm font-medium">Verifying license...</div>
       </div>
     );
@@ -15,7 +15,7 @@ export default function LicenseGuard({ children }: { children: React.ReactNode }
 
   if (isValid === false) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8F9FB] dark:bg-slate-950 p-4">
+      <div className="min-h-dvh flex items-center justify-center bg-[#F8F9FB] dark:bg-slate-950 p-4">
         <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 p-7 rounded-2xl">
           <h2 className="text-xl font-bold text-[#14151A] dark:text-white mb-1.5">Activate MediaFlow Pro</h2>
           <p className="text-[#666D7C] dark:text-slate-400 text-[13px] mb-6">

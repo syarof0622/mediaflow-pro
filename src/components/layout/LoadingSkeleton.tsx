@@ -238,7 +238,7 @@ export function AppShellSkeleton({ label = 'Loading workspace...' }: { label?: s
 export function AuthPreloadSkeleton() {
   return (
     <div
-      className="min-h-screen w-full grid grid-cols-1 lg:grid-cols-2 bg-[#F8F9FB] dark:bg-slate-950"
+      className="min-h-dvh w-full grid grid-cols-1 lg:grid-cols-2 bg-[#F8F9FB] dark:bg-slate-950"
       role="status"
       aria-live="polite"
       aria-label="Checking session..."

@@ -1166,7 +1166,7 @@ export function ReportsPage() {
       {/* ─── Export History Modal ─── */}
       {isHistoryOpen && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 rounded-[16px] max-w-[95vw] sm:max-w-md w-full shadow-[0_12px_36px_rgba(20,21,26,0.12)] border border-[#EAECEF] dark:border-slate-800 flex flex-col max-h-[85vh]">
+          <div className="bg-white dark:bg-slate-900 rounded-[16px] max-w-[95vw] sm:max-w-md w-full shadow-[0_12px_36px_rgba(20,21,26,0.12)] border border-[#EAECEF] dark:border-slate-800 flex flex-col max-h-[85dvh]">
             <div className="p-6 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
               <div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
