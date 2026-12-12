@@ -679,6 +679,12 @@ select:not([multiple]):not([size]):not(.no-chevron) {
     font-weight: 600;
   }
 
+  /* Modal titles: one size (they were 16, 18 and 20px). */
+  .fixed :is(h2, h3)[class*="font-bold"]:is([class*="text-lg"], [class*="text-xl"], [class*="text-base"], [class*="text-[16px]"], [class*="text-[17px]"], [class*="text-[18px]"], [class*="text-[20px]"]) {
+    font-size: 1.0625rem;
+    line-height: 1.35;
+  }
+
   main [role="tab"],
   main :is(div, nav)[class*="bg-[#F4F5F7]"][class*="inline-flex"][class*="rounded-"] > :is(button, a),
   main :is(div, nav)[class*="bg-[#F4F5F7]"][class*="border"][class*="rounded-"] > :is(button, a) {
