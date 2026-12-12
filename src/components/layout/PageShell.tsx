@@ -55,10 +55,10 @@ export function PageHeader({
       </div>
       {actions && (
         <div
-          className={
+          className={`${
             actionsClassName ||
             'flex flex-wrap items-center gap-2 sm:gap-2.5 flex-shrink-0 w-full sm:w-auto'
-          }
+          } page-header-actions`}
         >
           {actions}
         </div>

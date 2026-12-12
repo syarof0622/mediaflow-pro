@@ -547,7 +547,7 @@ select:not([multiple]):not([size]):not(.no-chevron) {
   .mobile-section-card,
   .mobile-record-card {
     border-color: #EAECEF;
-    border-radius: 0.875rem;
+    border-radius: 1rem;
     background: #FFFFFF;
     box-shadow: none;
   }
@@ -566,7 +566,7 @@ select:not([multiple]):not([size]):not(.no-chevron) {
   }
 
   .mobile-record-card {
-    padding: 0.875rem;
+    padding: 1rem;
   }
 
   .mobile-segment-tabs {
@@ -616,18 +616,80 @@ select:not([multiple]):not([size]):not(.no-chevron) {
     gap: 0.75rem;
   }
 
+  /* ── Mobile design tokens ─────────────────────────────────────────────────────
+     One scale for every page: controls 44px · segmented tabs 36px · cards 16px radius ·
+     inner controls 12px radius · header actions in a single row. */
+  .page-header-actions,
   .page-command-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 0.5rem;
     width: 100%;
-    justify-content: flex-end;
   }
 
-  .page-command-actions > button:last-child,
-  .page-command-bar > div > button:last-child {
+  .page-header-actions > :is(button, a),
+  .page-command-actions > :is(button, a) {
+    flex: 0 0 auto;
     min-height: 2.75rem;
     border-radius: 0.75rem;
-    background: #18181B;
-    color: #FFFFFF;
-    box-shadow: none;
+    font-size: 0.8125rem;
+    justify-content: center;
+  }
+
+  /* The primary (dark) action takes the remaining width of the row. */
+  .page-header-actions > :is(button, a)[class*="bg-[#18181B]"],
+  .page-command-actions > :is(button, a)[class*="bg-[#18181B]"] {
+    flex: 1 1 auto;
+  }
+
+  :is(main, .fixed) :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+    select
+  ) {
+    min-height: 2.75rem;
+    border-radius: 0.75rem;
+    font-size: 0.875rem;
+  }
+
+  /* Primary (dark) call-to-action buttons: same height/radius everywhere. Small chips and toggles opt out
+     through their text size or an explicit h-5..h-8. */
+  main :is(button, a)[class*="bg-[#18181B]"]:not([class*="rounded-full"]):not([class*="text-xs"]):not([class*="text-[12px]"]):not([class*="text-[11"]):not([class*="h-5"]):not([class*="h-6"]):not([class*="h-7"]):not([class*="h-8"]) {
+    min-height: 2.75rem;
+    border-radius: 0.75rem;
+    font-size: 0.8125rem;
+  }
+
+  /* Card padding: 16px (p-3.5 / p-5 / p-6 containers collapse to the same value). */
+  main :is(div, section, article)[class*="border"]:is([class~="p-3.5"], [class~="p-5"], [class~="p-6"], [class~="p-[14px]"], [class~="p-[18px]"], [class~="p-[20px]"]):not([class*="rounded-t-"]) {
+    padding: 1rem;
+  }
+
+  /* Text filter chips: one height. Icon-only round buttons (explicit w-*) are not affected. */
+  main button[class*="rounded-full"]:is([class*="px-3"], [class*="px-3.5"], [class*="px-4"]):not([class*=" w-"]):not([class*="h-5"]):not([class*="h-6"]):not([class*="bg-[#18181B]"][class*="text-white"][class*="h-7"]) {
+    min-height: 2.25rem;
+  }
+
+  /* Form labels: sentence case, same weight and size in pages and modals. */
+  :is(main, .fixed) label[class*="uppercase"] {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  main [role="tab"],
+  main :is(div, nav)[class*="bg-[#F4F5F7]"][class*="inline-flex"][class*="rounded-"] > :is(button, a),
+  main :is(div, nav)[class*="bg-[#F4F5F7]"][class*="border"][class*="rounded-"] > :is(button, a) {
+    min-height: 2.25rem;
+  }
+
+  main :is(div, section, article, aside)[class*="border"]:is(
+    [class*="rounded-2xl"], [class*="rounded-3xl"], [class*="rounded-[14px]"],
+    [class*="rounded-[16px]"], [class*="rounded-[18px]"], [class*="rounded-[20px]"]
+  ):not([class*="rounded-t-"]):not([class*="rounded-b-"]):not([class*="rounded-l-"]):not([class*="rounded-r-"]):not([class*="sm:rounded"]):not([class*="md:rounded"]):not([class*="lg:rounded"]) {
+    border-radius: 1rem;
   }
 
   .page-command-title-only {

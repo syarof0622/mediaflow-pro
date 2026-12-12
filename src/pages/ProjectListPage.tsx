@@ -232,7 +232,7 @@ export function ProjectListPage() {
             subtitle="Streamline content pipelines, assign team members, and stay on top of release timelines."
             subtitleClassName="max-w-2xl"
             actions={
-            <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+            <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto shrink-0">
               <div className="flex items-center -space-x-2">
                 {workspaceUsers.slice(0, 4).map((member, idx) => {
                   const tints = ['bg-[#E0E7FF] text-[#7C6AF2]', 'bg-[#FCE7F3] text-[#DB2777]', 'bg-[#FEF3C7] text-[#D97706]', 'bg-[#DCFCE7] text-[#16A34A]'];
@@ -255,7 +255,7 @@ export function ProjectListPage() {
                   type="button"
                   onClick={openCreateModal}
                   aria-label="New Campaign"
-                  className="w-7 h-7 rounded-full border-2 border-white dark:border-slate-900 bg-[#F4F5F7] hover:bg-[#ECEEF2] text-[#666D7C] flex items-center justify-center text-xs font-bold z-0 cursor-pointer transition-colors"
+                  className="hidden sm:flex w-7 h-7 rounded-full border-2 border-white dark:border-slate-900 bg-[#F4F5F7] hover:bg-[#ECEEF2] text-[#666D7C] items-center justify-center text-xs font-bold z-0 cursor-pointer transition-colors"
                 >
                   <Plus size={12} />
                 </button>
@@ -263,7 +263,7 @@ export function ProjectListPage() {
               <button
                 type="button"
                 onClick={openCreateModal}
-                className="sm:hidden min-h-10 px-3.5 bg-[#18181B] text-white rounded-[10px] text-[12.5px] font-semibold flex items-center gap-1.5"
+                className="sm:hidden flex-1 justify-center min-h-11 px-3.5 bg-[#18181B] text-white rounded-[12px] text-[12.5px] font-semibold flex items-center gap-1.5"
               >
                 <Plus size={14} /> New
               </button>

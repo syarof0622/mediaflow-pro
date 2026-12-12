@@ -66,6 +66,8 @@ interface AiModelPickerProps {
   disabled?: boolean;
   placement?: 'up' | 'down';
   align?: 'left' | 'right';
+  /** Phones: show only the provider icon so the composer toolbar fits on one row. */
+  iconOnlyOnPhone?: boolean;
 }
 
 export function AiModelPicker({
@@ -73,6 +75,7 @@ export function AiModelPicker({
   disabled = false,
   placement = 'up',
   align = 'right',
+  iconOnlyOnPhone = false,
 }: AiModelPickerProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -135,13 +138,13 @@ export function AiModelPicker({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`Pilih Model AI: ${activeMeta.label}`}
-        className="touch-hit inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[11.5px] font-medium text-[#475467] dark:text-slate-300 bg-[#F4F5F7]/80 dark:bg-slate-800/80 hover:bg-[#EAECEF] dark:hover:bg-slate-800 border border-[#E4E7EC] dark:border-slate-700/80 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed max-w-[165px] sm:max-w-none"
+        className={`touch-hit inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[11.5px] font-medium text-[#475467] dark:text-slate-300 bg-[#F4F5F7]/80 dark:bg-slate-800/80 hover:bg-[#EAECEF] dark:hover:bg-slate-800 border border-[#E4E7EC] dark:border-slate-700/80 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed max-w-[165px] sm:max-w-none ${iconOnlyOnPhone ? 'max-sm:w-8 max-sm:h-8 max-sm:px-0 max-sm:justify-center' : ''}`}
       >
         <AiProviderIcon provider={activeMeta.provider} size={13} />
-        <span className="truncate">{activeMeta.label}</span>
+        <span className={`truncate ${iconOnlyOnPhone ? 'hidden sm:inline' : ''}`}>{activeMeta.label}</span>
         <ChevronDown
           size={12}
-          className={`text-[#949BA8] shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+          className={`text-[#949BA8] shrink-0 transition-transform ${open ? 'rotate-180' : ''} ${iconOnlyOnPhone ? 'hidden sm:block' : ''}`}
         />
       </button>
 

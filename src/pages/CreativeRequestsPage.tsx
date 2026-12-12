@@ -18,6 +18,7 @@ import { showToast } from '../lib/toast';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { CreativeRequestsSkeleton } from '../components/layout/PageSkeletons';
 import { PageHeader, PAGE_HEADER_BADGE_CLASS } from '../components/layout/PageShell';
+import { StatTile } from '../components/ui/StatTile';
 
 const REQUEST_TYPES = [
   'Graphic Design', 'Caption Writing', 'Video Editing', 'Photo Documentation',
@@ -337,10 +338,7 @@ export function CreativeRequestsPage() {
             { label: 'Completed', value: stats.completed, valueColor: 'text-[#7C6AF2]' },
             { label: 'Urgent', value: stats.urgent, valueColor: 'text-[#DC2626]' }
           ].map(stat => (
-            <div key={stat.label} className="px-4 py-3.5 rounded-2xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900">
-              <p className={`text-2xl font-bold tabular-nums ${stat.valueColor}`}>{stat.value}</p>
-              <p className="text-[11.5px] font-medium text-[#666D7C] mt-0.5">{stat.label}</p>
-            </div>
+            <StatTile key={stat.label} label={stat.label} value={stat.value} valueClassName={stat.valueColor} />
           ))}
         </div>
 
@@ -611,9 +609,11 @@ export function CreativeRequestsPage() {
                 <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Notes</label>
                 <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border rounded-xl" />
               </div>
+              <div className="sticky bottom-0 -mx-4 sm:-mx-6 -mb-4 sm:-mb-6 px-4 sm:px-6 pt-3 pb-4 sm:pb-6 bg-white dark:bg-slate-800 border-t border-slate-100 dark:border-slate-700">
               <button type="submit" disabled={isSaving} className="w-full py-3 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl font-bold flex items-center justify-center gap-2 mt-2">
                 {isSaving ? <Loader2 size={16} className="animate-spin" /> : 'Save Request'}
               </button>
+              </div>
             </form>
           </div>
         </div>
@@ -647,9 +647,11 @@ export function CreativeRequestsPage() {
                   {safeUsers.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
                 </CustomSelect>
               </div>
+              <div className="sticky bottom-0 -mx-4 sm:-mx-6 -mb-4 sm:-mb-6 px-4 sm:px-6 pt-3 pb-4 sm:pb-6 bg-white dark:bg-slate-800 border-t border-slate-100 dark:border-slate-700">
               <button type="submit" disabled={isConverting || !selectedCampaignId || !selectedSectionId} className="w-full py-3 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl font-bold flex justify-center gap-2 mt-4">
                 {isConverting ? <Loader2 size={16} className="animate-spin" /> : 'Convert & Schedule'}
               </button>
+              </div>
             </form>
           </div>
         </div>

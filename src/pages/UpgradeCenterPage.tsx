@@ -197,7 +197,7 @@ export function UpgradeCenterPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto w-full px-4 sm:px-7 pt-2 sm:pt-3 pb-28 sm:pb-10 bg-[#F8F9FB] sm:bg-white dark:bg-slate-950">
-        <div className="w-full space-y-6">
+        <div className="w-full space-y-4 sm:space-y-6">
 
         {/* Segmented Tabs (.pen o3iFq) */}
         <div className="inline-flex gap-1 p-1 rounded-xl bg-[#F4F5F7] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 overflow-x-auto max-w-full">

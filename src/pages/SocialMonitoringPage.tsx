@@ -801,8 +801,8 @@ export function SocialMonitoringPage() {
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-[#666D7C] dark:text-slate-400 mr-1">
+          <div className="page-header-actions flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-[#666D7C] dark:text-slate-400 mr-1 max-sm:w-full">
               <span
                 className={`w-[7px] h-[7px] rounded-full ${
                   stats.scopedActiveCount > 0 ? 'bg-[#16A34A]' : 'bg-[#F59E0B]'

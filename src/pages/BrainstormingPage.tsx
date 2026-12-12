@@ -13,6 +13,7 @@ import { showToast } from '../lib/toast';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { BrainstormingListSkeleton } from '../components/layout/PageSkeletons';
 import { PageHeader, PAGE_HEADER_BADGE_CLASS } from '../components/layout/PageShell';
+import { StatTile } from '../components/ui/StatTile';
 import { useNavigate } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 
@@ -186,39 +187,12 @@ export function BrainstormingPage() {
         />
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 sm:px-7 pt-2 sm:pt-3 space-y-5 pb-28 sm:pb-10">
+      <div className="flex-1 overflow-y-auto px-4 sm:px-7 pt-2 sm:pt-3 space-y-4 sm:space-y-5 pb-28 sm:pb-10">
         {/* .pen 3-Card Summary KPI Strip matching carjr */}
         <div className="grid grid-cols-3 gap-3 sm:gap-4">
-          <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl p-3.5 sm:p-4">
-            <div className="flex items-center justify-between text-[11px] font-medium text-[#666D7C]">
-              <span>Active Boards</span>
-              <BrainCircuit size={14} className="text-[#949BA8] hidden sm:block" />
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-xl sm:text-2xl font-bold text-[#14151A] dark:text-white tabular-nums">{boards.length}</span>
-              <span className="text-[11px] font-semibold text-[#7C6AF2] hidden sm:inline">Canvases</span>
-            </div>
-          </div>
-          <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl p-3.5 sm:p-4">
-            <div className="flex items-center justify-between text-[11px] font-medium text-[#666D7C]">
-              <span>Mapped Ideas</span>
-              <Sparkles size={14} className="text-[#949BA8] hidden sm:block" />
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-xl sm:text-2xl font-bold text-[#14151A] dark:text-white tabular-nums">{totalNodesCount}</span>
-              <span className="text-[11px] font-semibold text-[#16A34A] hidden sm:inline">Nodes</span>
-            </div>
-          </div>
-          <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl p-3.5 sm:p-4">
-            <div className="flex items-center justify-between text-[11px] font-medium text-[#666D7C]">
-              <span>Team Shared</span>
-              <Users size={14} className="text-[#949BA8] hidden sm:block" />
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-xl sm:text-2xl font-bold text-[#14151A] dark:text-white tabular-nums">{sharedCount}</span>
-              <span className="text-[11px] font-semibold text-[#EA580C] hidden sm:inline">Collab</span>
-            </div>
-          </div>
+          <StatTile compact label="Active Boards" value={boards.length} icon={<BrainCircuit size={14} className="hidden sm:block" />} hint="Canvases" hintClassName="text-[#7C6AF2]" />
+          <StatTile compact label="Mapped Ideas" value={totalNodesCount} icon={<Sparkles size={14} className="hidden sm:block" />} hint="Nodes" hintClassName="text-[#16A34A]" />
+          <StatTile compact label="Team Shared" value={sharedCount} icon={<Users size={14} className="hidden sm:block" />} hint="Collab" hintClassName="text-[#EA580C]" />
         </div>
 
         {/* Filter Segmented Strip */}
