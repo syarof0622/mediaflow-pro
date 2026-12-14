@@ -8,6 +8,18 @@ export interface AttachmentBubbleProps {
 
 export function AttachmentBubble({ metadata, isOwn }: AttachmentBubbleProps) {
   const [lightbox, setLightbox] = React.useState(false);
+  const [zoomed, setZoomed] = React.useState(false);
+  React.useEffect(() => {
+    if (!lightbox) {
+      setZoomed(false);
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightbox(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [lightbox]);
   const att = metadata?.attachment;
   if (!att) return null;
 
@@ -27,7 +39,7 @@ export function AttachmentBubble({ metadata, isOwn }: AttachmentBubbleProps) {
           <img
             src={att.url}
             alt={att.name || 'Image'}
-            className="w-full max-h-56 object-cover block"
+            className="w-full h-auto max-h-96 object-contain bg-slate-100 dark:bg-slate-800 block"
             onError={(e) => {
               (e.target as HTMLImageElement).style.display = 'none';
             }}
@@ -46,32 +58,49 @@ export function AttachmentBubble({ metadata, isOwn }: AttachmentBubbleProps) {
         </div>
         {lightbox && (
           <div
-            className="fixed inset-0 bg-black/80 z-[200] flex items-center justify-center p-4 cursor-zoom-out"
-            onClick={() => setLightbox(false)}
+            className="fixed inset-0 bg-black/85 z-[200] overflow-auto overscroll-contain"
+            onClick={() => (zoomed ? setZoomed(false) : setLightbox(false))}
+            role="dialog"
+            aria-label={att.name || 'Image preview'}
           >
-            <div className="relative max-w-4xl max-h-[90dvh] w-full" onClick={(e) => e.stopPropagation()}>
-              <img src={att.url} alt={att.name} className="w-full h-full object-contain rounded-xl shadow-2xl" />
-              <div className="absolute top-3 right-3 flex gap-2">
-                <a
-                  href={att.url}
-                  download={att.name}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="p-2 bg-white/20 hover:bg-white/30 text-white rounded-lg backdrop-blur-sm"
-                  title="Download"
-                >
-                  <Download size={16} />
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setLightbox(false)}
-                  className="p-2 bg-white/20 hover:bg-white/30 text-white rounded-lg backdrop-blur-sm"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-              <p className="text-center text-white/60 text-xs mt-2">
+            <div className="fixed top-3 right-3 z-10 flex gap-2" onClick={(e) => e.stopPropagation()}>
+              <a
+                href={att.url}
+                download={att.name}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-2.5 bg-white/20 hover:bg-white/30 text-white rounded-lg backdrop-blur-sm"
+                title="Download"
+              >
+                <Download size={16} />
+              </a>
+              <button
+                type="button"
+                onClick={() => setLightbox(false)}
+                aria-label="Close preview"
+                className="p-2.5 bg-white/20 hover:bg-white/30 text-white rounded-lg backdrop-blur-sm"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            {/* Default: the whole image fits the screen. Tap/click to view it at full size and scroll. */}
+            <div className={`min-h-full flex flex-col items-center justify-center p-4 ${zoomed ? 'justify-start' : ''}`}>
+              <img
+                src={att.url}
+                alt={att.name}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setZoomed((z) => !z);
+                }}
+                className={`rounded-xl shadow-2xl ${
+                  zoomed
+                    ? 'max-w-none w-auto cursor-zoom-out'
+                    : 'max-w-[95vw] max-h-[82dvh] w-auto h-auto object-contain cursor-zoom-in'
+                }`}
+              />
+              <p className="text-center text-white/60 text-xs mt-3" onClick={(e) => e.stopPropagation()}>
                 {att.name} {fileSize && `· ${fileSize}`}
+                {!zoomed && ' · ketuk gambar untuk ukuran penuh'}
               </p>
             </div>
           </div>
