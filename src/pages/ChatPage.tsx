@@ -3,14 +3,19 @@ import { useDemoStore } from '../store/demoStore';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
+import {
+  getChatNotificationPermission,
+  requestChatNotificationPermission,
+  type ChatNotificationPermission,
+} from '../lib/chatNotifier';
 import { useAppStore } from '../store/appStore';
 import { 
   MessageSquare, MessageSquarePlus, Plus, Trash2, Edit2, Send, Users, Info, 
   Hash, Briefcase, Shield, Lock, Volume2, VolumeX, LogOut, 
-  Loader2, X, Smile, AlertCircle, RefreshCw, ChevronRight, CornerUpLeft, ArrowLeft,
+  Loader2, X, Smile, Bell, AlertCircle, RefreshCw, ChevronRight, CornerUpLeft, ArrowLeft,
   Calendar, Video, MapPin, Clock, Check, CheckCheck, CheckCircle, XCircle, HelpCircle, AlertTriangle, ExternalLink,
   Paperclip, FileText, Image, Download, ZoomIn, Menu, EyeOff, Search, Pin, SlidersHorizontal,
-  PanelLeftClose, PanelLeftOpen, Copy
+  PanelLeftClose, PanelLeftOpen, Copy, Forward, Star, Link2, ChevronDown, CheckSquare
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { chatService, ChatChannel, ChatChannelMember, ChatMessage } from '../services/chatService';
@@ -29,6 +34,23 @@ import {
   resolvePrivateChannelPartnerName,
 } from '../lib/chatDisplayHelpers';
 import { decryptMessage } from '../services/encryptionService';
+import { ChatForwardModal } from '../components/chat/ChatForwardModal';
+import { ChatMessageInfoModal } from '../components/chat/ChatMessageInfoModal';
+import {
+  computeReceipts,
+  describeLink,
+  extractFirstUrl,
+  formatMessagesForCopy,
+  getReplySnippet,
+  getTickState,
+  getFileKind,
+  FILE_KIND_TILE,
+  isNetworkError,
+  loadIds,
+  pinnedKey,
+  starredKey,
+  toggleId,
+} from '../components/chat/chatMessageFeatures';
 import { campaignService } from '../services/campaignService';
 import { teamService } from '../services/teamService';
 import { chatContextService } from '../services/chatContextService';
@@ -89,7 +111,6 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showDetailsPanel, setShowDetailsPanel] = useState(false);
   const [messageInput, setMessageInput] = useState('');
-  const [isSending, setIsSending] = useState(false);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editInput, setEditInput] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -135,8 +156,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
   const messageInputRef = useRef<HTMLInputElement>(null);
 
   // File Attachment States
-  const [pendingFile, setPendingFile] = useState<{ file: File; previewUrl: string; type: 'image' | 'pdf' } | null>(null);
-  const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const [pendingFile, setPendingFile] = useState<{ file: File; previewUrl: string; type: 'image' | 'file' } | null>(null);
   // Lightbox state for image preview
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
@@ -176,11 +196,11 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
   // keyboard does not pop up by itself.
   const anyChatModalOpen = showCreateModal || showNewDmModal || showAttachModal || showMeetingModal;
   useEffect(() => {
-    if (!activeChannel || isSending || anyChatModalOpen) return;
+    if (!activeChannel || anyChatModalOpen) return;
     if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) return;
     const t = window.setTimeout(() => messageInputRef.current?.focus(), 60);
     return () => window.clearTimeout(t);
-  }, [activeChannel?.id, isSending, anyChatModalOpen]);
+  }, [activeChannel?.id, anyChatModalOpen]);
 
   useEffect(() => {
     if (!activeChannel || anyChatModalOpen) return;
@@ -252,6 +272,147 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     if (!el || isLoadingMessages || isLoadingOlder || !hasMoreMessages) return;
     if (el.scrollHeight <= el.clientHeight + 40) void loadOlderMessages();
   }, [messages.length, hasMoreMessages, isLoadingMessages, isLoadingOlder]);
+
+  // ── WhatsApp-style message tools: star, pin, forward, info, select ──
+  const myUserId = currentUserId || '';
+  const [starredIds, setStarredIds] = useState<string[]>([]);
+  const [pinnedIds, setPinnedIds] = useState<string[]>([]);
+  const [pinCursor, setPinCursor] = useState(0);
+  const [forwardMessages, setForwardMessages] = useState<ChatMessage[] | null>(null);
+  const [isForwarding, setIsForwarding] = useState(false);
+  const [infoMessage, setInfoMessage] = useState<ChatMessage | null>(null);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    setStarredIds(myUserId ? loadIds(starredKey(myUserId)) : []);
+  }, [myUserId]);
+  useEffect(() => {
+    setPinnedIds(myUserId && currentChannelId ? loadIds(pinnedKey(myUserId, currentChannelId)) : []);
+    setPinCursor(0);
+    setSelectMode(false);
+    setSelectedIds([]);
+  }, [myUserId, currentChannelId]);
+
+  const handleToggleStar = (msg: ChatMessage) => {
+    if (!myUserId) return;
+    const next = toggleId(starredKey(myUserId), msg.id);
+    setStarredIds(next);
+    showToast.success(next.includes(msg.id) ? 'Pesan diberi bintang' : 'Bintang dihapus');
+  };
+
+  const handleTogglePin = (msg: ChatMessage) => {
+    if (!myUserId || !currentChannelId) return;
+    const next = toggleId(pinnedKey(myUserId, currentChannelId), msg.id);
+    setPinnedIds(next);
+    setPinCursor(Math.max(0, next.length - 1));
+    showToast.success(next.includes(msg.id) ? 'Pesan disematkan (hanya terlihat oleh Anda)' : 'Sematan dilepas');
+  };
+
+  const toggleSelected = (id: string) =>
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id]));
+
+  const startSelect = (msg: ChatMessage) => {
+    setSelectMode(true);
+    setSelectedIds([msg.id]);
+  };
+
+  const exitSelect = () => {
+    setSelectMode(false);
+    setSelectedIds([]);
+  };
+
+  const selectedMessages = () => messages.filter((m) => selectedIds.includes(m.id) && !m.deleted_at);
+
+  const handleCopyText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast.success('Disalin');
+    } catch {
+      showToast.error('Gagal menyalin');
+    }
+  };
+
+  const handleCopySelected = async () => {
+    const picked = selectedMessages().map((m) => ({ ...m, _sender: getMessageSenderName(m) }));
+    if (picked.length === 0) return;
+    await handleCopyText(formatMessagesForCopy(picked));
+    exitSelect();
+  };
+
+  const handleDeleteSelectedForMe = async () => {
+    const picked = selectedMessages();
+    if (picked.length === 0) return;
+    try {
+      await Promise.all(picked.map((m) => chatService.deleteMessageForMe(m.id, m.metadata)));
+      const ids = new Set(picked.map((m) => m.id));
+      setMessages((prev) =>
+        prev.map((m) => (ids.has(m.id) ? { ...m, metadata: { ...m.metadata, deleted_for: [...(m.metadata?.deleted_for || []), myUserId] } } : m)),
+      );
+      showToast.success(`${picked.length} pesan disembunyikan untuk Anda`);
+      exitSelect();
+    } catch (err: any) {
+      showToast.error(err?.message || 'Gagal menghapus pesan');
+    }
+  };
+
+  const handleForward = async (channelIds: string[]) => {
+    const list = [...(forwardMessages || [])].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    if (list.length === 0 || channelIds.length === 0) return;
+    setIsForwarding(true);
+    let sent = 0;
+    let failed = 0;
+    for (const channelId of channelIds) {
+      for (const m of list) {
+        try {
+          const att = m.metadata?.attachment;
+          if (m.message_type === 'attachment' && att) {
+            // Only the link is copied (no storagePath): removing the forward never deletes the original file.
+            await chatService.sendMessageWithAttachment(
+              channelId,
+              m.content || '',
+              { url: att.url, name: att.name, size: att.size, mimeType: att.mimeType },
+              null,
+              { forwarded: true },
+            );
+          } else {
+            await chatService.sendMessage(channelId, m.content, { forwarded: true });
+          }
+          sent += 1;
+        } catch (err) {
+          console.error('Forward failed:', err);
+          failed += 1;
+        }
+      }
+    }
+    setIsForwarding(false);
+    setForwardMessages(null);
+    if (selectMode) exitSelect();
+    if (failed === 0) showToast.success(`Diteruskan ke ${channelIds.length} chat`);
+    else showToast.error(`${sent} terkirim, ${failed} gagal diteruskan`);
+  };
+
+  useEffect(() => {
+    if (!selectMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('[role="dialog"]')) exitSelect();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [selectMode]);
+
+  const forwardTargets = () =>
+    channels
+      .filter((c) => !!c.id)
+      .map((c) => ({
+        id: c.id,
+        title: getChannelDisplayTitle(c),
+        subtitle: c.id === currentChannelId ? 'Chat ini' : c.channel_type === 'private' ? 'Pesan langsung' : 'Grup',
+      }));
+
+  const messageById = (id: string) => messages.find((m) => m.id === id) || null;
+  const livePinned = pinnedIds.map(messageById).filter((m): m is ChatMessage => !!m && !m.deleted_at);
+  const otherMembersForReceipts = channelMembers as any[];
   const [isSchedulingMeeting, setIsSchedulingMeeting] = useState(false);
   const [meetingTitle, setMeetingTitle] = useState('');
   const [meetingDesc, setMeetingDesc] = useState('');
@@ -361,7 +522,6 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
   const [replyingToMessage, setReplyingToMessage] = useState<ChatMessage | null>(null);
 
   // File Upload Progress State
-  const [uploadProgressPercent, setUploadProgressPercent] = useState<number | null>(null);
 
   const handleOpenDirectMessage = async (targetUserId: string) => {
     if (!activeWorkspace?.id) return;
@@ -729,6 +889,13 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
             return [...prev, formattedMessage];
           });
           setTimeout(scrollToBottom, 50);
+          // You are looking at this chat: the message counts as read right away (blue ticks for the sender).
+          if (
+            payload.new.sender_id !== useAuthStore.getState().profile?.id &&
+            document.visibilityState === 'visible'
+          ) {
+            void chatService.markChannelAsRead(currentChannelId);
+          }
         } else if (payload.eventType === 'UPDATE') {
           let finalContent = payload.new.content;
           const currentChan = activeChannelRef.current?.id === currentChannelId
@@ -762,7 +929,28 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
 
     realtimeSubRef.current = chatService.subscribeToChannelMessages(currentChannelId, handleRealtimeMessage);
 
+    // The other members' read/delivered stamps drive the tick marks on your own messages.
+    const membersSub = chatService.subscribeToChannelMembers(currentChannelId, (member) => {
+      setChannelMembers((prev) =>
+        prev.map((m) =>
+          m.user_id === member.user_id
+            ? { ...m, last_read_at: member.last_read_at, last_delivered_at: member.last_delivered_at }
+            : m,
+        ),
+      );
+    });
+
+    // Coming back to this tab means everything received meanwhile has now been seen.
+    const markReadWhenVisible = () => {
+      if (document.visibilityState === 'visible') void chatService.markChannelAsRead(currentChannelId);
+    };
+    document.addEventListener('visibilitychange', markReadWhenVisible);
+    window.addEventListener('focus', markReadWhenVisible);
+
     return () => {
+      document.removeEventListener('visibilitychange', markReadWhenVisible);
+      window.removeEventListener('focus', markReadWhenVisible);
+      membersSub?.unsubscribe();
       if (realtimeSubRef.current) {
         realtimeSubRef.current.unsubscribe();
       }
@@ -921,74 +1109,187 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     }
   };
 
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const hasText = !!messageInput.trim();
-    const hasFile = !!pendingFile;
-    if (!hasText && !hasFile) return;
-    if (!currentChannelId || isSending) return;
+  // ---- Sending (optimistic, WhatsApp style) -------------------------------------------------------------
+  // The message appears at once with a clock; the network work happens in the background. While offline it
+  // waits in the outbox and is retried when the connection returns. A real server error marks it as failed.
+  type OutboxItem = {
+    tempId: string;
+    channelId: string;
+    workspaceId: string;
+    kind: 'text' | 'file' | 'entity';
+    content: string;
+    parentId: string | null;
+    file?: File;
+    blobUrl?: string;
+    entity?: { type: string; id: string };
+    contextType?: string;
+    contextId?: string;
+  };
+  const [notifPermission, setNotifPermission] = useState<ChatNotificationPermission>(() => getChatNotificationPermission());
+  const [notifBannerDismissed, setNotifBannerDismissed] = useState(
+    () => typeof localStorage !== 'undefined' && localStorage.getItem('mfp:chat:notif-banner-dismissed') === '1',
+  );
+  const outboxRef = useRef<OutboxItem[]>([]);
+  const failedRef = useRef<Map<string, OutboxItem>>(new Map());
+  const flushingRef = useRef(false);
+  const currentChannelIdRef = useRef(currentChannelId);
+  useEffect(() => { currentChannelIdRef.current = currentChannelId; }, [currentChannelId]);
 
-    const originalContent = messageInput.trim();
-    setIsSending(true);
-    try {
-      let sentMsg;
-
-      // — File attachment message —
-      if (hasFile && pendingFile) {
-        setIsUploadingFile(true);
-        setUploadProgressPercent(0);
-        let attachmentMeta: { url: string; storagePath?: string; name: string; size: number; mimeType: string };
-        try {
-          attachmentMeta = await chatService.uploadFileAttachment(
-            pendingFile.file, 
-            activeWorkspace!.id, 
-            currentChannelId,
-            (percent) => setUploadProgressPercent(percent)
-          );
-        } catch (uploadError) {
-          throw uploadError instanceof Error ? uploadError : new Error('Attachment upload failed');
-        } finally {
-          setIsUploadingFile(false);
-          setUploadProgressPercent(null);
-        }
-        sentMsg = await chatService.sendMessageWithAttachment(
-          currentChannelId,
-          originalContent,
-          attachmentMeta,
-          replyingToMessage?.id || null
-        );
-        URL.revokeObjectURL(pendingFile.previewUrl);
-        setPendingFile(null);
-
-      } else if (attachedEntity) {
-        // — Entity context attachment —
-        const contextType = activeChannel?.context_type || 'workspace';
-        const contextId = activeChannel?.context_id || activeChannel?.id;
-        sentMsg = await chatService.sendContextMessage(
-          currentChannelId, originalContent, contextType, contextId,
-          { type: attachedEntity.type, id: attachedEntity.id }
-        );
-        await chatContextService.linkEntityToMessage(sentMsg.id, attachedEntity.type, attachedEntity.id);
-      } else {
-        // — Plain text —
-        sentMsg = await chatService.sendMessage(currentChannelId, originalContent, {}, replyingToMessage?.id || null);
-      }
-
-      setMessages(prev => {
-        if (prev.some(m => m.id === sentMsg.id)) return prev;
-        // Inject plaintext back into sentMsg for optimistic UI to avoid Ciphertext Flash
-        return [...prev, { ...sentMsg, content: originalContent }];
-      });
-      setMessageInput('');
-      setReplyingToMessage(null);
-      setAttachedEntity(null);
-      setTimeout(scrollToBottom, 50);
-    } catch (err) {
-      console.error(err);
-      showToast.error(`Failed to send message: ${err?.message || err}`);
-    } finally {
-      setIsSending(false);
+  const deliverOutboxItem = async (item: OutboxItem): Promise<ChatMessage> => {
+    if (item.kind === 'file' && item.file) {
+      const meta = await chatService.uploadFileAttachment(item.file, item.workspaceId, item.channelId);
+      return chatService.sendMessageWithAttachment(item.channelId, item.content, meta, item.parentId);
     }
+    if (item.kind === 'entity' && item.entity) {
+      const sent = await chatService.sendContextMessage(
+        item.channelId, item.content, item.contextType || 'workspace', item.contextId || item.channelId, item.entity,
+      );
+      await chatContextService.linkEntityToMessage(sent.id, item.entity.type, item.entity.id);
+      return sent;
+    }
+    return chatService.sendMessage(item.channelId, item.content, {}, item.parentId);
+  };
+
+  const applySentMessage = (item: OutboxItem, real: ChatMessage) => {
+    if (item.blobUrl) {
+      const url = item.blobUrl;
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    }
+    if (currentChannelIdRef.current !== item.channelId) return;
+    setMessages((prev) => {
+      const temp = prev.find((m) => m.id === item.tempId);
+      const withoutTemp = prev.filter((m) => m.id !== item.tempId);
+      // Plaintext goes back into the message so encrypted chats do not flash ciphertext.
+      const merged: ChatMessage = { ...real, content: item.content, sender: real.sender ?? temp?.sender ?? null };
+      if (withoutTemp.some((m) => m.id === real.id)) {
+        return withoutTemp.map((m) => (m.id === real.id ? { ...m, content: item.content } : m));
+      }
+      const at = prev.findIndex((m) => m.id === item.tempId);
+      if (at === -1) return [...withoutTemp, merged];
+      const next = [...withoutTemp];
+      next.splice(Math.min(at, next.length), 0, merged);
+      return next;
+    });
+  };
+
+  const markOutboxFailed = (item: OutboxItem, err: unknown) => {
+    console.error('Chat send failed:', err);
+    failedRef.current.set(item.tempId, item);
+    setMessages((prev) => prev.map((m) => (m.id === item.tempId ? { ...m, _status: 'failed' } : m)));
+    const detail = err instanceof Error ? err.message : '';
+    showToast.error(detail ? `Pesan gagal terkirim: ${detail}` : 'Pesan gagal terkirim.');
+  };
+
+  const flushOutbox = async () => {
+    if (flushingRef.current) return;
+    flushingRef.current = true;
+    try {
+      while (outboxRef.current.length > 0) {
+        const item = outboxRef.current[0];
+        try {
+          const real = await deliverOutboxItem(item);
+          outboxRef.current.shift();
+          applySentMessage(item, real);
+        } catch (err) {
+          if (isNetworkError(err)) break; // keep the clock, try again when the connection is back
+          outboxRef.current.shift();
+          markOutboxFailed(item, err);
+        }
+      }
+    } finally {
+      flushingRef.current = false;
+    }
+  };
+  const flushOutboxRef = useRef(flushOutbox);
+  flushOutboxRef.current = flushOutbox;
+
+  useEffect(() => {
+    const retry = () => void flushOutboxRef.current();
+    window.addEventListener('online', retry);
+    const timer = window.setInterval(() => {
+      if (outboxRef.current.length > 0 && navigator.onLine !== false) retry();
+    }, 8000);
+    return () => {
+      window.removeEventListener('online', retry);
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const retryFailedMessage = (tempId: string) => {
+    const item = failedRef.current.get(tempId);
+    if (!item) return;
+    failedRef.current.delete(tempId);
+    outboxRef.current.push(item);
+    setMessages((prev) => prev.map((m) => (m.id === tempId ? { ...m, _status: 'sending' } : m)));
+    void flushOutbox();
+  };
+
+  const discardFailedMessage = (tempId: string) => {
+    const item = failedRef.current.get(tempId);
+    if (item?.blobUrl) URL.revokeObjectURL(item.blobUrl);
+    failedRef.current.delete(tempId);
+    setMessages((prev) => prev.filter((m) => m.id !== tempId));
+  };
+
+  const handleSendMessage = (e: React.FormEvent) => {
+    e.preventDefault();
+    const content = messageInput.trim();
+    const file = pendingFile;
+    if (!content && !file && !attachedEntity) return;
+    if (!currentChannelId || !activeWorkspace?.id) return;
+
+    const tempId = `tmp-${typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Date.now() + Math.random().toString(16).slice(2)}`;
+    const parentId = replyingToMessage?.id || null;
+    const item: OutboxItem = {
+      tempId,
+      channelId: currentChannelId,
+      workspaceId: activeWorkspace.id,
+      kind: file ? 'file' : attachedEntity ? 'entity' : 'text',
+      content,
+      parentId,
+      file: file?.file,
+      blobUrl: file?.previewUrl,
+      entity: !file && attachedEntity ? { type: attachedEntity.type, id: attachedEntity.id } : undefined,
+      contextType: activeChannel?.context_type || 'workspace',
+      contextId: activeChannel?.context_id || activeChannel?.id,
+    };
+
+    const me = workspaceProfiles.find((p) => p.id === currentUserId) || profile;
+    const tempMessage: ChatMessage = {
+      id: tempId,
+      workspace_id: activeWorkspace.id,
+      channel_id: currentChannelId,
+      sender_id: currentUserId,
+      content,
+      message_type: file ? 'attachment' : 'text',
+      metadata: file
+        ? {
+            attachment: {
+              url: file.previewUrl,
+              name: file.file.name,
+              size: file.file.size,
+              mimeType: file.file.type,
+              attachmentType: file.type === 'image' ? 'image' : 'file',
+            },
+          }
+        : {},
+      created_at: new Date().toISOString(),
+      parent_id: parentId,
+      sender: me ? ({ id: me.id, full_name: (me as any).full_name, email: (me as any).email, avatar_url: (me as any).avatar_url } as any) : null,
+      chat_message_reactions: [],
+      _status: 'sending',
+    };
+
+    setMessages((prev) => [...prev, tempMessage]);
+    // The composer is free again immediately, so the next message can be typed while this one is sent.
+    setMessageInput('');
+    setPendingFile(null);
+    setReplyingToMessage(null);
+    setAttachedEntity(null);
+    setTimeout(scrollToBottom, 50);
+
+    outboxRef.current.push(item);
+    void flushOutbox();
   };
 
   const handleEditMessage = async (e: React.FormEvent) => {
@@ -1055,17 +1356,12 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     e.target.value = '';
 
     const isImage = file.type.startsWith('image/');
-    const isPDF = file.type === 'application/pdf';
-    if (!isImage && !isPDF) {
-      showToast.error('Only images (JPG, PNG, GIF, WebP) and PDF files are supported.');
-      return;
-    }
     if (file.size > 20 * 1024 * 1024) {
       showToast.error('Maximum file size is 20 MB.');
       return;
     }
     const previewUrl = URL.createObjectURL(file);
-    setPendingFile({ file, previewUrl, type: isImage ? 'image' : 'pdf' });
+    setPendingFile({ file, previewUrl, type: isImage ? 'image' : 'file' });
     // The file dialog hands focus back to the paperclip button, where Enter would open the dialog again.
     // Put the cursor in the message box so Enter sends the file straight away (not on touch devices).
     if (!window.matchMedia?.('(pointer: coarse)').matches) {
@@ -1118,8 +1414,9 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     canEdit: boolean,
     editSecondsLeft: number
   ) => {
+    if (msg._status) return; // still sending / failed: nothing to act on yet
     const menuWidth = 228;
-    const menuHeight = isOwn ? 310 : 210;
+    const menuHeight = isOwn ? 470 : 400;
     const clampedX = Math.max(12, Math.min(clientX, window.innerWidth - menuWidth - 12));
     const clampedY = Math.max(12, Math.min(clientY, window.innerHeight - menuHeight - 12));
     setContextMenu(null);
@@ -1140,7 +1437,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     canEdit: boolean,
     editSecondsLeft: number
   ) => {
-    if (msg.deleted_at || editingMessageId === msg.id) return;
+    if (selectMode || msg.deleted_at || editingMessageId === msg.id) return;
     e.preventDefault();
     e.stopPropagation();
     openMessageContextMenuAt(e.clientX, e.clientY, msg, isOwn, canEdit, editSecondsLeft);
@@ -1153,7 +1450,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     canEdit: boolean,
     editSecondsLeft: number
   ) => {
-    if (msg.deleted_at || editingMessageId === msg.id) return;
+    if (selectMode || msg.deleted_at || editingMessageId === msg.id) return;
     const touch = e.touches[0];
     if (!touch) return;
     const { clientX, clientY } = touch;
@@ -1279,6 +1576,134 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     full_name: session.user.user_metadata?.full_name,
     email: session.user.email,
   } : null);
+
+  const SENDER_COLORS = ['#C2255C', '#7C6AF2', '#0B8A6B', '#D9730D', '#1C7ED6', '#9C36B5'];
+  const senderColor = (id?: string | null) => {
+    let h = 0;
+    for (const ch of id || '') h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return SENDER_COLORS[h % SENDER_COLORS.length];
+  };
+
+  const scrollToMessage = (id: string) =>
+    document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+  const openMenuFromButton = (
+    e: React.MouseEvent,
+    msg: ChatMessage,
+    isOwn: boolean,
+    canEdit: boolean,
+    editSecondsLeft: number,
+  ) => {
+    e.stopPropagation();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    openMessageContextMenuAt(isOwn ? r.right - 228 : r.left, r.bottom + 4, msg, isOwn, canEdit, editSecondsLeft);
+  };
+
+  /** Quoted message inside a reply: coloured bar, sender, two-line snippet; tap jumps to the original. */
+  const renderQuote = (parent: ChatMessage) => {
+    const mine = parent.sender_id === currentUserId;
+    const color = mine ? '#06A884' : senderColor(parent.sender_id);
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          scrollToMessage(parent.id);
+        }}
+        className="mb-1.5 w-full text-left rounded-md bg-black/[0.06] dark:bg-black/25 overflow-hidden flex cursor-pointer"
+      >
+        <span className="w-1 shrink-0" style={{ background: color }} />
+        <span className="px-2.5 py-1.5 min-w-0 flex flex-col">
+          <span className="text-[12px] font-semibold truncate" style={{ color }}>
+            {mine ? 'Anda' : getMessageSenderName(parent)}
+          </span>
+          <span className="text-[12.5px] text-[#54656F] dark:text-slate-300 line-clamp-2 break-words">{getReplySnippet(parent)}</span>
+        </span>
+      </button>
+    );
+  };
+
+  /** Link card for the first URL of a message (label and host only: no page is fetched). */
+  const renderLinkCard = (msg: ChatMessage) => {
+    const url = extractFirstUrl(msg.content);
+    const d = url ? describeLink(url) : null;
+    if (!d) return null;
+    return (
+      <a
+        href={d.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => e.stopPropagation()}
+        className="mb-1.5 flex items-center gap-2.5 rounded-lg bg-black/[0.06] dark:bg-black/25 px-3 py-2.5 hover:bg-black/10 transition-colors"
+      >
+        <Link2 size={16} className="shrink-0 text-[#54656F] dark:text-slate-300" />
+        <span className="min-w-0">
+          <span className="block text-[13px] font-semibold text-[#111B21] dark:text-white truncate">{d.label}</span>
+          <span className="block text-[11.5px] text-[#54656F] dark:text-slate-400 truncate">{d.host}</span>
+        </span>
+      </a>
+    );
+  };
+
+  /** Hover affordances: reaction + forward buttons beside the bubble, chevron inside it. */
+  const renderSideTools = (msg: ChatMessage, isOwn: boolean, canEdit: boolean, editSecondsLeft: number) => (
+    <div
+      className={`absolute top-1 ${isOwn ? 'right-full mr-2' : 'left-full ml-2'} hidden sm:flex items-center gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity z-10`}
+    >
+      <button
+        type="button"
+        aria-label="Beri reaksi"
+        onClick={(e) => openMenuFromButton(e, msg, isOwn, canEdit, editSecondsLeft)}
+        className="w-8 h-8 rounded-full bg-white/95 dark:bg-slate-800 border border-black/5 dark:border-white/10 shadow-sm flex items-center justify-center text-[#54656F] dark:text-slate-300 hover:bg-white cursor-pointer"
+      >
+        <Smile size={17} />
+      </button>
+      <button
+        type="button"
+        aria-label="Teruskan pesan"
+        onClick={(e) => {
+          e.stopPropagation();
+          setForwardMessages([msg]);
+        }}
+        className="w-8 h-8 rounded-full bg-white/95 dark:bg-slate-800 border border-black/5 dark:border-white/10 shadow-sm flex items-center justify-center text-[#54656F] dark:text-slate-300 hover:bg-white cursor-pointer"
+      >
+        <Forward size={16} />
+      </button>
+    </div>
+  );
+
+  const renderChevron = (msg: ChatMessage, isOwn: boolean, canEdit: boolean, editSecondsLeft: number) => (
+    <button
+      type="button"
+      aria-label="Menu pesan"
+      onClick={(e) => openMenuFromButton(e, msg, isOwn, canEdit, editSecondsLeft)}
+      className="absolute top-0.5 right-0.5 z-10 w-6 h-6 rounded-full hidden sm:flex items-center justify-center opacity-0 group-hover:opacity-100 focus:opacity-100 text-[#54656F] dark:text-slate-200 bg-inherit cursor-pointer transition-opacity"
+    >
+      <ChevronDown size={17} />
+    </button>
+  );
+
+  /** WhatsApp ticks: clock = sending / waiting for internet, ✓ sent, ✓✓ delivered, blue ✓✓ read. */
+  const renderTicks = (msg: ChatMessage) => {
+    const state = getTickState(msg, otherMembersForReceipts);
+    const grey = 'text-[#667781] dark:text-slate-400';
+    if (state === 'sending') return <Clock size={12} className={grey} aria-label="Mengirim" />;
+    if (state === 'failed') return <AlertCircle size={14} className="text-red-500" aria-label="Gagal terkirim" />;
+    if (state === 'sent') return <Check size={15} className={grey} aria-label="Terkirim" />;
+    if (state === 'delivered') return <CheckCheck size={15} className={grey} aria-label="Diterima" />;
+    return <CheckCheck size={15} className="text-[#53BDEB]" aria-label="Dibaca" />;
+  };
+
+  const renderSelectBox = (id: string) => (
+    <span
+      className={`self-center mr-1 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+        selectedIds.includes(id) ? 'bg-[#00A884] border-[#00A884] text-white' : 'border-[#8696A0] bg-white/70 dark:bg-slate-800'
+      }`}
+      aria-hidden="true"
+    >
+      {selectedIds.includes(id) && <Check size={12} strokeWidth={3} />}
+    </span>
+  );
 
   const getChannelDisplayTitle = (chan: ChatChannel) =>
     formatChannelWhatsAppTitle(chan, currentViewerProfile, workspaceProfiles, campaigns, teams);
@@ -1830,17 +2255,78 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
               </div>
             )}
 
+            {selectMode && (
+              <div className="flex items-center gap-1 px-3 py-2 bg-[#008069] text-white z-10">
+                <button type="button" onClick={exitSelect} aria-label="Batal memilih" className="p-2 rounded-full hover:bg-white/15 cursor-pointer">
+                  <X size={18} />
+                </button>
+                <span className="flex-1 text-[14px] font-semibold">{selectedIds.length} dipilih</span>
+                <button type="button" disabled={selectedIds.length === 0} onClick={handleCopySelected} aria-label="Salin" title="Salin" className="p-2 rounded-full hover:bg-white/15 disabled:opacity-40 cursor-pointer">
+                  <Copy size={18} />
+                </button>
+                <button type="button" disabled={selectedIds.length === 0} onClick={() => setForwardMessages(selectedMessages())} aria-label="Teruskan" title="Teruskan" className="p-2 rounded-full hover:bg-white/15 disabled:opacity-40 cursor-pointer">
+                  <Forward size={18} />
+                </button>
+                <button type="button" disabled={selectedIds.length === 0} onClick={handleDeleteSelectedForMe} aria-label="Hapus untuk saya" title="Hapus untuk saya" className="p-2 rounded-full hover:bg-white/15 disabled:opacity-40 cursor-pointer">
+                  <Trash2 size={18} />
+                </button>
+              </div>
+            )}
+
+            {!selectMode && livePinned.length > 0 && (() => {
+              const shown = livePinned[pinCursor % livePinned.length];
+              return (
+                <div className="flex items-center gap-2 px-3 py-2 bg-white dark:bg-slate-900 border-b border-black/5 dark:border-slate-800 z-10">
+                  <Pin size={14} className="text-[#7C6AF2] shrink-0" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      scrollToMessage(shown.id);
+                      setPinCursor((pinCursor + 1) % livePinned.length);
+                    }}
+                    className="flex-1 min-w-0 text-left cursor-pointer"
+                  >
+                    <span className="block text-[11px] font-semibold text-[#7C6AF2]">
+                      Pesan tersemat{livePinned.length > 1 ? ` (${(pinCursor % livePinned.length) + 1}/${livePinned.length})` : ''}
+                    </span>
+                    <span className="block text-[12.5px] text-[#14151A] dark:text-slate-200 truncate">{getReplySnippet(shown)}</span>
+                  </button>
+                  <button type="button" onClick={() => handleTogglePin(shown)} aria-label="Lepas sematan" className="p-1.5 rounded-full hover:bg-[#F4F5F7] dark:hover:bg-slate-800 text-[#666D7C] cursor-pointer">
+                    <X size={14} />
+                  </button>
+                </div>
+              );
+            })()}
+
+            {notifPermission === 'default' && !notifBannerDismissed && !selectMode && (
+              <div className="flex items-center gap-2 px-3 py-2 bg-[#FFF8E1] dark:bg-amber-950/30 border-b border-amber-200/60 dark:border-amber-900/40 text-[12px] text-[#6B4E00] dark:text-amber-200 z-10">
+                <Bell size={14} className="shrink-0" />
+                <span className="flex-1 min-w-0">Aktifkan notifikasi agar pesan baru tetap muncul saat tab ini tidak dibuka.</span>
+                <button
+                  type="button"
+                  onClick={async () => setNotifPermission(await requestChatNotificationPermission())}
+                  className="px-2.5 h-7 rounded-md bg-[#18181B] text-white text-[11.5px] font-semibold cursor-pointer shrink-0"
+                >
+                  Aktifkan
+                </button>
+                <button
+                  type="button"
+                  aria-label="Tutup"
+                  onClick={() => { localStorage.setItem('mfp:chat:notif-banner-dismissed', '1'); setNotifBannerDismissed(true); }}
+                  className="p-1 rounded-full hover:bg-black/5 cursor-pointer shrink-0"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+
             {/* Message Thread Scroll Box (WhatsApp Wallpaper) */}
             <div
               ref={messagesScrollRef}
               onScroll={(e) => {
                 if (e.currentTarget.scrollTop < 160) void loadOlderMessages();
               }}
-              className="flex-1 overflow-y-auto py-3 px-1 sm:px-3 space-y-1 bg-[#F8F9FB] dark:bg-slate-950"
-              style={{
-                backgroundImage: 'radial-gradient(rgba(15, 23, 42, 0.045) 1px, transparent 1px)',
-                backgroundSize: '20px 20px',
-              }}
+              className="flex-1 overflow-y-auto py-3 px-1 sm:px-3 chat-wallpaper"
             >
               {isLoadingOlder && (
                 <div className="flex items-center justify-center gap-2 py-2 text-[11.5px] text-[#666D7C] dark:text-slate-400" role="status">
@@ -1882,6 +2368,8 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                   const msgDateLabel = formatChatDateDivider(msg.created_at);
                   const prevDateLabel = prevMsg ? formatChatDateDivider(prevMsg.created_at) : '';
                   const showDateDivider = msgDateLabel && msgDateLabel !== prevDateLabel;
+                  const isFirstInGroup = !prevMsg || prevMsg.sender_id !== msg.sender_id || !!showDateDivider;
+                  const isStarred = starredIds.includes(msg.id);
                   const showGroupSenderName =
                     !isOwnMessage &&
                     activeChannel.channel_type !== 'private' &&
@@ -1900,32 +2388,32 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                     return (
                       <React.Fragment key={msg.id}>
                         {dateDividerNode}
-                        <div id={`msg-${msg.id}`} className="flex items-end gap-1.5 px-2.5 sm:px-4 py-0.5 justify-end">
+                        <div
+                          id={`msg-${msg.id}`}
+                          onClick={selectMode ? () => toggleSelected(msg.id) : undefined}
+                          className={`group flex items-end gap-1.5 px-2.5 sm:px-4 ${isFirstInGroup ? 'pt-1.5' : 'pt-0.5'} pb-0.5 justify-end ${selectMode ? 'cursor-pointer' : ''} ${selectedIds.includes(msg.id) ? 'bg-[#00A884]/15' : ''}`}
+                        >
+                          {selectMode && <span className="mr-auto self-center">{renderSelectBox(msg.id)}</span>}
                           <div
                             onContextMenu={(e) => handleMessageContextMenu(e, msg, true, canEdit, editSecondsLeft)}
                             onTouchStart={(e) => handleMessageTouchStart(e, msg, true, canEdit, editSecondsLeft)}
                             onTouchMove={cancelMessageLongPress}
                             onTouchEnd={cancelMessageLongPress}
                             onTouchCancel={cancelMessageLongPress}
-                            className="flex flex-col items-end max-w-[82%] sm:max-w-[68%]"
+                            className="relative flex flex-col items-end max-w-[82%] sm:max-w-[68%]"
                           >
-                            <div className={`text-[13.5px] rounded-2xl rounded-tr-sm px-3.5 py-2 leading-relaxed shadow-xs ${
+                            {!selectMode && !isDeleted && renderSideTools(msg, true, canEdit, editSecondsLeft)}
+                            <div
+                              className={`relative chat-bubble chat-bubble-own ${isFirstInGroup ? 'chat-bubble-tail rounded-tr-none' : ''} group/bubble text-[14px] rounded-lg px-2.5 py-1.5 leading-snug ${
                               isDeleted
-                                ? 'bg-[#F4F1FE]/70 dark:bg-indigo-950/30 text-[#666D7C] dark:text-slate-400 italic border border-[#EAE6FE] dark:border-indigo-900/40'
-                                : 'bg-[#F4F1FE] dark:bg-indigo-950/70 text-[#14151A] dark:text-slate-100 border border-[#E5DEFC] dark:border-indigo-800/60'
+                                ? 'bg-[#D9FDD3]/70 dark:bg-[#005C4B]/60 text-[#667781] dark:text-slate-400 italic'
+                                : 'bg-[#D9FDD3] dark:bg-[#005C4B] text-[#111B21] dark:text-[#E9EDEF]'
                             }`}>
-                              {parentMsg && (
-                                <div
-                                  onClick={() => {
-                                    const el = document.getElementById(`msg-${parentMsg.id}`);
-                                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                                  }}
-                                  className="mb-1.5 flex flex-col text-[11px] bg-black/5 dark:bg-black/25 px-2.5 py-1.5 rounded-lg border-l-4 border-[#7C6AF2] max-w-full cursor-pointer"
-                                >
-                                  <span className="font-semibold text-[#7C6AF2] dark:text-indigo-300 truncate">{getMessageSenderName(parentMsg)}</span>
-                                  <span className="truncate text-[#666D7C] dark:text-slate-300">{parentMsg.content}</span>
-                                </div>
+                              {!selectMode && !isDeleted && renderChevron(msg, true, canEdit, editSecondsLeft)}
+                              {msg.metadata?.forwarded && !isDeleted && (
+                                <p className="mb-1 flex items-center gap-1 text-[11.5px] italic text-[#667781] dark:text-slate-400"><Forward size={12} /> Diteruskan</p>
                               )}
+                              {parentMsg && renderQuote(parentMsg)}
 
                               {editingMessageId === msg.id ? (
                                 <form onSubmit={handleEditMessage} className="flex items-center gap-2 w-full max-w-full min-w-[160px]">
@@ -1941,21 +2429,29 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                                 </form>
                               ) : (
                                 <div>
-                                  <p className="whitespace-pre-wrap break-words">
+                                  {!isDeleted && msg.message_type === 'attachment' && msg.metadata?.attachment && (
+                                    <AttachmentBubble metadata={msg.metadata} isOwn embedded />
+                                  )}
+                                  {!isDeleted && msg.message_type !== 'attachment' && renderLinkCard(msg)}
+                                  <p className={`whitespace-pre-wrap break-words ${msg.message_type === 'attachment' && !msg.content?.trim() ? 'hidden' : ''}`}>
                                     {renderMessageContent(msg.content, true)}
                                   </p>
                                   <div className="flex items-center justify-end gap-1 mt-0.5 text-[10px] text-[#949BA8] dark:text-slate-400 select-none">
-                                    {msg.edited_at && !isDeleted && <span className="italic">edited</span>}
+                                    {msg.edited_at && !isDeleted && <span>Edited</span>}
+                                    {isStarred && <Star size={11} className="fill-amber-400 text-amber-400" />}
                                     <span>{timeHm}</span>
-                                    <CheckCheck size={13} className="text-[#7C6AF2] dark:text-indigo-300" />
+                                    {renderTicks(msg)}
                                   </div>
+                                  {msg._status === 'failed' && (
+                                    <div className="mt-0.5 flex items-center justify-end gap-2 text-[11px] font-medium text-red-600 dark:text-red-400">
+                                      <span>Gagal terkirim</span>
+                                      <button type="button" onClick={() => retryFailedMessage(msg.id)} className="underline cursor-pointer">Coba lagi</button>
+                                      <button type="button" onClick={() => discardFailedMessage(msg.id)} className="underline cursor-pointer">Hapus</button>
+                                    </div>
+                                  )}
                                 </div>
                               )}
                             </div>
-
-                            {!isDeleted && msg.message_type === 'attachment' && msg.metadata?.attachment && (
-                              <AttachmentBubble metadata={msg.metadata} isOwn />
-                            )}
 
                             {!isDeleted && msg.linked_entity_type && msg.linked_entity_id && (
                               <EntityCard
@@ -1998,7 +2494,12 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                     return (
                       <React.Fragment key={msg.id}>
                         {dateDividerNode}
-                        <div id={`msg-${msg.id}`} className="flex items-end gap-2 px-2.5 sm:px-4 py-0.5 group justify-start">
+                        <div
+                          id={`msg-${msg.id}`}
+                          onClick={selectMode ? () => toggleSelected(msg.id) : undefined}
+                          className={`group flex items-end gap-2 px-2.5 sm:px-4 ${isFirstInGroup ? 'pt-1.5' : 'pt-0.5'} pb-0.5 justify-start ${selectMode ? 'cursor-pointer' : ''} ${selectedIds.includes(msg.id) ? 'bg-[#00A884]/15' : ''}`}
+                        >
+                          {selectMode && renderSelectBox(msg.id)}
                           {activeChannel.channel_type !== 'private' && (
                             <div
                               onClick={() => msg.sender_id && handleOpenDirectMessage(msg.sender_id)}
@@ -2019,9 +2520,14 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                             onTouchMove={cancelMessageLongPress}
                             onTouchEnd={cancelMessageLongPress}
                             onTouchCancel={cancelMessageLongPress}
-                            className="flex flex-col items-start max-w-[82%] sm:max-w-[68%]"
+                            className="relative flex flex-col items-start max-w-[82%] sm:max-w-[68%]"
                           >
-                            <div className={`text-[13.5px] rounded-2xl rounded-tl-sm px-3.5 py-2 leading-relaxed shadow-xs bg-white dark:bg-slate-900 text-[#14151A] dark:text-slate-100 ${isDeleted ? 'text-[#666D7C] italic' : ''}`}>
+                            {!selectMode && !isDeleted && renderSideTools(msg, false, false, 0)}
+                            <div className={`relative chat-bubble chat-bubble-other ${isFirstInGroup ? 'chat-bubble-tail rounded-tl-none' : ''} text-[14px] rounded-lg px-2.5 py-1.5 leading-snug bg-white dark:bg-[#202C33] text-[#111B21] dark:text-[#E9EDEF] ${isDeleted ? 'text-[#667781] italic' : ''}`}>
+                              {!selectMode && !isDeleted && renderChevron(msg, false, false, 0)}
+                              {msg.metadata?.forwarded && !isDeleted && (
+                                <p className="mb-1 flex items-center gap-1 text-[11.5px] italic text-[#667781] dark:text-slate-400"><Forward size={12} /> Diteruskan</p>
+                              )}
                               {showGroupSenderName && (
                                 <button
                                   type="button"
@@ -2032,31 +2538,21 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                                 </button>
                               )}
 
-                              {parentMsg && (
-                                <div
-                                  onClick={() => {
-                                    const el = document.getElementById(`msg-${parentMsg.id}`);
-                                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                                  }}
-                                  className="mb-1.5 flex flex-col text-[11px] bg-[#F4F5F7] dark:bg-black/25 px-2.5 py-1.5 rounded-lg border-l-4 border-[#7C6AF2] max-w-full cursor-pointer"
-                                >
-                                  <span className="font-semibold text-[#7C6AF2] truncate">{getMessageSenderName(parentMsg)}</span>
-                                  <span className="truncate text-[#666D7C] dark:text-slate-300">{parentMsg.content}</span>
-                                </div>
-                              )}
+                              {parentMsg && renderQuote(parentMsg)}
 
-                              <p className="whitespace-pre-wrap break-words">
+                              {!isDeleted && msg.message_type === 'attachment' && msg.metadata?.attachment && (
+                                <AttachmentBubble metadata={msg.metadata} isOwn={false} embedded />
+                              )}
+                              {!isDeleted && msg.message_type !== 'attachment' && renderLinkCard(msg)}
+                              <p className={`whitespace-pre-wrap break-words ${msg.message_type === 'attachment' && !msg.content?.trim() ? 'hidden' : ''}`}>
                                 {renderMessageContent(msg.content)}
                               </p>
                               <div className="flex items-center justify-end gap-1 mt-0.5 text-[10px] text-[#949BA8] dark:text-slate-400 select-none">
-                                {msg.edited_at && !isDeleted && <span className="italic">edited</span>}
+                                {msg.edited_at && !isDeleted && <span>Edited</span>}
+                                    {isStarred && <Star size={11} className="fill-amber-400 text-amber-400" />}
                                 <span>{timeHm}</span>
                               </div>
                             </div>
-
-                            {!isDeleted && msg.message_type === 'attachment' && msg.metadata?.attachment && (
-                              <AttachmentBubble metadata={msg.metadata} isOwn={false} />
-                            )}
 
                             {!isDeleted && msg.linked_entity_type && msg.linked_entity_id && (
                               <EntityCard
@@ -2139,40 +2635,45 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                 </div>
               )}
               {pendingFile && (
-                <div className="mb-2 bg-white dark:bg-slate-900 border border-black/10 dark:border-slate-700 rounded-xl p-2.5 flex flex-col gap-2 shadow-xs">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3 min-w-0">
-                      {pendingFile.type === 'image' ? (
-                        <img src={pendingFile.previewUrl} alt="preview" className="w-11 h-11 object-cover rounded-lg border border-black/10 shrink-0" />
-                      ) : (
-                        <div className="w-11 h-11 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 rounded-lg flex items-center justify-center shrink-0">
-                          <FileText size={18} className="text-rose-500" />
-                        </div>
-                      )}
-                      <div className="text-left min-w-0">
-                        <p className="text-xs font-bold text-[#14151A] dark:text-white truncate">{pendingFile.file.name}</p>
-                        <p className="text-[10px] text-[#666D7C]">{(pendingFile.file.size / 1024).toFixed(0)} KB · {pendingFile.type.toUpperCase()}</p>
-                      </div>
-                    </div>
+                <div className="mb-2 flex">
+                  <div
+                    className={`relative rounded-xl bg-white dark:bg-slate-900 border border-black/10 dark:border-slate-700 shadow-xs overflow-hidden ${
+                      pendingFile.type === 'image' ? 'w-[220px] max-w-full' : 'w-[260px] max-w-full'
+                    }`}
+                  >
                     <button
                       type="button"
                       onClick={() => { URL.revokeObjectURL(pendingFile.previewUrl); setPendingFile(null); }}
-                      className="p-1 hover:bg-[#F4F5F7] dark:hover:bg-slate-700 rounded-full text-[#666D7C] shrink-0 cursor-pointer"
+                      aria-label="Batalkan lampiran"
+                      className="absolute top-1.5 right-1.5 z-10 w-7 h-7 rounded-full bg-black/55 hover:bg-black/70 text-white flex items-center justify-center cursor-pointer backdrop-blur-sm"
                     >
                       <X size={15} />
                     </button>
+
+                    {pendingFile.type === 'image' ? (
+                      <>
+                        <a href={pendingFile.previewUrl} target="_blank" rel="noopener noreferrer" title="Buka pratinjau penuh" className="block bg-[#F4F5F7] dark:bg-slate-800">
+                          <img
+                            src={pendingFile.previewUrl}
+                            alt={`Pratinjau ${pendingFile.file.name}`}
+                            className="w-full max-h-[200px] object-contain block"
+                          />
+                        </a>
+                      </>
+                    ) : (
+                      <div className="flex items-center gap-3 p-2.5 pr-10 min-w-0">
+                        <div className={`w-11 h-11 border rounded-lg flex flex-col items-center justify-center shrink-0 ${FILE_KIND_TILE[getFileKind(pendingFile.file.name).kind]}`}>
+                          <FileText size={18} />
+                          <span className="text-[8px] font-bold leading-none mt-0.5">{getFileKind(pendingFile.file.name).ext}</span>
+                        </div>
+                        <div className="text-left min-w-0">
+                          <p className="text-[12px] font-semibold text-[#14151A] dark:text-white truncate">{pendingFile.file.name}</p>
+                          <p className="text-[10.5px] text-[#666D7C]">{getFileKind(pendingFile.file.name).ext} · {pendingFile.file.size >= 1048576 ? `${(pendingFile.file.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(pendingFile.file.size / 1024))} KB`}</p>
+                        </div>
+                      </div>
+                    )}
+
                   </div>
-                  {uploadProgressPercent !== null && (
-                    <div className="w-full flex flex-col gap-1 pt-1.5 border-t border-slate-100 dark:border-slate-700">
-                      <div className="flex justify-between items-center text-[11px] font-bold text-[#7C6AF2]">
-                        <span>Uploading attachment...</span>
-                        <span>{uploadProgressPercent}%</span>
-                      </div>
-                      <div className="w-full h-1.5 bg-[#F4F5F7] dark:bg-slate-700 rounded-full overflow-hidden">
-                        <div className="h-full bg-[#7C6AF2] rounded-full transition-all duration-150" style={{ width: `${uploadProgressPercent}%` }} />
-                      </div>
-                    </div>
-                  )}
                 </div>
               )}
               {showMentionDropdown && (
@@ -2202,7 +2703,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar,.7z,.txt,.csv,.json,.svg,.psd,.ai"
+                  accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.dot,.dotx,.docm,.xls,.xlsx,.xlsm,.xlsb,.xlt,.xltx,.ppt,.pptx,.pps,.ppsx,.pot,.potx,.pptm,.vsd,.vsdx,.pub,.mpp,.msg,.rtf,.eml,.odt,.ods,.odp,.zip,.rar,.7z,.tar,.gz,.txt,.csv,.json,.md,.psd,.ai"
                   className="hidden"
                   onChange={handleFileSelect}
                 />
@@ -2250,24 +2751,17 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                   onChange={(e) => handleInputChange(e.target.value)}
                   onKeyDown={handleInputKeyDown}
                   placeholder={`Message ${getChannelDisplayTitle(activeChannel)}...`}
-                  disabled={isSending}
                   className="flex-1 min-w-0 px-4 py-2.5 bg-[#F4F5F7] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-full text-[#14151A] dark:text-white outline-none text-[13.5px] placeholder-[#949BA8] dark:placeholder-slate-400 shadow-xs"
                 />
 
-                {(isSending || isUploadingFile) ? (
-                  <span className="w-10 h-10 rounded-full bg-[#F4F1FE] dark:bg-indigo-950/60 flex items-center justify-center shrink-0">
-                    <Loader2 size={17} className="animate-spin text-[#7C6AF2] dark:text-indigo-300" />
-                  </span>
-                ) : (
-                  <button
-                    type="submit"
-                    disabled={isSending || isUploadingFile || (!messageInput.trim() && !attachedEntity && !pendingFile)}
-                    className="w-10 h-10 rounded-full bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white flex items-center justify-center transition-colors disabled:opacity-40 cursor-pointer shrink-0 shadow-xs"
-                    aria-label="Send message"
-                  >
-                    <Send size={16} />
-                  </button>
-                )}
+                <button
+                  type="submit"
+                  disabled={!messageInput.trim() && !attachedEntity && !pendingFile}
+                  className="w-10 h-10 rounded-full bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white flex items-center justify-center transition-colors disabled:opacity-40 cursor-pointer shrink-0 shadow-xs"
+                  aria-label="Send message"
+                >
+                  <Send size={16} />
+                </button>
               </form>
             </div>
           </>
@@ -3022,6 +3516,32 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
           onRemoveAttachment={handleRemoveAttachment}
           onDeleteForMe={handleDeleteMessageForMe}
           onDeleteForEveryone={handleDeleteMessage}
+          isStarred={starredIds.includes(messageContextMenu.msg.id)}
+          isPinned={pinnedIds.includes(messageContextMenu.msg.id)}
+          onStar={handleToggleStar}
+          onPin={handleTogglePin}
+          onForward={(m) => setForwardMessages([m])}
+          onInfo={setInfoMessage}
+          onSelect={startSelect}
+        />
+      )}
+
+      {forwardMessages && (
+        <ChatForwardModal
+          count={forwardMessages.length}
+          targets={forwardTargets()}
+          isSending={isForwarding}
+          onClose={() => setForwardMessages(null)}
+          onSend={handleForward}
+        />
+      )}
+
+      {infoMessage && (
+        <ChatMessageInfoModal
+          msg={infoMessage}
+          senderName={getMessageSenderName(infoMessage)}
+          members={otherMembersForReceipts}
+          onClose={() => setInfoMessage(null)}
         />
       )}
 

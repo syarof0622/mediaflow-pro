@@ -35,6 +35,7 @@ export interface ChatChannelMember {
   role: string;
   muted: boolean;
   last_read_at?: string;
+  last_delivered_at?: string | null;
   created_at: string;
   profiles?: {
     id: string;
@@ -79,6 +80,8 @@ export interface ChatMessage {
   linked_entity_type?: string | null;
   linked_entity_id?: string | null;
   parent_id?: string | null;
+  /** Client-only: 'sending' = clock (uploading / waiting for internet), 'failed' = could not be sent. */
+  _status?: 'sending' | 'failed';
 }
 
 function normalizePrivateChannel(channel: ChatChannel, userId?: string): ChatChannel {
@@ -851,15 +854,31 @@ export const chatService = {
     }
   },
 
+  /** Opening a chat: stamps last_read_at (blue ticks for the sender) and clears its inbox notifications. */
   markChannelAsRead: async (channelId: string): Promise<void> => {
     if (!isSupabaseConfigured || !supabase) return;
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+    const { error } = await supabase.rpc('chat_mark_read', { p_channel_id: channelId });
+    if (error) console.warn('chat_mark_read failed:', error.message);
+  },
 
-    await supabase
-      .from('chat_channel_members')
-      .update({ last_read_at: new Date().toISOString() })
-      .match({ channel_id: channelId, user_id: user.id });
+  /** The app received a message: stamps last_delivered_at (two grey ticks for the sender). */
+  markChannelDelivered: async (channelId?: string | null): Promise<void> => {
+    if (!isSupabaseConfigured || !supabase) return;
+    const { error } = await supabase.rpc('chat_mark_delivered', { p_channel_id: channelId ?? null });
+    if (error) console.warn('chat_mark_delivered failed:', error.message);
+  },
+
+  /** Live read/delivery updates of the other members, so the sender's ticks change without reloading. */
+  subscribeToChannelMembers: (channelId: string, callback: (member: ChatChannelMember) => void) => {
+    if (!isSupabaseConfigured || !supabase) return null;
+    return supabase
+      .channel(`chat-members-${channelId}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'chat_channel_members', filter: `channel_id=eq.${channelId}` },
+        (payload) => callback(payload.new as ChatChannelMember),
+      )
+      .subscribe();
   },
 
   subscribeToChannelMessages: (channelId: string, callback: (payload: any) => void) => {
@@ -913,6 +932,13 @@ export const chatService = {
 
     const profileCache = new Map<string, { id: string; full_name?: string; email?: string }>();
     const channelCache = new Map<string, { name?: string; channel_type?: string; metadata?: any }>();
+    // Chats this user muted never notify. Loaded once; a failure just means nothing is treated as muted.
+    const mutedChannelIds = new Set<string>();
+    void Promise.resolve(
+      supabase.from('chat_channel_members').select('channel_id').eq('user_id', userId).eq('muted', true),
+    ).then(({ data }) => {
+      for (const row of data || []) mutedChannelIds.add((row as any).channel_id);
+    }).catch(() => {});
 
     // Listen to all new messages in the workspace where sender != currentUser
     const channel = supabase
@@ -968,10 +994,24 @@ export const chatService = {
                 : null) ||
               'Rekan tim';
 
+            // Direct chats are end-to-end encrypted with the channel key: decrypt for the notification preview.
+            let previewText: string = newMsg.content || '';
+            const encryptionKey = (channelDetails?.metadata as any)?.encryption_key;
+            if (encryptionKey && previewText) {
+              try {
+                previewText = await decryptMessage(previewText, encryptionKey);
+              } catch {
+                previewText = '';
+              }
+            }
+
             callback({
               ...newMsg,
               sender_name: resolvedSender,
-              channel_name: channelDetails?.name || 'chat'
+              channel_name: channelDetails?.name || 'chat',
+              channel_type: channelDetails?.channel_type,
+              preview_text: previewText,
+              muted: mutedChannelIds.has(newMsg.channel_id),
             });
           }
         }
@@ -1102,7 +1142,8 @@ export const chatService = {
     channelId: string,
     content: string,
     attachment: { url: string; storagePath?: string; name: string; size: number; mimeType: string },
-    parentId?: string | null
+    parentId?: string | null,
+    extraMetadata: Record<string, unknown> = {},
   ): Promise<ChatMessage> => {
     if (!isSupabaseConfigured || !supabase) throw new Error('Supabase not configured');
 
@@ -1138,7 +1179,7 @@ export const chatService = {
         sender_id: user?.id,
         content: finalContent,
         message_type: 'attachment',
-        metadata: { attachment: { ...attachment, attachmentType } },
+        metadata: { ...extraMetadata, attachment: { ...attachment, attachmentType } },
         parent_id: parentId || null
       }])
       .select('*, sender:sender_id(id, full_name, email, avatar_url)')

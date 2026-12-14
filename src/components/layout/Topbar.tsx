@@ -97,7 +97,12 @@ export function Topbar({ chatUnreadCount, onOpenChat }: TopbarProps) {
           invalidateQueryCachePrefix('notifications:');
           fetchUnread();
           document.dispatchEvent(new CustomEvent('notifications-updated'));
-          if (payload.eventType === 'INSERT' && payload.new) {
+          // A new chat message folds into the existing unread notification (UPDATE), so toast for both.
+          const isFreshChatUpdate =
+            payload.eventType === 'UPDATE' &&
+            (payload.new as { entity_type?: string; read_at?: string | null })?.entity_type === 'chat_channel' &&
+            !(payload.new as { read_at?: string | null })?.read_at;
+          if ((payload.eventType === 'INSERT' || isFreshChatUpdate) && payload.new) {
             const notif = payload.new as { type?: string; title?: string; body?: string; entity_type?: string; entity_id?: string };
             const viewingSameChannel =
               notif.entity_type === 'chat_channel' &&

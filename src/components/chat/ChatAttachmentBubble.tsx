@@ -1,12 +1,15 @@
 import React from 'react';
 import { Download, FileText, Image, X } from 'lucide-react';
+import { FILE_KIND_TILE, getFileKind } from './chatMessageFeatures';
 
 export interface AttachmentBubbleProps {
   metadata: Record<string, any> | null | undefined;
   isOwn: boolean;
+  /** Rendered inside a message bubble (WhatsApp style): no outer margin/border, tighter spacing. */
+  embedded?: boolean;
 }
 
-export function AttachmentBubble({ metadata, isOwn }: AttachmentBubbleProps) {
+export function AttachmentBubble({ metadata, isOwn, embedded = false }: AttachmentBubbleProps) {
   const [lightbox, setLightbox] = React.useState(false);
   const [zoomed, setZoomed] = React.useState(false);
   React.useEffect(() => {
@@ -30,9 +33,13 @@ export function AttachmentBubble({ metadata, isOwn }: AttachmentBubbleProps) {
     return (
       <>
         <div
-          className={`mt-2 rounded-2xl overflow-hidden border max-w-xs cursor-zoom-in shadow-sm ${
-            isOwn ? 'border-[#D5CCF8]/60' : 'border-slate-200 dark:border-slate-700'
-          }`}
+          className={
+            embedded
+              ? 'mb-1 rounded-md overflow-hidden max-w-[300px] cursor-zoom-in'
+              : `mt-2 rounded-2xl overflow-hidden border max-w-xs cursor-zoom-in shadow-sm ${
+                  isOwn ? 'border-[#D5CCF8]/60' : 'border-slate-200 dark:border-slate-700'
+                }`
+          }
           onClick={() => setLightbox(true)}
           title="Click to expand"
         >
@@ -44,17 +51,6 @@ export function AttachmentBubble({ metadata, isOwn }: AttachmentBubbleProps) {
               (e.target as HTMLImageElement).style.display = 'none';
             }}
           />
-          <div
-            className={`px-3 py-1.5 flex items-center gap-1.5 text-[10px] font-medium ${
-              isOwn
-                ? 'bg-[#ECE8FD]/70 dark:bg-indigo-950/60 text-[#14151A] dark:text-slate-200'
-                : 'bg-slate-50 dark:bg-slate-800 text-slate-500'
-            }`}
-          >
-            <Image size={10} />
-            <span className="truncate max-w-[180px]">{att.name}</span>
-            {fileSize && <span className="shrink-0 opacity-70">· {fileSize}</span>}
-          </div>
         </div>
         {lightbox && (
           <div
@@ -98,10 +94,11 @@ export function AttachmentBubble({ metadata, isOwn }: AttachmentBubbleProps) {
                     : 'max-w-[95vw] max-h-[82dvh] w-auto h-auto object-contain cursor-zoom-in'
                 }`}
               />
-              <p className="text-center text-white/60 text-xs mt-3" onClick={(e) => e.stopPropagation()}>
-                {att.name} {fileSize && `· ${fileSize}`}
-                {!zoomed && ' · ketuk gambar untuk ukuran penuh'}
-              </p>
+              {!zoomed && (
+                <p className="text-center text-white/60 text-xs mt-3" onClick={(e) => e.stopPropagation()}>
+                  Ketuk gambar untuk ukuran penuh
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -109,38 +106,37 @@ export function AttachmentBubble({ metadata, isOwn }: AttachmentBubbleProps) {
     );
   }
 
+  // Documents: one compact square-ish card (icon, name, type and size); the whole card opens/downloads it.
+  const { kind, ext } = getFileKind(att.name);
   return (
-    <div
-      className={`mt-2 rounded-2xl overflow-hidden border max-w-xs ${
-        isOwn
-          ? 'bg-[#ECE8FD]/70 dark:bg-indigo-950/60 border-[#E5DEFC] dark:border-indigo-800/50 text-[#14151A] dark:text-indigo-100'
-          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white'
+    <a
+      href={att.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      download={att.name}
+      title={`Buka / unduh ${att.name || 'dokumen'}`}
+      className={`flex items-center gap-3 w-[240px] max-w-full rounded-lg p-2.5 transition-colors ${
+        embedded
+          ? 'mb-1 bg-black/[0.06] dark:bg-black/25 hover:bg-black/10 text-inherit'
+          : `mt-2 border ${
+              isOwn
+                ? 'bg-[#ECE8FD]/70 dark:bg-indigo-950/60 border-[#E5DEFC] dark:border-indigo-800/50 text-[#14151A] dark:text-indigo-100'
+                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white'
+            }`
       }`}
     >
-      <div className="px-4 py-3 flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 flex items-center justify-center shrink-0">
-          <FileText size={18} className="text-rose-500" />
-        </div>
-        <div className="min-w-0">
-          <p className="text-xs font-bold truncate max-w-[160px]">{att.name || 'Document'}</p>
-          <p className="text-[10px] opacity-60 mt-0.5">{fileSize} · PDF</p>
-        </div>
+      <div className={`w-11 h-11 rounded-lg border flex flex-col items-center justify-center shrink-0 ${FILE_KIND_TILE[kind]}`}>
+        <FileText size={18} />
+        <span className="text-[8px] font-bold leading-none mt-0.5">{ext}</span>
       </div>
-      <div
-        className={`px-4 py-2 border-t ${
-          isOwn ? 'border-[#E5DEFC] dark:border-indigo-800/50' : 'border-slate-100 dark:border-slate-700'
-        }`}
-      >
-        <a
-          href={att.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          download={att.name}
-          className="flex items-center gap-1.5 text-[11px] font-bold transition-colors text-[#7C6AF2] dark:text-indigo-300 hover:underline"
-        >
-          <Download size={12} /> Download / Open
-        </a>
+      <div className="min-w-0 flex-1">
+        <p className="text-[12.5px] font-semibold truncate">{att.name || 'Dokumen'}</p>
+        <p className="text-[10.5px] opacity-65 mt-0.5">
+          {ext}
+          {fileSize ? ` · ${fileSize}` : ''}
+        </p>
       </div>
-    </div>
+      <Download size={16} className="shrink-0 opacity-60" />
+    </a>
   );
 }

@@ -14,6 +14,7 @@ import { GlobalSearchModal } from './GlobalSearchModal';
 import { FloatingTimer } from '../ui/FloatingTimer';
 import { useAuthStore } from '../../store/authStore';
 import { chatService } from '../../services/chatService';
+import { buildChatPreview, mentionsUser, playChatSound, shouldNotifyChat, showChatNotification } from '../../lib/chatNotifier';
 import { ChatWidget } from '../chat/ChatWidget';
 import { resumeAiBuilderJobIfNeeded, useAiBuilderRunner } from '../../lib/aiBuilderRunner';
 import { resumeAiChatJobIfNeeded, useAiChatRunner } from '../../lib/aiChatRunner';
@@ -58,22 +59,72 @@ export function AppLayout() {
   React.useEffect(() => {
     if (!workspace?.id || !profile?.id) return;
 
+    // "Delivered" (two grey ticks for the sender): stamp it as soon as this app has the message, per chat,
+    // batched so a burst of messages is one request. On start / reconnect, catch up on everything missed.
+    const deliveredTimers = new Map<string, number>();
+    const markDelivered = (channelId: string) => {
+      if (deliveredTimers.has(channelId)) return;
+      deliveredTimers.set(
+        channelId,
+        window.setTimeout(() => {
+          deliveredTimers.delete(channelId);
+          void chatService.markChannelDelivered(channelId);
+        }, 700),
+      );
+    };
+    void chatService.markChannelDelivered(null);
+    const catchUp = () => void chatService.markChannelDelivered(null);
+    window.addEventListener('online', catchUp);
+
     const channel = chatService.subscribeToAllWorkspaceMessages(
       workspace.id,
       profile.id,
       (msg) => {
         if (msg.sender_id === profile.id || msg.message_type === 'system') return;
+        if (msg.channel_id) markDelivered(msg.channel_id);
+
+        const viewingThisChat =
+          pathnameRef.current === '/chat' &&
+          document.visibilityState === 'visible' &&
+          new URLSearchParams(window.location.search).get('channel') === msg.channel_id;
+
         if (pathnameRef.current === '/chat') {
           setChatUnreadCount(0);
-          return;
-        }
-        if (!isChatWidgetOpenRef.current) {
+        } else if (!isChatWidgetOpenRef.current) {
           setChatUnreadCount((current) => current + 1);
+        }
+        if (viewingThisChat) return;
+
+        const att = msg.metadata?.attachment;
+        const notifyInfo = {
+          channelType: msg.channel_type,
+          muted: Boolean(msg.muted),
+          mentionsMe: mentionsUser(msg.preview_text, profile.full_name),
+          isReplyToMe: false,
+        };
+        if (!shouldNotifyChat(notifyInfo)) return;
+
+        playChatSound();
+        // The tab is in the background: tell the user through the system (desktop / phone) notification.
+        if (document.visibilityState !== 'visible' || !document.hasFocus()) {
+          showChatNotification({
+            title: msg.channel_type === 'private' ? msg.sender_name : `${msg.sender_name} · #${msg.channel_name}`,
+            body: buildChatPreview({
+              content: msg.preview_text,
+              messageType: msg.message_type,
+              attachmentName: att?.name,
+              attachmentType: att?.attachmentType,
+            }),
+            tag: msg.channel_id,
+            onOpen: () => navigate(`/chat?channel=${msg.channel_id}`),
+          });
         }
       }
     );
 
     return () => {
+      window.removeEventListener('online', catchUp);
+      deliveredTimers.forEach((t) => window.clearTimeout(t));
       channel?.unsubscribe();
     };
   }, [workspace?.id, profile?.id]);

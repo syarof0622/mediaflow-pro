@@ -118,6 +118,8 @@ if (($file['size'] ?? 0) < 1 || $file['size'] > $maxSizeBytes) {
 }
 
 $extension = strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION));
+$ole = ['application/CDFV2', 'application/x-ole-storage', 'application/octet-stream'];
+$ooxml = ['application/zip', 'application/x-zip-compressed', 'application/octet-stream'];
 $allowed = [
     // Images
     'jpg' => ['image/jpeg'], 'jpeg' => ['image/jpeg'], 'png' => ['image/png'], 'gif' => ['image/gif'], 'webp' => ['image/webp'],
@@ -129,12 +131,37 @@ $allowed = [
     'pdf' => ['application/pdf'], 'csv' => ['text/plain', 'text/csv', 'application/csv'],
     'txt' => ['text/plain'], 'md' => ['text/plain', 'text/markdown'],
     'json' => ['application/json', 'text/plain'],
-    'doc' => ['application/msword', 'application/CDFV2'],
-    'docx' => ['application/zip', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
-    'xls' => ['application/vnd.ms-excel', 'application/CDFV2'],
-    'xlsx' => ['application/zip', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
-    'ppt' => ['application/vnd.ms-powerpoint', 'application/CDFV2'],
-    'pptx' => ['application/zip', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+    // Microsoft Office (legacy binary = OLE2, modern = zipped OOXML) and OpenDocument.
+    // libmagic reports these inconsistently, so every plausible detected type is accepted; the file signature
+    // check below is what really verifies the container.
+    'doc'  => array_merge(['application/msword'], $ole),
+    'dot'  => array_merge(['application/msword'], $ole),
+    'xls'  => array_merge(['application/vnd.ms-excel'], $ole),
+    'xlt'  => array_merge(['application/vnd.ms-excel'], $ole),
+    'ppt'  => array_merge(['application/vnd.ms-powerpoint'], $ole),
+    'pps'  => array_merge(['application/vnd.ms-powerpoint'], $ole),
+    'pot'  => array_merge(['application/vnd.ms-powerpoint'], $ole),
+    'vsd'  => array_merge(['application/vnd.visio'], $ole),
+    'pub'  => array_merge(['application/vnd.ms-publisher'], $ole),
+    'mpp'  => array_merge(['application/vnd.ms-project'], $ole),
+    'msg'  => array_merge(['application/vnd.ms-outlook'], $ole),
+    'docx' => array_merge(['application/vnd.openxmlformats-officedocument.wordprocessingml.document'], $ooxml),
+    'dotx' => array_merge(['application/vnd.openxmlformats-officedocument.wordprocessingml.template'], $ooxml),
+    'docm' => array_merge(['application/vnd.ms-word.document.macroEnabled.12'], $ooxml),
+    'xlsx' => array_merge(['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'], $ooxml),
+    'xltx' => array_merge(['application/vnd.openxmlformats-officedocument.spreadsheetml.template'], $ooxml),
+    'xlsm' => array_merge(['application/vnd.ms-excel.sheet.macroEnabled.12'], $ooxml),
+    'xlsb' => array_merge(['application/vnd.ms-excel.sheet.binary.macroEnabled.12'], $ooxml),
+    'pptx' => array_merge(['application/vnd.openxmlformats-officedocument.presentationml.presentation'], $ooxml),
+    'ppsx' => array_merge(['application/vnd.openxmlformats-officedocument.presentationml.slideshow'], $ooxml),
+    'potx' => array_merge(['application/vnd.openxmlformats-officedocument.presentationml.template'], $ooxml),
+    'pptm' => array_merge(['application/vnd.ms-powerpoint.presentation.macroEnabled.12'], $ooxml),
+    'vsdx' => array_merge(['application/vnd.ms-visio.drawing'], $ooxml),
+    'odt'  => array_merge(['application/vnd.oasis.opendocument.text'], $ooxml),
+    'ods'  => array_merge(['application/vnd.oasis.opendocument.spreadsheet'], $ooxml),
+    'odp'  => array_merge(['application/vnd.oasis.opendocument.presentation'], $ooxml),
+    'rtf'  => ['text/rtf', 'application/rtf', 'text/plain', 'application/octet-stream'],
+    'eml'  => ['message/rfc822', 'text/plain', 'application/octet-stream'],
 
     // Videos
     'mp4' => ['video/mp4', 'application/octet-stream'], 
@@ -171,8 +198,9 @@ if ($mime !== '' && !in_array($mime, $allowed[$extension], true)) {
 $head = (string) file_get_contents($tmp, false, null, 0, 64);
 if (($extension === 'pdf' && !str_starts_with($head, '%PDF-'))
     || ($extension === 'ico' && !str_starts_with($head, "\x00\x00\x01\x00"))
-    || (in_array($extension, ['docx', 'xlsx', 'pptx', 'zip'], true) && !str_starts_with($head, "PK\x03\x04"))
-    || (in_array($extension, ['doc', 'xls', 'ppt'], true) && !str_starts_with($head, "\xD0\xCF\x11\xE0"))
+    || (in_array($extension, ['docx', 'dotx', 'docm', 'xlsx', 'xltx', 'xlsm', 'xlsb', 'pptx', 'ppsx', 'potx', 'pptm', 'vsdx', 'odt', 'ods', 'odp', 'zip'], true) && !str_starts_with($head, "PK\x03\x04"))
+    || (in_array($extension, ['doc', 'dot', 'xls', 'xlt', 'ppt', 'pps', 'pot', 'vsd', 'pub', 'mpp', 'msg'], true) && !str_starts_with($head, "\xD0\xCF\x11\xE0"))
+    || ($extension === 'rtf' && !str_starts_with(ltrim($head), '{\\rtf'))
     || ($extension === 'webm' && !str_starts_with($head, "\x1A\x45\xDF\xA3"))
     || ($extension === 'mp4' && strpos(substr($head, 4), 'ftyp') === false)) {
     mfp_json(400, ['error' => 'Invalid file signature']);
