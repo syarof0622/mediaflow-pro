@@ -129,6 +129,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const realtimeSubRef = useRef<any>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const messageInputRef = useRef<HTMLInputElement>(null);
 
   // File Attachment States
   const [pendingFile, setPendingFile] = useState<{ file: File; previewUrl: string; type: 'image' | 'pdf' } | null>(null);
@@ -166,6 +167,36 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
 
   // Meeting Scheduling States
   const [showMeetingModal, setShowMeetingModal] = useState(false);
+
+  // Typing works right away: the message box is focused when a chat opens (and after a message is sent),
+  // and a key pressed while nothing is focused goes into it. Skipped on touch devices so the on-screen
+  // keyboard does not pop up by itself.
+  const anyChatModalOpen = showCreateModal || showNewDmModal || showAttachModal || showMeetingModal;
+  useEffect(() => {
+    if (!activeChannel || isSending || anyChatModalOpen) return;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) return;
+    const t = window.setTimeout(() => messageInputRef.current?.focus(), 60);
+    return () => window.clearTimeout(t);
+  }, [activeChannel?.id, isSending, anyChatModalOpen]);
+
+  useEffect(() => {
+    if (!activeChannel || anyChatModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      if (e.key.length !== 1) return; // printable characters only (no arrows, Tab, Escape, ...)
+      if (document.querySelector('[role="dialog"]')) return; // an image preview or modal is open
+      const el = document.activeElement as HTMLElement | null;
+      if (el && el !== document.body) {
+        if (el.matches('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return;
+        if (e.key === ' ' && el.matches('button, a, summary, [role="button"]')) return; // keep Space = click
+      }
+      const input = messageInputRef.current;
+      if (!input || input.disabled) return;
+      input.focus(); // the typed character then lands in the box
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [activeChannel?.id, anyChatModalOpen]);
   const [isSchedulingMeeting, setIsSchedulingMeeting] = useState(false);
   const [meetingTitle, setMeetingTitle] = useState('');
   const [meetingDesc, setMeetingDesc] = useState('');
@@ -2143,6 +2174,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                 )}
 
                 <input
+                  ref={messageInputRef}
                   type="text"
                   value={messageInput}
                   onChange={(e) => handleInputChange(e.target.value)}
