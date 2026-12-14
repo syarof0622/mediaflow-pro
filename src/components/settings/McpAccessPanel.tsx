@@ -5,6 +5,7 @@ import { isSupabaseConfigured } from '../../lib/supabase';
 import {
   mcpTokenService,
   getMcpServerUrl,
+  resolveMcpServerUrl,
   getMcpTokenStatus,
   buildMcpClientConfigs,
   type McpAccessToken,
@@ -64,7 +65,17 @@ export function McpAccessPanel() {
   const [newToken, setNewToken] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const serverUrl = getMcpServerUrl();
+  const [serverUrl, setServerUrl] = useState(getMcpServerUrl());
+
+  useEffect(() => {
+    let cancelled = false;
+    resolveMcpServerUrl().then((url) => {
+      if (!cancelled && url) setServerUrl(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const load = async () => {
     setLoading(true);

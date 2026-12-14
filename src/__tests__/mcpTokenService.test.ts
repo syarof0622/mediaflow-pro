@@ -7,6 +7,7 @@ import {
   getMcpTokenStatus,
   buildMcpClientConfigs,
   MCP_TOKEN_PATTERN,
+  resolveMcpServerUrl,
   type McpAccessToken,
 } from '../services/mcpTokenService';
 
@@ -54,5 +55,16 @@ describe('mcpTokenService', () => {
     expect(sql).toMatch(/token_hash\s+text NOT NULL UNIQUE/);
     expect(sql).not.toMatch(/\btoken\s+text\b/);
     expect(sql).toMatch(/GRANT UPDATE \(name, revoked_at\)/);
+  });
+
+  it('prefers the own-domain URL only when the proxy answers like the MCP server', async () => {
+    const ok = (async () => new Response(null, { status: 204 })) as unknown as typeof fetch;
+    const spa = (async () => new Response('<html></html>', { status: 200 })) as unknown as typeof fetch;
+    const down = (async () => { throw new Error('offline'); }) as unknown as typeof fetch;
+    expect(await resolveMcpServerUrl('https://media.example.com', ok)).toBe('https://media.example.com/mcp');
+    // before nginx is configured the SPA fallback answers 200 -> keep the direct URL
+    expect(await resolveMcpServerUrl('https://media.example.com', spa)).not.toBe('https://media.example.com/mcp');
+    expect(await resolveMcpServerUrl('https://media.example.com', down)).not.toBe('https://media.example.com/mcp');
+    expect(await resolveMcpServerUrl('http://localhost:5173', ok)).not.toContain('localhost');
   });
 });
