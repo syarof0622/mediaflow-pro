@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 // WCAG AA text contrast (4.5:1, 3:1 for large text) and visible inputs/icons, in light and dark mode, with the
 // default accent and an awkward one (bright yellow): the accent is derived so nothing can become unreadable.
 const ROUTES = ['/', '/login', '/dashboard', '/projects', '/my-tasks', '/inbox', '/reports', '/social-monitoring', '/goals', '/workload', '/templates', '/ai', '/settings'];
-const ACCENTS = ['#7c6af2', '#ffff00'];
+const ACCENTS = (process.env.CONTRAST_ACCENTS || '#7c6af2,#ffff00').split(',');
 const MODES = ['light', 'dark'];
 
 async function demo(page: Page, mode: string, accent: string) {
