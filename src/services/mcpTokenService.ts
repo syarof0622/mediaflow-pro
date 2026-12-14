@@ -21,9 +21,30 @@ export interface McpAccessToken {
 
 export const MCP_TOKEN_PATTERN = /^mfp_[A-Za-z0-9_-]{43}$/;
 
+/** Direct URL of the Edge Function. Always works. */
 export function getMcpServerUrl(): string {
   const base = getSupabaseUrl();
   return base ? `${base}/functions/v1/mcp` : '';
+}
+
+/**
+ * Preferred URL: the app's own domain (<origin>/mcp, proxied by nginx to the Edge Function).
+ * Used only when that proxy answers like the MCP server does (CORS preflight -> 204); otherwise,
+ * for example before nginx is configured, the direct Supabase URL is returned.
+ */
+export async function resolveMcpServerUrl(
+  origin: string = typeof window !== 'undefined' ? window.location.origin : '',
+  fetchImpl: typeof fetch = fetch,
+): Promise<string> {
+  const direct = getMcpServerUrl();
+  if (!origin || !/^https:\/\//.test(origin)) return direct;
+  try {
+    const res = await fetchImpl(`${origin}/mcp`, { method: 'OPTIONS', cache: 'no-store' });
+    if (res.status === 204) return `${origin}/mcp`;
+  } catch {
+    // proxy not reachable: fall back to the direct URL
+  }
+  return direct;
 }
 
 function base64Url(bytes: Uint8Array): string {

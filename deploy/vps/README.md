@@ -87,3 +87,24 @@ cp -a "$B/index.html" "$B/react-patch.js" "$B/theme.js" /var/www/media.jtrends.w
 
 After changing `deploy/vps/mfp-deploy-apply`, install it on the VPS as root:
 `install -o root -g root -m 755 mfp-deploy-apply /usr/local/sbin/mfp-deploy-apply`.
+
+## Applying nginx changes
+
+The GitHub deploy only ships the app files. nginx config is applied by hand:
+
+```bash
+cp /etc/nginx/sites-available/media.jtrends.web.id /root/nginx-site.bak     # backup
+# put deploy/vps/nginx/sites-available/media.jtrends.web.id at that path (scp or paste), then:
+nginx -t && systemctl reload nginx
+```
+
+Applied on the server on 2026-12-14 (both changes below are live):
+
+- `location = /mcp`: proxies the MCP server (a Supabase Edge Function) to `https://media.jtrends.web.id/mcp`.
+  Check: `curl -i -X OPTIONS https://media.jtrends.web.id/mcp` returns `204`. Settings > Integrations shows that
+  URL automatically; if the proxy is ever removed it falls back to the direct Supabase URL.
+- `/assets/`: the immutable cache header no longer applies to 404 responses, so a briefly missing chunk is
+  not cached as "not found".
+
+Note: nginx reads `/etc/nginx/sites-enabled/media.jtrends.web.id`, which is a regular file, not a symlink to
+`sites-available`. Edit the enabled file and copy it to `sites-available` afterwards so both stay identical.

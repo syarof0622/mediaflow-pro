@@ -71,7 +71,8 @@ server {
     location /assets/ {
         expires 30d;
         include snippets/media-security-headers.conf;
-        add_header Cache-Control "public, immutable" always;
+        # No "always": a missing chunk (404) must not be cached as immutable by Cloudflare or browsers.
+        add_header Cache-Control "public, immutable";
         try_files $uri =404;
     }
 
