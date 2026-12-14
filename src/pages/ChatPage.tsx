@@ -1,6 +1,6 @@
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { useDemoStore } from '../store/demoStore';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { useAppStore } from '../store/appStore';
@@ -43,6 +43,9 @@ import { ChatMessagesSkeleton } from '../components/layout/PageSkeletons';
 import { format, formatDistanceToNow, parseISO, differenceInSeconds } from 'date-fns';
 import { getInitials } from '../lib/utils';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+
+/** Messages loaded when a chat opens and per scroll-up page; older history loads on demand. */
+const CHAT_PAGE_SIZE = 30;
 
 export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
   const [searchParams, setSearchParamsOriginal] = useSearchParams();
@@ -197,6 +200,58 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [activeChannel?.id, anyChatModalOpen]);
+
+  // Older history loads only when the user scrolls near the top of the conversation.
+  const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
+  const messagesScrollRef = useRef<HTMLDivElement>(null);
+  const scrollRestoreRef = useRef<{ height: number; top: number } | null>(null);
+  const loadingOlderRef = useRef(false);
+
+  const loadOlderMessages = async () => {
+    const channelId = activeChannelRef.current?.id;
+    const oldest = messages[0]?.created_at;
+    if (!channelId || !oldest || loadingOlderRef.current || !hasMoreMessages) return;
+    loadingOlderRef.current = true; // state updates are async; the ref stops a second scroll event from refetching
+    setIsLoadingOlder(true);
+    try {
+      const older = await chatService.listMessages(channelId, { limit: CHAT_PAGE_SIZE, before: oldest });
+      if (activeChannelRef.current?.id !== channelId) return; // switched chats meanwhile
+      setHasMoreMessages(older.length >= CHAT_PAGE_SIZE);
+      if (older.length === 0) return;
+      const key = (activeChannelRef.current?.metadata as any)?.encryption_key;
+      const readable = key
+        ? await Promise.all(older.map(async (m) => ({ ...m, content: await decryptMessage(m.content, key) })))
+        : older;
+      const el = messagesScrollRef.current;
+      scrollRestoreRef.current = el ? { height: el.scrollHeight, top: el.scrollTop } : null;
+      setMessages((prev) => {
+        const seen = new Set(prev.map((m) => m.id));
+        return [...readable.filter((m) => !seen.has(m.id)), ...prev];
+      });
+    } catch (err) {
+      console.error('Error loading earlier messages:', err);
+    } finally {
+      loadingOlderRef.current = false;
+      setIsLoadingOlder(false);
+    }
+  };
+
+  // Keep the reader where they were after older messages are added above.
+  useLayoutEffect(() => {
+    const restore = scrollRestoreRef.current;
+    const el = messagesScrollRef.current;
+    if (!restore || !el) return;
+    el.scrollTop = el.scrollHeight - restore.height + restore.top;
+    scrollRestoreRef.current = null;
+  }, [messages]);
+
+  // If the newest page does not fill the screen there is nothing to scroll: fetch the next page.
+  useEffect(() => {
+    const el = messagesScrollRef.current;
+    if (!el || isLoadingMessages || isLoadingOlder || !hasMoreMessages) return;
+    if (el.scrollHeight <= el.clientHeight + 40) void loadOlderMessages();
+  }, [messages.length, hasMoreMessages, isLoadingMessages, isLoadingOlder]);
   const [isSchedulingMeeting, setIsSchedulingMeeting] = useState(false);
   const [meetingTitle, setMeetingTitle] = useState('');
   const [meetingDesc, setMeetingDesc] = useState('');
@@ -594,7 +649,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
       try {
         const [chan, msgList, memList] = await Promise.all([
           chatService.getChannel(currentChannelId),
-          chatService.listMessages(currentChannelId),
+          chatService.listMessages(currentChannelId, { limit: CHAT_PAGE_SIZE }),
           chatService.listChannelMembers(currentChannelId)
         ]);
 
@@ -611,6 +666,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
           }
           
           setMessages(finalMsgs);
+          setHasMoreMessages((msgList || []).length >= CHAT_PAGE_SIZE);
           setChannelMembers(memList || []);
           const memberProfiles = (memList || []).map((m) => m.profiles).filter(Boolean);
           if (memberProfiles.length > 0) {
@@ -1771,12 +1827,21 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
 
             {/* Message Thread Scroll Box (WhatsApp Wallpaper) */}
             <div
+              ref={messagesScrollRef}
+              onScroll={(e) => {
+                if (e.currentTarget.scrollTop < 160) void loadOlderMessages();
+              }}
               className="flex-1 overflow-y-auto py-3 px-1 sm:px-3 space-y-1 bg-[#F8F9FB] dark:bg-slate-950"
               style={{
                 backgroundImage: 'radial-gradient(rgba(15, 23, 42, 0.045) 1px, transparent 1px)',
                 backgroundSize: '20px 20px',
               }}
             >
+              {isLoadingOlder && (
+                <div className="flex items-center justify-center gap-2 py-2 text-[11.5px] text-[#666D7C] dark:text-slate-400" role="status">
+                  <Loader2 size={13} className="animate-spin" /> Memuat pesan sebelumnya…
+                </div>
+              )}
               {isLoadingMessages ? (
                 <ChatMessagesSkeleton />
               ) : messages.length === 0 ? (

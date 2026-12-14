@@ -484,6 +484,46 @@ if ($action === 'overview') {
     ]);
 }
 
+// One page of published posts (read-only, any workspace member). The overview no longer needs to ship
+// every row to the table: the browser asks for the page the user opened.
+if ($action === 'list_posts') {
+    if (!$hasAdminDb || !$dbTablesReady) {
+        mfp_json(200, ['success' => true, 'fallback' => true, 'rows' => [], 'total' => 0]);
+    }
+    $built = mfp_social_posts_query($workspaceId, $request);
+    $total = null;
+    $ch = curl_init($supabaseBase . '/rest/v1/social_post_metrics?' . $built['query']);
+    curl_setopt_array($ch, [
+        CURLOPT_HTTPHEADER => array_merge($adminHeaders, ['Prefer: count=exact']),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 12,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_HEADERFUNCTION => static function ($curl, string $line) use (&$total): int {
+            if (stripos($line, 'content-range:') === 0 && preg_match('#/(\d+)\s*$#', trim($line), $m)) {
+                $total = (int) $m[1];
+            }
+            return strlen($line);
+        },
+    ]);
+    $body = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    $rows = is_string($body) ? json_decode($body, true) : null;
+    if ($status === 416) {
+        $rows = []; // page beyond the last row (filters shrank the list): an empty page, total from Content-Range
+    } elseif (!in_array($status, [200, 206], true) || !is_array($rows)) {
+        mfp_json(502, ['error' => 'Gagal memuat daftar konten']);
+    }
+    $rows = $normalizeStatePlatforms(['metrics' => $rows])['metrics'];
+    mfp_json(200, [
+        'success' => true,
+        'rows' => $rows,
+        'total' => $total ?? count($rows),
+        'page' => $built['page'],
+        'page_size' => $built['page_size'],
+    ]);
+}
+
 if (!$canEdit) {
     mfp_json(403, ['error' => 'Only workspace owners, admins, or editors can modify social integrations']);
 }

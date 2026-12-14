@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Radio,
   RefreshCw,
@@ -586,6 +586,73 @@ export function SocialMonitoringPage() {
     [attributionMetrics, postPage, postPageSize],
   );
 
+  // Content Attribution table: only the page the user opened is fetched (search, format, platform and date
+  // filters run in the database). Nothing is requested while another tab is open, with the quadrant filter
+  // (computed in the browser) or with "Semua" (served from the data the overview already has).
+  const [serverPosts, setServerPosts] = useState<{ rows: SocialPostMetric[]; total: number } | null>(null);
+  const [isPostsLoading, setIsPostsLoading] = useState(false);
+  const postsRequestId = useRef(0);
+  const useServerPaging =
+    Boolean(activeWorkspace?.id) && activeTab === 'attribution' && matrixFilter === 'all' && postPageSize !== 'all';
+
+  useEffect(() => {
+    const wsId = activeWorkspace?.id;
+    if (!wsId || !useServerPaging) {
+      postsRequestId.current += 1; // drop any answer still on its way
+      setServerPosts(null);
+      setIsPostsLoading(false);
+      return;
+    }
+    const requestId = ++postsRequestId.current;
+    const days = dateRange === '7d' ? 7 : dateRange === '30d' ? 30 : dateRange === '90d' ? 90 : 0;
+    const q = postSearch.trim();
+    const campaignIds = q
+      ? campaigns.filter((c) => c.name.toLowerCase().includes(q.toLowerCase())).slice(0, 25).map((c) => c.id)
+      : [];
+    const timer = window.setTimeout(
+      () => {
+        setIsPostsLoading(true);
+        socialMonitoringService
+          .listPosts(wsId, {
+            page: postPage,
+            pageSize: postPageSize as number,
+            platform: platformFilter,
+            format: formatFilter,
+            since: days ? new Date(Date.now() - days * 86400 * 1000).toISOString() : '',
+            q,
+            campaignIds,
+          })
+          .then((res) => {
+            if (requestId === postsRequestId.current) setServerPosts(res);
+          })
+          .catch((err) => {
+            console.error('Social posts page failed:', err);
+            if (requestId === postsRequestId.current) setServerPosts(null);
+          })
+          .finally(() => {
+            if (requestId === postsRequestId.current) setIsPostsLoading(false);
+          });
+      },
+      q ? 300 : 0, // typing in the search box waits for a pause
+    );
+    return () => window.clearTimeout(timer);
+  }, [
+    activeWorkspace?.id,
+    useServerPaging,
+    postPage,
+    postPageSize,
+    platformFilter,
+    formatFilter,
+    dateRange,
+    postSearch,
+    campaigns,
+    overview.metrics,
+  ]);
+
+  const pagedFromServer = useServerPaging && serverPosts !== null;
+  const tableMetrics = pagedFromServer ? serverPosts.rows : displayedAttributionMetrics;
+  const tableTotal = pagedFromServer ? serverPosts.total : attributionMetrics.length;
+
   const displayedMentions = useMemo(
     () => slicePaginated(filteredMentions, mentionsPage, mentionsPageSize),
     [filteredMentions, mentionsPage, mentionsPageSize],
@@ -921,9 +988,6 @@ export function SocialMonitoringPage() {
                     <span className="flex items-center gap-1.5">
                       <span className="w-2.5 h-2.5 rounded-[3px] bg-[#F59E0B]" /> Engagements
                     </span>
-                    <span className="hidden sm:flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-[3px] bg-[#ECEEF2]" /> Target SLA
-                    </span>
                   </div>
                 </div>
 
@@ -1239,8 +1303,9 @@ export function SocialMonitoringPage() {
               <SocialAttributionTab
                 filteredCount={filteredMetrics.length}
                 linkedCount={linkedPostsCount}
-                attributionCount={attributionMetrics.length}
-                displayedMetrics={displayedAttributionMetrics}
+                attributionCount={tableTotal}
+                displayedMetrics={tableMetrics}
+                isPageLoading={isPostsLoading}
                 campaignMap={campaignMap}
                 uniqueFormats={uniqueFormats}
                 formatFilter={formatFilter}

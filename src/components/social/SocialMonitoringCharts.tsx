@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { formatCompactNumber, PlatformFilter } from './socialMeta';
 
 export interface SparkBarItem {
@@ -127,7 +127,22 @@ export interface ChannelChartPoint {
 export const PlatformBarChart = React.memo(function PlatformBarChart({ data }: { data: ChannelChartPoint[] }) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
-  const width = 620;
+  // Use the real width of the card so the plot fills it (a fixed viewBox left wide empty margins).
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(620);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = Math.floor(el.getBoundingClientRect().width);
+      if (w > 0) setWidth(Math.max(300, w));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const height = 240;
   const pad = { top: 24, right: 14, bottom: 28, left: 44 };
   const plotW = width - pad.left - pad.right;
@@ -140,16 +155,18 @@ export const PlatformBarChart = React.memo(function PlatformBarChart({ data }: {
   const ticks = Array.from({ length: stepCount + 1 }, (_, i) => Math.round((niceMax / stepCount) * i));
 
   const groupW = data.length > 0 ? plotW / data.length : plotW;
-  const barW = Math.min(26, Math.max(14, Math.floor(groupW * 0.24)));
+  const barW = Math.min(40, Math.max(14, Math.floor(groupW * 0.22)));
   const barGap = 8;
 
   const activePoint = hoveredIdx !== null ? data[hoveredIdx] || null : null;
 
   return (
-    <div className="relative h-full w-full select-none" onMouseLeave={() => setHoveredIdx(null)}>
+    <div ref={wrapRef} className="relative h-full w-full select-none" onMouseLeave={() => setHoveredIdx(null)}>
       <svg
+        width={width}
+        height={height}
         viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-full overflow-visible"
+        className="block overflow-visible"
         role="img"
         aria-label="Channel Reach vs. Engagement Comparison"
       >
@@ -251,10 +268,19 @@ export const PlatformBarChart = React.memo(function PlatformBarChart({ data }: {
                 x={cx}
                 y={height - 6}
                 textAnchor="middle"
-                className="fill-[#14151A] dark:fill-slate-200 text-[11.5px] font-semibold"
+                className={`text-[11.5px] font-semibold ${
+                  d.Reach === 0 && d.Engagements === 0
+                    ? 'fill-[#949BA8] dark:fill-slate-500'
+                    : 'fill-[#14151A] dark:fill-slate-200'
+                }`}
               >
                 {d.name}
               </text>
+              {d.Reach === 0 && d.Engagements === 0 && (
+                <text x={cx} y={pad.top + plotH - 8} textAnchor="middle" className="fill-[#C2C7D0] dark:fill-slate-600 text-[10.5px]">
+                  belum ada data
+                </text>
+              )}
             </g>
           );
         })}
