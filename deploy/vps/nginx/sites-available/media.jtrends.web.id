@@ -44,6 +44,26 @@ server {
         fastcgi_read_timeout 120s;
     }
 
+    # MCP server for AI assistants. It runs as a Supabase Edge Function; this exposes it on our own
+    # domain. Only POST/OPTIONS, small bodies, no buffering, the Authorization header passes through.
+    location = /mcp {
+        include snippets/media-security-headers.conf;
+        limit_except POST OPTIONS { deny all; }
+        client_max_body_size 256k;
+
+        resolver 1.1.1.1 8.8.8.8 valid=300s ipv6=off;
+        set $mcp_upstream "https://tfegquauqudcwiecflvb.supabase.co/functions/v1/mcp";
+        proxy_pass $mcp_upstream;
+        proxy_http_version 1.1;
+        proxy_ssl_server_name on;
+        proxy_set_header Host tfegquauqudcwiecflvb.supabase.co;
+        proxy_set_header Connection "";
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_buffering off;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 60s;
+    }
+
     location ~ \.php$ {
         return 403;
     }
