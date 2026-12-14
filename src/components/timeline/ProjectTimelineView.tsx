@@ -395,10 +395,10 @@ export function ProjectTimelineView({ projectId, filterText = '' }: ProjectTimel
     <div className="flex-1 flex flex-col min-h-0 bg-white dark:bg-slate-900 overflow-hidden relative">
       
       {/* Timeline Control Bar */}
-      <div className="flex-shrink-0 px-3 sm:px-6 py-3 sm:py-4 border-b border-slate-100 dark:border-slate-800/80 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 z-20">
+      <div className="flex-shrink-0 px-3 sm:px-6 py-3 sm:py-4 border-b border-slate-100 dark:border-slate-800/80 bg-white dark:bg-slate-900 flex flex-nowrap overflow-x-auto sm:flex-wrap sm:overflow-visible items-center justify-between gap-2.5 sm:gap-4 z-20">
         
         {/* Navigation & Zoom */}
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+        <div className="flex flex-nowrap sm:flex-wrap shrink-0 items-center gap-2 sm:gap-3">
           <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl shadow-inner">
             <button type="button" 
               onClick={() => scrollTimeline('prev')}
@@ -440,8 +440,9 @@ export function ProjectTimelineView({ projectId, filterText = '' }: ProjectTimel
         </div>
 
         {/* Action Controls & Legends */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 shrink-0">
           <button type="button" 
+            aria-label="Links Manager"
             onClick={() => setDepPanelOpen(!isDepPanelOpen)}
             className={`px-4 py-2 border rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 hover:scale-105 active:scale-95 shadow-sm ${
               isDepPanelOpen 
@@ -449,7 +450,7 @@ export function ProjectTimelineView({ projectId, filterText = '' }: ProjectTimel
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200'
             }`}
           >
-            <Link2 size={14} /> Links Manager
+            <Link2 size={14} /> <span className="max-sm:hidden">Links Manager</span>
           </button>
           
           <div className="hidden md:flex items-center gap-4 text-xs text-slate-400 font-medium">

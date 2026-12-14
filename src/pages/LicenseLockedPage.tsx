@@ -8,7 +8,7 @@ export function LicenseLockedPage() {
   return (
     <div className="min-h-dvh bg-[#F8F9FB] dark:bg-slate-950 flex items-center justify-center p-4">
       <div className="bg-white dark:bg-slate-900 max-w-lg w-full rounded-2xl overflow-hidden border border-[#EAECEF] dark:border-slate-800 text-center p-8">
-        <div className="w-16 h-16 bg-[#FEE2E2] dark:bg-rose-900/30 text-[#DC2626] rounded-2xl flex items-center justify-center mx-auto mb-5">
+        <div className="w-16 h-16 bg-[#FEE2E2] dark:bg-rose-900/30 text-[#B91C1C] rounded-2xl flex items-center justify-center mx-auto mb-5">
           <Lock size={28} />
         </div>
         <h1 className="text-[20px] font-bold tracking-[-0.02em] text-[#14151A] dark:text-white mb-3">License Suspended or Invalid</h1>

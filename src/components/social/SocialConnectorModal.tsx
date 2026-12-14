@@ -256,7 +256,7 @@ export function SocialConnectorModal({
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-base font-bold text-[#14151A] dark:text-white">{guide.title}</h3>
-              <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#DCFCE7] text-[#16A34A]">
+              <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#DCFCE7] text-[#15803D]">
                 {guide.costLabel}
               </span>
             </div>
@@ -381,7 +381,7 @@ export function SocialConnectorModal({
                           className={`px-2 py-0.5 rounded-full ${
                             probeInfo.online
                               ? 'bg-[#DCFCE7] text-[#15803D] dark:bg-emerald-950/50 dark:text-emerald-300'
-                              : 'bg-[#FEE2E2] text-[#DC2626] dark:bg-rose-950/50 dark:text-rose-300'
+                              : 'bg-[#FEE2E2] text-[#B91C1C] dark:bg-rose-950/50 dark:text-rose-300'
                           }`}
                         >
                           {probeInfo.online ? `Online • HTTP ${probeInfo.http_status || 200}` : 'Website Down'}
@@ -434,7 +434,7 @@ export function SocialConnectorModal({
                         className={`font-semibold text-right ${
                           probeInfo.script_detected
                             ? 'text-[#15803D] dark:text-emerald-400'
-                            : 'text-[#D97706] dark:text-amber-400'
+                            : 'text-[#B45309] dark:text-amber-400'
                         }`}
                       >
                         {probeInfo.script_detected
@@ -526,7 +526,7 @@ export function SocialConnectorModal({
                   className="w-full h-9 px-3 rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-[#14151A] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#7C6AF2]/30"
                 />
                 {field.hint && (
-                  <p className="text-[11px] text-[#949BA8] mt-1">{field.hint}</p>
+                  <p className="text-[11px] text-[#667085] mt-1">{field.hint}</p>
                 )}
               </div>
             );
@@ -537,7 +537,7 @@ export function SocialConnectorModal({
               className={`rounded-xl px-3.5 py-2.5 text-xs flex items-start gap-2 border ${
                 testResult.ok
                   ? 'bg-[#DCFCE7]/60 dark:bg-emerald-950/35 border-[#16A34A]/30 text-[#15803D] dark:text-emerald-300'
-                  : 'bg-[#FEE2E2]/70 dark:bg-rose-950/35 border-[#DC2626]/30 text-[#DC2626] dark:text-rose-300'
+                  : 'bg-[#FEE2E2]/70 dark:bg-rose-950/35 border-[#DC2626]/30 text-[#B91C1C] dark:text-rose-300'
               }`}
             >
               {testResult.ok ? <CheckCircle2 size={15} className="shrink-0 mt-0.5" /> : <AlertCircle size={15} className="shrink-0 mt-0.5" />}
@@ -562,7 +562,7 @@ export function SocialConnectorModal({
                 type="button"
                 onClick={handleDisconnect}
                 disabled={isSaving}
-                className="h-9 px-3 rounded-lg text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2]/60 cursor-pointer disabled:opacity-50"
+                className="h-9 px-3 rounded-lg text-xs font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]/60 cursor-pointer disabled:opacity-50"
               >
                 Putuskan
               </button>

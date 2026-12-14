@@ -184,7 +184,7 @@ export function AiSkillsModal({ isOpen, onClose, skills, onSaveSkills }: AiSkill
 
           {tab !== 'create' && (
             <div className="relative w-full sm:w-52">
-              <Search size={13} className="text-[#949BA8] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search size={13} className="text-[#667085] absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
@@ -291,7 +291,7 @@ export function AiSkillsModal({ isOpen, onClose, skills, onSaveSkills }: AiSkill
                     <span className="px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 text-[10px] font-semibold text-[#666D7C] dark:text-slate-300">
                       {CATEGORY_LABELS[skill.category]}
                     </span>
-                    <code className="text-[10px] text-[#949BA8]">/{skill.id}</code>
+                    <code className="text-[10px] text-[#667085]">/{skill.id}</code>
                   </div>
                   <p className="text-xs text-[#666D7C] dark:text-slate-300 leading-snug">
                     {skill.description}
@@ -330,7 +330,7 @@ export function AiSkillsModal({ isOpen, onClose, skills, onSaveSkills }: AiSkill
                         onClick={() => handleRemove(skill)}
                         aria-label={`Hapus skill ${skill.name}`}
                         title={skill.isCustom ? 'Hapus permanen skill kustom' : 'Copot skill'}
-                        className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-[#DC2626] bg-[#FEE2E2]/60 hover:bg-[#FEE2E2] dark:bg-red-950/40 dark:hover:bg-red-950/70 inline-flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-[#B91C1C] bg-[#FEE2E2]/60 hover:bg-[#FEE2E2] dark:bg-red-950/40 dark:hover:bg-red-950/70 inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Trash2 size={11} /> Hapus
                       </button>

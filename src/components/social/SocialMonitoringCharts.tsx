@@ -299,7 +299,7 @@ export const PlatformBarChart = React.memo(function PlatformBarChart({ data }: {
             <span>Reach:</span>
             <span>{activePoint.Reach.toLocaleString()}</span>
           </div>
-          <div className="flex items-center gap-2 text-[#D97706] font-semibold">
+          <div className="flex items-center gap-2 text-[#B45309] font-semibold">
             <span>Engagements:</span>
             <span>{activePoint.Engagements.toLocaleString()}</span>
           </div>
@@ -389,7 +389,7 @@ export const FormatDonutChart = React.memo(function FormatDonutChart({
       </svg>
 
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-4">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#949BA8] max-w-[78px] truncate">
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#667085] max-w-[78px] truncate">
           {hovered ? hovered.name : 'Total Reach'}
         </span>
         <span className="text-sm font-bold text-[#14151A] dark:text-white tabular-nums">

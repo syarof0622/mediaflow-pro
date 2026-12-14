@@ -67,7 +67,7 @@ export const SocialMentionsTab = React.memo(function SocialMentionsTab({
 
       {filteredMentionsCount === 0 ? (
         <div className="py-14 text-center space-y-2 text-[#666D7C]">
-          <MessageSquare size={26} className="mx-auto text-[#949BA8]" />
+          <MessageSquare size={26} className="mx-auto text-[#667085]" />
           <p className="text-sm font-semibold text-[#14151A] dark:text-white">Belum ada komentar atau mention</p>
           <p className="text-xs max-w-md mx-auto">
             Hubungkan YouTube Data API v3 atau Instagram Graph API lalu klik Sync now untuk menarik komentar audiens terbaru.
@@ -79,10 +79,10 @@ export const SocialMentionsTab = React.memo(function SocialMentionsTab({
             const meta = PLATFORM_META[m.platform] || PLATFORM_META.instagram;
             const sentBadge =
               m.sentiment === 'needs_action'
-                ? 'bg-[#FEE2E2] text-[#DC2626]'
+                ? 'bg-[#FEE2E2] text-[#B91C1C]'
                 : m.sentiment === 'question'
-                  ? 'bg-[#FFEDD5] text-[#EA580C]'
-                  : 'bg-[#DCFCE7] text-[#16A34A]';
+                  ? 'bg-[#FFEDD5] text-[#C2410C]'
+                  : 'bg-[#DCFCE7] text-[#15803D]';
             const sentLabel =
               m.sentiment === 'needs_action'
                 ? 'Needs Action'
@@ -103,11 +103,11 @@ export const SocialMentionsTab = React.memo(function SocialMentionsTab({
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${sentBadge}`}>
                       {sentLabel}
                     </span>
-                    <span className="text-[11px] text-[#949BA8]">{formatRelativeTime(m.commented_at)}</span>
+                    <span className="text-[11px] text-[#667085]">{formatRelativeTime(m.commented_at)}</span>
                   </div>
                   <p className="text-xs text-[#14151A] dark:text-slate-200">{m.comment_text}</p>
                   {m.post_title && (
-                    <p className="text-[11px] text-[#949BA8] truncate">Pada konten: {m.post_title}</p>
+                    <p className="text-[11px] text-[#667085] truncate">Pada konten: {m.post_title}</p>
                   )}
                 </div>
 

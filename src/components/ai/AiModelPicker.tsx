@@ -144,7 +144,7 @@ export function AiModelPicker({
         <span className={`truncate ${iconOnlyOnPhone ? 'hidden sm:inline' : ''}`}>{activeMeta.label}</span>
         <ChevronDown
           size={12}
-          className={`text-[#949BA8] shrink-0 transition-transform ${open ? 'rotate-180' : ''} ${iconOnlyOnPhone ? 'hidden sm:block' : ''}`}
+          className={`text-[#667085] shrink-0 transition-transform ${open ? 'rotate-180' : ''} ${iconOnlyOnPhone ? 'hidden sm:block' : ''}`}
         />
       </button>
 

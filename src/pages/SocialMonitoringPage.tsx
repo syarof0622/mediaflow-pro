@@ -784,7 +784,7 @@ export function SocialMonitoringPage() {
           subtitleClassName="max-w-[560px]"
           breakpoint="xl"
           actions={
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="mobile-filter-strip flex flex-wrap items-center gap-2 max-sm:-mx-4 max-sm:px-4 max-sm:w-[calc(100%+2rem)]">
               {(['all', 'instagram', 'tiktok', 'youtube'] as PlatformFilter[]).map((p) => {
                 const active = platformFilter === p;
                 return (
@@ -841,7 +841,7 @@ export function SocialMonitoringPage() {
 
         {/* Navigation Tabs & Quick Actions */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-          <div className="inline-flex flex-wrap items-center gap-1 bg-[#F4F5F7] dark:bg-slate-900 p-[3px] rounded-[10px] border border-[#EAECEF]/70 dark:border-slate-800 w-fit">
+          <div className="mobile-filter-strip inline-flex flex-wrap items-center gap-1 bg-[#F4F5F7] dark:bg-slate-900 p-[3px] rounded-[10px] border border-[#EAECEF]/70 dark:border-slate-800 w-fit max-w-full">
             {(
               [
                 { id: 'overview', label: 'Overview' },
@@ -869,7 +869,7 @@ export function SocialMonitoringPage() {
           </div>
 
           <div className="page-header-actions flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-[#666D7C] dark:text-slate-400 mr-1 max-sm:w-full">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-[#666D7C] dark:text-slate-400 mr-1 max-sm:hidden">
               <span
                 className={`w-[7px] h-[7px] rounded-full ${
                   stats.scopedActiveCount > 0 ? 'bg-[#16A34A]' : 'bg-[#F59E0B]'
@@ -906,7 +906,7 @@ export function SocialMonitoringPage() {
               className="h-8 px-3 rounded-lg bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
             >
               <Plus size={12} />
-              {platformFilter !== 'all' ? `Connect ${PLATFORM_META[platformFilter].label}` : 'Connect channel'}
+              {platformFilter !== 'all' ? `Connect ${PLATFORM_META[platformFilter].label}` : (<>Connect<span className="max-sm:hidden"> channel</span></>)}
             </button>
           </div>
         </div>
@@ -1119,17 +1119,17 @@ export function SocialMonitoringPage() {
                           <span
                             className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${
                               isConn
-                                ? 'bg-[#DCFCE7] text-[#16A34A] dark:bg-emerald-950/50 dark:text-emerald-300'
+                                ? 'bg-[#DCFCE7] text-[#15803D] dark:bg-emerald-950/50 dark:text-emerald-300'
                                 : isCsv
-                                  ? 'bg-[#FFEDD5] text-[#EA580C] dark:bg-amber-950/50 dark:text-amber-300'
+                                  ? 'bg-[#FFEDD5] text-[#C2410C] dark:bg-amber-950/50 dark:text-amber-300'
                                   : isErr
-                                    ? 'bg-[#FEE2E2] text-[#DC2626] dark:bg-rose-950/50 dark:text-rose-300'
+                                    ? 'bg-[#FEE2E2] text-[#B91C1C] dark:bg-rose-950/50 dark:text-rose-300'
                                     : 'bg-[#F4F5F7] dark:bg-slate-700 text-[#666D7C] dark:text-slate-300'
                             }`}
                           >
                             {badgeLabel}
                           </span>
-                          <span className="text-[10.5px] text-[#949BA8]">{formatRelativeTime(conn?.last_synced_at)}</span>
+                          <span className="text-[10.5px] text-[#667085]">{formatRelativeTime(conn?.last_synced_at)}</span>
                         </div>
                       </button>
                     );
@@ -1156,7 +1156,7 @@ export function SocialMonitoringPage() {
                 </div>
 
                 {stats.channelMatrix.length === 0 ? (
-                  <div className="py-10 text-center text-xs text-[#949BA8]">
+                  <div className="py-10 text-center text-xs text-[#667085]">
                     Belum ada channel aktif untuk ditampilkan dalam matriks.
                   </div>
                 ) : (
@@ -1190,7 +1190,7 @@ export function SocialMonitoringPage() {
                                 <div className="font-bold text-[#14151A] dark:text-white">
                                   {formatCompactNumber(row.reach)}
                                 </div>
-                                <div className="text-[10px] text-[#949BA8]">{row.sharePct.toFixed(1)}% share</div>
+                                <div className="text-[10px] text-[#667085]">{row.sharePct.toFixed(1)}% share</div>
                               </td>
                               <td className="py-2.5 px-2.5 text-right font-medium text-[#666D7C] dark:text-slate-300 tabular-nums">
                                 {formatCompactNumber(row.avgViews)}
@@ -1199,7 +1199,7 @@ export function SocialMonitoringPage() {
                                 <div className="font-semibold text-[#14151A] dark:text-white">
                                   {formatCompactNumber(row.engagements)}
                                 </div>
-                                <div className="inline-flex items-center justify-end gap-2 text-[10px] text-[#949BA8]">
+                                <div className="inline-flex items-center justify-end gap-2 text-[10px] text-[#667085]">
                                   <span className="inline-flex items-center gap-0.5" title="Likes">
                                     <Heart size={10} className="shrink-0" />
                                     {formatCompactNumber(row.likes)}
@@ -1210,7 +1210,7 @@ export function SocialMonitoringPage() {
                                   </span>
                                 </div>
                               </td>
-                              <td className="py-2.5 px-2.5 text-right font-bold text-[#16A34A] tabular-nums">
+                              <td className="py-2.5 px-2.5 text-right font-bold text-[#15803D] tabular-nums">
                                 {row.weightedEr.toFixed(2)}%
                               </td>
                               <td className="py-2.5 px-2.5 text-right font-semibold text-[#666D7C] dark:text-slate-300 tabular-nums">
@@ -1245,7 +1245,7 @@ export function SocialMonitoringPage() {
                         : q.key === 'awareness'
                           ? { box: 'bg-[#F4F1FE]/60 dark:bg-indigo-950/20 border-[#7C6AF2]/25', badge: 'bg-[#F4F1FE] text-[#7C6AF2]' }
                           : q.key === 'gems'
-                            ? { box: 'bg-[#FFEDD5]/50 dark:bg-amber-950/20 border-[#EA580C]/25', badge: 'bg-[#FFEDD5] text-[#EA580C]' }
+                            ? { box: 'bg-[#FFEDD5]/50 dark:bg-amber-950/20 border-[#EA580C]/25', badge: 'bg-[#FFEDD5] text-[#C2410C]' }
                             : { box: 'bg-[#F8F9FB] dark:bg-slate-800/50 border-[#EAECEF] dark:border-slate-700', badge: 'bg-[#F4F5F7] dark:bg-slate-700 text-[#666D7C] dark:text-slate-300' };
                     const reachShare = stats.totalReach > 0 ? Math.round((q.reach / stats.totalReach) * 100) : 0;
                     return (

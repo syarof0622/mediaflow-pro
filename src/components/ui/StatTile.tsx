@@ -40,7 +40,7 @@ export function StatTile({
     >
       <div className="flex items-center justify-between gap-2">
         <span className={`${compact ? 'text-[11px] sm:text-[12px]' : 'text-[12px]'} font-medium text-[#666D7C] dark:text-slate-400 ${compact ? 'leading-tight sm:truncate' : 'truncate'}`}>{label}</span>
-        {icon && <span className="text-[#949BA8] shrink-0">{icon}</span>}
+        {icon && <span className="text-[#667085] shrink-0">{icon}</span>}
       </div>
       <div className={`flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 ${compact ? 'mt-2 sm:mt-3' : 'mt-3'}`}>
         <span className={`${compact ? 'text-[20px] sm:text-[26px]' : 'text-[24px] sm:text-[26px]'} font-bold tracking-tight tabular-nums leading-none ${valueClassName}`}>{value}</span>

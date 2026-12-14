@@ -121,7 +121,7 @@ export function AuthPage() {
       <main className="flex flex-col justify-center px-6 sm:px-12 lg:px-16 xl:px-24 py-10 bg-white dark:bg-slate-950">
         <div className="w-full max-w-md mx-auto">
           {!isSupabaseConfigured && (
-             <div className="mb-6 bg-[#FFEDD5] dark:bg-amber-950/50 border border-[#FED7AA] dark:border-amber-800/60 text-[#EA580C] dark:text-amber-300 px-4 py-3 rounded-xl text-sm font-medium text-center">
+             <div className="mb-6 bg-[#FFEDD5] dark:bg-amber-950/50 border border-[#FED7AA] dark:border-amber-800/60 text-[#C2410C] dark:text-amber-300 px-4 py-3 rounded-xl text-sm font-medium text-center">
                Demo Mode Active. No Supabase credentials found. Authentication is simulated.
              </div>
           )}

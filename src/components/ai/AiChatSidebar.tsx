@@ -236,21 +236,21 @@ export function AiChatSidebar({
       {showSearch && (
         <div className="px-3 pb-2 shrink-0">
           <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-700 focus-within:border-[#7C6AF2]/60">
-            <Search size={12} className="text-[#949BA8] shrink-0" />
+            <Search size={12} className="text-[#667085] shrink-0" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari riwayat chat..."
               autoFocus
-              className="w-full bg-transparent text-[12px] text-[#14151A] dark:text-white placeholder:text-[#949BA8] focus:outline-none"
+              className="w-full bg-transparent text-[12px] text-[#14151A] dark:text-white placeholder:text-[#667085] focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Bersihkan pencarian"
-                className="text-[#949BA8] hover:text-[#14151A] dark:hover:text-white cursor-pointer"
+                className="text-[#667085] hover:text-[#14151A] dark:hover:text-white cursor-pointer"
               >
                 <X size={12} />
               </button>
@@ -372,7 +372,7 @@ export function AiChatSidebar({
               <button
                 type="button"
                 onClick={() => setConfirmClearAll(true)}
-                className="px-2 py-1 rounded-md bg-[#FEE2E2]/80 hover:bg-[#FEE2E2] dark:bg-red-950/50 text-[#DC2626] text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                className="px-2 py-1 rounded-md bg-[#FEE2E2]/80 hover:bg-[#FEE2E2] dark:bg-red-950/50 text-[#B91C1C] text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
                 <Trash2 size={10} /> Hapus Semua Riwayat
               </button>
@@ -415,7 +415,7 @@ export function AiChatSidebar({
         className="flex-1 overflow-y-auto px-2 py-1 space-y-0.5 overscroll-contain scrollbar-thin"
       >
         {visibleSessions.length === 0 ? (
-          <div className="px-3 py-6 text-center text-[11.5px] text-[#949BA8]">
+          <div className="px-3 py-6 text-center text-[11.5px] text-[#667085]">
             {searchQuery ? 'Tidak ada percakapan yang cocok.' : 'Belum ada riwayat percakapan.'}
           </div>
         ) : (
@@ -658,7 +658,7 @@ export function AiChatSidebar({
                     setContextMenu(null);
                     onDeleteSessions([target.id]);
                   }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[#DC2626] hover:bg-[#FEE2E2]/70 dark:hover:bg-red-950/50 text-left font-medium cursor-pointer"
+                  className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[#B91C1C] hover:bg-[#FEE2E2]/70 dark:hover:bg-red-950/50 text-left font-medium cursor-pointer"
                 >
                   <Trash2 size={13.5} className="shrink-0" />
                   <span>Hapus percakapan</span>

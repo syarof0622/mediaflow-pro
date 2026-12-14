@@ -138,7 +138,7 @@ export function ChatMessageContextMenu({
         >
           <Edit2 size={15} className="text-[#666D7C] dark:text-slate-400" />
           <span>Edit</span>
-          <span className="ml-auto text-[11px] text-[#949BA8]">
+          <span className="ml-auto text-[11px] text-[#667085]">
             {Math.ceil(menu.editSecondsLeft / 60)}m
           </span>
         </button>

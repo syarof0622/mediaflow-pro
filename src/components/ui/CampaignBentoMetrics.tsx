@@ -73,7 +73,7 @@ function MiniCardActions({
   return (
     <div
       ref={menuRef}
-      className="relative inline-flex items-center rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-[#FAFAFB] dark:bg-slate-800/70 p-0.5 text-[#949BA8] shrink-0"
+      className="relative inline-flex items-center rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-[#FAFAFB] dark:bg-slate-800/70 p-0.5 text-[#667085] shrink-0"
       onClick={(e) => e.stopPropagation()}
     >
       <button
@@ -382,7 +382,7 @@ export function CampaignBentoMetrics({
                 />
               ))}
             </div>
-            <div className="flex items-center justify-between text-[10px] font-medium text-[#949BA8] mt-1.5">
+            <div className="flex items-center justify-between text-[10px] font-medium text-[#667085] mt-1.5">
               <span>
                 {hoveredBarIdx !== null && spectrumBars[hoveredBarIdx]
                   ? `${spectrumBars[hoveredBarIdx].label}: ${spectrumBars[hoveredBarIdx].count}`
@@ -440,7 +440,7 @@ export function CampaignBentoMetrics({
                     <p className="text-[20px] sm:text-[22px] font-bold text-[#14151A] dark:text-white tabular-nums leading-none">
                       {card.value}
                     </p>
-                    <p className={`text-[10px] sm:text-[10.5px] font-semibold mt-1 line-clamp-2 sm:truncate ${card.deltaPositive === false ? 'text-[#DC2626]' : 'text-[#16A34A]'}`}>
+                    <p className={`text-[10px] sm:text-[10.5px] font-semibold mt-1 line-clamp-2 sm:truncate ${card.deltaPositive === false ? 'text-[#B91C1C]' : 'text-[#15803D]'}`}>
                       {card.deltaText}
                     </p>
                   </div>
@@ -509,7 +509,7 @@ export function CampaignBentoMetrics({
             </div>
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mt-0.5 pl-5">
               {chartSubtitle ? (
-                <p className="text-[11px] font-medium text-[#949BA8] min-w-0">
+                <p className="text-[11px] font-medium text-[#667085] min-w-0">
                   {chartSubtitle}
                 </p>
               ) : <span />}
@@ -530,7 +530,7 @@ export function CampaignBentoMetrics({
             className="relative h-[96px] sm:h-[104px] w-full flex items-stretch gap-2"
             onMouseLeave={() => setHoveredIdx(null)}
           >
-            <div className="flex flex-col justify-between text-[9.5px] font-medium text-[#949BA8] py-0.5 select-none tabular-nums min-w-[22px] text-right">
+            <div className="flex flex-col justify-between text-[9.5px] font-medium text-[#667085] py-0.5 select-none tabular-nums min-w-[22px] text-right">
               {yTicks.map((t, idx) => (
                 <span key={idx}>{t}{unitSuffix}</span>
               ))}
@@ -723,7 +723,7 @@ export function CampaignBentoMetrics({
                         <circle key={idx} cx={pt.x} cy={pt.y} r="3" fill="#7C6AF2" />
                       ))}
                     </svg>
-                    <div className="flex items-center justify-between text-[10.5px] text-[#949BA8] mt-1">
+                    <div className="flex items-center justify-between text-[10.5px] text-[#667085] mt-1">
                       {activeLabels.map((lbl, idx) => (
                         <span key={idx}>{lbl}</span>
                       ))}
@@ -744,7 +744,7 @@ export function CampaignBentoMetrics({
                           <tr key={idx}>
                             <td className="py-2 px-3 font-medium text-[#14151A] dark:text-white">{lbl}</td>
                             <td className="py-2 px-3 text-right tabular-nums text-[#7C6AF2] font-semibold">{activePrimary[idx]}{unitSuffix}</td>
-                            <td className="py-2 px-3 text-right tabular-nums text-[#D97706] font-semibold">{activeSecondary[idx] ?? 0}{unitSuffix}</td>
+                            <td className="py-2 px-3 text-right tabular-nums text-[#B45309] font-semibold">{activeSecondary[idx] ?? 0}{unitSuffix}</td>
                           </tr>
                         ))}
                       </tbody>

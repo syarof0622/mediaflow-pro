@@ -141,9 +141,9 @@ function SortableTaskRow({ task, index, isFinishedSection, subtaskCounts, users,
       </td>
       <td className="p-3 hidden md:table-cell border-l border-transparent group-hover:border-slate-100 dark:group-hover:border-slate-800">
         <span className={`text-[11px] px-2 py-0.5 rounded-md font-semibold ${
-          task.priority === 'High' || task.priority === 'Urgent' ? 'bg-[#FEE2E2] text-[#DC2626] dark:bg-rose-900/30 dark:text-rose-400' : 
-          task.priority === 'Medium' ? 'bg-[#FFEDD5] text-[#EA580C] dark:bg-amber-900/30' : 
-          'bg-[#DCFCE7] text-[#16A34A] dark:bg-emerald-900/30 dark:text-emerald-400'
+          task.priority === 'High' || task.priority === 'Urgent' ? 'bg-[#FEE2E2] text-[#B91C1C] dark:bg-rose-900/30 dark:text-rose-400' : 
+          task.priority === 'Medium' ? 'bg-[#FFEDD5] text-[#C2410C] dark:bg-amber-900/30' : 
+          'bg-[#DCFCE7] text-[#15803D] dark:bg-emerald-900/30 dark:text-emerald-400'
         }`}>
           {task.priority === 'Medium' ? 'Normal' : (task.priority || 'Low')}
         </span>

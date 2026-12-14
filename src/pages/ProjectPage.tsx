@@ -296,7 +296,7 @@ export function ProjectPage() {
     <div className="mobile-page-canvas flex-1 overflow-y-auto flex flex-col bg-[#F8F9FB] sm:bg-white dark:bg-slate-950 relative">
       <div className="flex-1 flex flex-col px-4 sm:px-7 pt-4 sm:pt-6 pb-6 sm:pb-10 space-y-4 sm:space-y-5">
         {/* Open .pen Campaign Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 max-sm:sr-only">
           <div className="min-w-0 flex-1">
             {isEditingTitle ? (
               <input 
@@ -320,7 +320,7 @@ export function ProjectPage() {
                 title={!isReadonly ? "Click to rename" : ""}
               >
                 {project.name}
-                {!isReadonly && <Edit2 size={14} className="text-[#949BA8] opacity-60" />}
+                {!isReadonly && <Edit2 size={14} className="text-[#667085] opacity-60" />}
               </h1>
             )}
             <p className={`${PAGE_HEADER_SUBTITLE_CLASS} line-clamp-1`}>
@@ -328,10 +328,10 @@ export function ProjectPage() {
             </p>
           </div>
           
-          <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+          <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 max-sm:hidden">
             <div className="flex -space-x-2 mr-1">
               {campaignMembers.slice(0, 4).map((m, i) => {
-                const tints = ['bg-[#E0E7FF] text-[#7C6AF2]', 'bg-[#FCE7F3] text-[#DB2777]', 'bg-[#FEF3C7] text-[#D97706]', 'bg-[#DCFCE7] text-[#16A34A]'];
+                const tints = ['bg-[#F4F1FE] dark:bg-slate-800 text-[#7C6AF2]', 'bg-[#FCE7F3] text-[#DB2777]', 'bg-[#FEF3C7] text-[#B45309]', 'bg-[#DCFCE7] text-[#15803D]'];
                 return (
                 <div 
                   key={m.id} 
@@ -438,31 +438,42 @@ export function ProjectPage() {
             <TabButton active={view === 'timeline'} icon={FileClock} label="Timeline" onClick={() => setView('timeline')} />
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap justify-between sm:justify-end">
+          <div className="flex items-center gap-2 sm:flex-wrap justify-between sm:justify-end">
             <button
               type="button"
               onClick={() => setShowWidgets((w) => !w)}
-              className="min-h-9 px-3 py-1.5 rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] font-medium text-[#14151A] dark:text-slate-200 hover:bg-[#F4F5F7] flex items-center gap-1.5 cursor-pointer"
+              aria-label="Widgets" title="Widgets" className="min-h-10 min-w-10 max-sm:justify-center sm:min-h-9 px-3 max-sm:px-0 py-1.5 rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] font-medium text-[#14151A] dark:text-slate-200 hover:bg-[#F4F5F7] flex items-center gap-1.5 cursor-pointer"
             >
               <SlidersHorizontal size={13} className="text-[#666D7C]" />
-              <span>Widgets</span>
+              <span className="max-sm:hidden">Widgets</span>
             </button>
             <button
               type="button"
               onClick={() => setShowFilterInput((f) => !f)}
-              className={`min-h-9 px-3 py-1.5 rounded-lg border text-[12.5px] font-medium flex items-center gap-1.5 cursor-pointer ${
+              aria-label="Filter" title="Filter"
+              className={`min-h-10 min-w-10 max-sm:justify-center sm:min-h-9 px-3 max-sm:px-0 py-1.5 rounded-lg border text-[12.5px] font-medium flex items-center gap-1.5 cursor-pointer ${
                 showFilterInput || filterText
                   ? 'border-[#7C6AF2] bg-[#F4F1FE] text-[#7C6AF2]'
                   : 'border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#14151A] dark:text-slate-200 hover:bg-[#F4F5F7]'
               }`}
             >
               <Filter size={13} />
-              <span>Filter</span>
+              <span className="max-sm:hidden">Filter</span>
+            </button>
+            {/* Phones: campaign actions live here, in the same row (the page header is hidden to keep the content large). */}
+            <button type="button" onClick={handleOpenCampaignChat} aria-label="Campaign Chat" title="Campaign Chat" className="sm:hidden min-h-10 min-w-10 flex items-center justify-center rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 cursor-pointer">
+              <MessageSquare size={15} className="text-[#666D7C]" />
+            </button>
+            <button type="button" onClick={() => setIsAddMemberModalOpen(true)} aria-label="Share campaign" title="Share campaign" className="sm:hidden min-h-10 min-w-10 flex items-center justify-center rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 cursor-pointer">
+              <Share2 size={15} className="text-[#666D7C]" />
+            </button>
+            <button type="button" onClick={() => setIsSettingsModalOpen(true)} aria-label="Campaign settings" title="Campaign settings" className="sm:hidden min-h-10 min-w-10 flex items-center justify-center rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 cursor-pointer">
+              <Settings size={15} className="text-[#666D7C]" />
             </button>
             {!isReadonly && view !== 'overview' && (
               <button type="button"
                 onClick={() => setTaskModalOpen(true)}
-                className="min-h-9 px-3.5 py-1.5 bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] text-white rounded-lg text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                aria-label="Add Task" className="min-h-10 max-sm:flex-1 max-sm:px-2.5 whitespace-nowrap sm:min-h-9 px-3.5 py-1.5 bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] text-white rounded-lg text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Plus size={14} /> Add Task
               </button>
@@ -473,7 +484,7 @@ export function ProjectPage() {
         {showFilterInput && (
           <div className="flex items-center gap-2 max-w-md">
             <div className="relative flex-1">
-              <Filter size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#949BA8]" />
+              <Filter size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#667085]" />
               <input
                 type="text"
                 placeholder="Filter deliverables by title..."
@@ -668,7 +679,7 @@ function TabButton({ active, onClick, icon: Icon, label, className = '' }: any) 
           : 'text-[#666D7C] dark:text-slate-400 hover:text-[#14151A] dark:hover:text-slate-200 border border-transparent'
       } ${className}`}
     >
-      <Icon size={13} className={active ? 'text-[#7C6AF2]' : 'text-[#949BA8]'} /> 
+      <Icon size={13} className={active ? 'text-[#7C6AF2]' : 'text-[#667085]'} /> 
       {label}
     </button>
   );

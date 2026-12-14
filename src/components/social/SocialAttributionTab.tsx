@@ -69,12 +69,12 @@ export const SocialAttributionTab = React.memo(function SocialAttributionTab({
             <span className="text-xs font-semibold text-[#666D7C] flex items-center gap-1.5">
               <Link2 size={14} /> Tracked Published Posts
             </span>
-            <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#DCFCE7] text-[#16A34A]">
+            <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#DCFCE7] text-[#15803D]">
               {linkedCount} linked
             </span>
           </div>
           <div className="text-2xl font-bold text-[#14151A] dark:text-white">{filteredCount} posts</div>
-          <p className="text-[11px] text-[#949BA8]">Terhubung otomatis dengan tautan pada task campaign</p>
+          <p className="text-[11px] text-[#667085]">Terhubung otomatis dengan tautan pada task campaign</p>
         </div>
 
         <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-[14px] p-4 flex flex-col justify-between gap-2">
@@ -89,7 +89,7 @@ export const SocialAttributionTab = React.memo(function SocialAttributionTab({
           <div className="text-2xl font-bold text-[#14151A] dark:text-white">
             {formatPie[0] ? formatCompactNumber(formatPie[0].value) : '0'} reach
           </div>
-          <p className="text-[11px] text-[#949BA8]">Format konten dengan kontribusi reach tertinggi</p>
+          <p className="text-[11px] text-[#667085]">Format konten dengan kontribusi reach tertinggi</p>
         </div>
 
         <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-[14px] p-4 flex flex-col justify-between gap-2">
@@ -98,7 +98,7 @@ export const SocialAttributionTab = React.memo(function SocialAttributionTab({
               <Flag size={14} className="text-[#7C6AF2]" />
               {engagementGoal?.title || 'Goal: Engagement Target'}
             </span>
-            <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#DCFCE7] text-[#16A34A]">
+            <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#DCFCE7] text-[#15803D]">
               {goalProgressPct}% achieved
             </span>
           </div>
@@ -139,13 +139,13 @@ export const SocialAttributionTab = React.memo(function SocialAttributionTab({
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <div className="relative">
-                <Search size={12} className="text-[#949BA8] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search size={12} className="text-[#667085] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={postSearch}
                   onChange={(e) => onChangePostSearch(e.target.value)}
                   placeholder="Cari video / post..."
-                  className="h-7 pl-7 pr-2.5 w-40 sm:w-48 rounded-md border border-[#EAECEF] dark:border-slate-700 bg-[#F8F9FB] dark:bg-slate-800 text-[11px] text-[#14151A] dark:text-white placeholder:text-[#949BA8] focus:outline-none focus:ring-1 focus:ring-[#7C6AF2]"
+                  className="h-7 pl-7 pr-2.5 w-40 sm:w-48 rounded-md border border-[#EAECEF] dark:border-slate-700 bg-[#F8F9FB] dark:bg-slate-800 text-[11px] text-[#14151A] dark:text-white placeholder:text-[#667085] focus:outline-none focus:ring-1 focus:ring-[#7C6AF2]"
                 />
               </div>
               {['all', ...uniqueFormats].map((fmt) => (
@@ -183,7 +183,7 @@ export const SocialAttributionTab = React.memo(function SocialAttributionTab({
           <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-[14px] p-4 sm:p-5 space-y-3">
             <h3 className="text-sm font-bold text-[#14151A] dark:text-white">Engagement Share by Format</h3>
             {formatPie.length === 0 ? (
-              <div className="h-44 flex items-center justify-center text-xs text-[#949BA8]">
+              <div className="h-44 flex items-center justify-center text-xs text-[#667085]">
                 Belum ada data format konten
               </div>
             ) : (

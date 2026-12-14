@@ -333,10 +333,10 @@ export function CreativeRequestsPage() {
           {[
             { label: 'Total', value: stats.total, valueColor: 'text-[#14151A] dark:text-white' },
             { label: 'Submitted', value: stats.submitted, valueColor: 'text-[#2563EB]' },
-            { label: 'Reviewed', value: stats.reviewed, valueColor: 'text-[#EA580C]' },
-            { label: 'Converted', value: stats.converted, valueColor: 'text-[#16A34A]' },
+            { label: 'Reviewed', value: stats.reviewed, valueColor: 'text-[#C2410C]' },
+            { label: 'Converted', value: stats.converted, valueColor: 'text-[#15803D]' },
             { label: 'Completed', value: stats.completed, valueColor: 'text-[#7C6AF2]' },
-            { label: 'Urgent', value: stats.urgent, valueColor: 'text-[#DC2626]' }
+            { label: 'Urgent', value: stats.urgent, valueColor: 'text-[#B91C1C]' }
           ].map(stat => (
             <StatTile key={stat.label} label={stat.label} value={stat.value} valueClassName={stat.valueColor} />
           ))}
@@ -392,7 +392,7 @@ export function CreativeRequestsPage() {
         {/* Cards Grid */}
         {filteredRequests.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 border border-dashed border-[#D4D6DC] rounded-2xl flex flex-col items-center justify-center p-12 text-center">
-            <ClipboardList size={36} className="text-[#949BA8] mb-3" />
+            <ClipboardList size={36} className="text-[#667085] mb-3" />
             <h3 className="text-base font-bold text-[#14151A] dark:text-white mb-1">No Creative Requests Yet</h3>
             <p className="text-[#666D7C] text-xs mb-5 max-w-sm">Create a request to start a media production workflow.</p>
             <button type="button" onClick={handleOpenCreate} className="px-4 py-2 bg-[#18181B] text-white rounded-xl text-xs font-semibold cursor-pointer">
@@ -417,9 +417,9 @@ export function CreativeRequestsPage() {
                         {req.request_type} • {req.channel || 'General'}
                       </span>
                       <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold shrink-0 ${
-                        req.priority === 'Urgent' ? 'bg-[#FEE2E2] text-[#DC2626]' :
-                        req.priority === 'High' ? 'bg-[#FFEDD5] text-[#EA580C]' :
-                        req.status === 'Converted to Task' ? 'bg-[#DCFCE7] text-[#16A34A]' :
+                        req.priority === 'Urgent' ? 'bg-[#FEE2E2] text-[#B91C1C]' :
+                        req.priority === 'High' ? 'bg-[#FFEDD5] text-[#C2410C]' :
+                        req.status === 'Converted to Task' ? 'bg-[#DCFCE7] text-[#15803D]' :
                         'bg-[#F4F5F7] text-[#666D7C]'
                       }`}>{req.priority}</span>
                     </div>
@@ -428,7 +428,7 @@ export function CreativeRequestsPage() {
                       <p className="truncate">
                         Submitted by {user ? user.full_name : req.requester_name} • Due {req.due_date || 'Flexible'}
                       </p>
-                      <p className="text-[11px] text-[#949BA8] truncate">
+                      <p className="text-[11px] text-[#667085] truncate">
                         Status: <span className="font-semibold text-[#14151A] dark:text-slate-300">{req.status}</span>{camp ? ` • ${camp.name}` : ''}
                       </p>
                     </div>
@@ -518,7 +518,7 @@ export function CreativeRequestsPage() {
             {isAdminOrEditor && (
               <>
                 {detailRequest.status === 'Submitted' && (
-                  <button type="button" onClick={() => updateStatus(detailRequest.id, 'Reviewed')} className="w-full py-2 bg-[#FFEDD5] text-[#EA580C] rounded-lg font-semibold border border-[#FED7AA] hover:bg-amber-100 flex items-center justify-center gap-2">
+                  <button type="button" onClick={() => updateStatus(detailRequest.id, 'Reviewed')} className="w-full py-2 bg-[#FFEDD5] text-[#C2410C] rounded-lg font-semibold border border-[#FED7AA] hover:bg-amber-100 flex items-center justify-center gap-2">
                     <CheckCircle2 size={16}/> Mark Reviewed
                   </button>
                 )}

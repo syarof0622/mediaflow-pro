@@ -166,7 +166,7 @@ export function SocialCsvImportModal({
             <span className="text-xs font-semibold text-[#14151A] dark:text-white">
               {fileName ? `${fileName} (${rows.length} baris siap diimpor)` : 'Klik untuk pilih file .CSV dari komputer'}
             </span>
-            <span className="text-[11px] text-[#949BA8]">
+            <span className="text-[11px] text-[#667085]">
               Kolom otomatis dideteksi: Title/Caption, URL, Views, Reach, Likes, Comments, Shares, Saves
             </span>
           </button>

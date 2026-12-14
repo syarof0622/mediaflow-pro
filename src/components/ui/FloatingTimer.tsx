@@ -1060,7 +1060,7 @@ export function FloatingTimer() {
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#949BA8]">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#667085]">
                 {isRunning ? 'Focusing' : 'Ready'}
               </span>
               <div className="text-[2.35rem] leading-none font-bold text-[#14151A] dark:text-white font-mono tracking-tight tabular-nums">

@@ -191,8 +191,8 @@ export function BrainstormingPage() {
         {/* .pen 3-Card Summary KPI Strip matching carjr */}
         <div className="grid grid-cols-3 gap-3 sm:gap-4">
           <StatTile compact label="Active Boards" value={boards.length} icon={<BrainCircuit size={14} className="hidden sm:block" />} hint="Canvases" hintClassName="text-[#7C6AF2]" />
-          <StatTile compact label="Mapped Ideas" value={totalNodesCount} icon={<Sparkles size={14} className="hidden sm:block" />} hint="Nodes" hintClassName="text-[#16A34A]" />
-          <StatTile compact label="Team Shared" value={sharedCount} icon={<Users size={14} className="hidden sm:block" />} hint="Collab" hintClassName="text-[#EA580C]" />
+          <StatTile compact label="Mapped Ideas" value={totalNodesCount} icon={<Sparkles size={14} className="hidden sm:block" />} hint="Nodes" hintClassName="text-[#15803D]" />
+          <StatTile compact label="Team Shared" value={sharedCount} icon={<Users size={14} className="hidden sm:block" />} hint="Collab" hintClassName="text-[#C2410C]" />
         </div>
 
         {/* Filter Segmented Strip */}
@@ -252,7 +252,7 @@ export function BrainstormingPage() {
                   </div>
                   <div className="flex items-center gap-1.5">
                     {board.created_by !== profile?.id ? (
-                      <span className="px-2.5 py-0.5 text-[11px] font-semibold bg-[#FFEDD5] text-[#EA580C] rounded-full">Shared</span>
+                      <span className="px-2.5 py-0.5 text-[11px] font-semibold bg-[#FFEDD5] text-[#C2410C] rounded-full">Shared</span>
                     ) : (
                       <span className="px-2.5 py-0.5 text-[11px] font-semibold bg-[#F4F1FE] text-[#7C6AF2] rounded-full">Canvas</span>
                     )}

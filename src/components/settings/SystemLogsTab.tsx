@@ -107,13 +107,13 @@ Metadata: ${JSON.stringify(log.metadata || {}, null, 2)}`;
   }
 
   if (error) {
-    return <div className="p-8 text-center text-[13px] text-[#DC2626]">{error}</div>;
+    return <div className="p-8 text-center text-[13px] text-[#B91C1C]">{error}</div>;
   }
 
   if (logs.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center p-12 text-center bg-white dark:bg-slate-900 rounded-xl border border-[#EAECEF] dark:border-slate-800">
-        <CheckCircle2 className="w-10 h-10 text-[#16A34A] mb-3" />
+        <CheckCircle2 className="w-10 h-10 text-[#15803D] mb-3" />
         <h3 className="text-[15px] font-bold text-[#14151A] dark:text-white">No Events Recorded</h3>
         <p className="text-[12.5px] text-[#666D7C] dark:text-slate-400 mt-1">Your system has not captured any errors or activity events yet.</p>
         <button type="button" onClick={fetchLogs} className="mt-5 px-4 py-2 text-[12px] font-semibold text-[#4338CA] bg-[#EEF2FF] rounded-lg hover:bg-[#E0E7FF] transition-colors cursor-pointer">
@@ -139,18 +139,18 @@ Metadata: ${JSON.stringify(log.metadata || {}, null, 2)}`;
             <span className="text-[20px] font-bold text-[#14151A] dark:text-white tabular-nums">{logs.length}</span>
             <span className="px-2.5 py-0.5 rounded-full bg-[#F4F5F7] text-[#14151A] text-[10.5px] font-semibold">Live</span>
           </div>
-          <p className="text-[11px] text-[#949BA8]">Workspace audit timeline active</p>
+          <p className="text-[11px] text-[#667085]">Workspace audit timeline active</p>
         </div>
 
         <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2">
           <p className="text-[12px] font-semibold text-[#666D7C]">Errors Tracked</p>
           <div className="flex items-center justify-between gap-2">
             <span className="text-[20px] font-bold text-[#14151A] dark:text-white tabular-nums">{errorCount} Errors</span>
-            <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold ${unresolvedCount > 0 ? 'bg-[#FEE2E2] text-[#DC2626]' : 'bg-[#DCFCE7] text-[#15803D]'}`}>
+            <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold ${unresolvedCount > 0 ? 'bg-[#FEE2E2] text-[#B91C1C]' : 'bg-[#DCFCE7] text-[#15803D]'}`}>
               {unresolvedCount > 0 ? `${unresolvedCount} Open` : 'Healthy'}
             </span>
           </div>
-          <p className="text-[11px] text-[#949BA8]">{logs.filter(l => l.resolved).length} resolved errors logged</p>
+          <p className="text-[11px] text-[#667085]">{logs.filter(l => l.resolved).length} resolved errors logged</p>
         </div>
 
         <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2">
@@ -159,7 +159,7 @@ Metadata: ${JSON.stringify(log.metadata || {}, null, 2)}`;
             <span className="text-[20px] font-bold text-[#14151A] dark:text-white tabular-nums">{activityCount} Events</span>
             <span className="px-2.5 py-0.5 rounded-full bg-[#EEF2FF] text-[#4338CA] text-[10.5px] font-semibold">Live</span>
           </div>
-          <p className="text-[11px] text-[#949BA8]">Navigation &amp; mutation audit trail</p>
+          <p className="text-[11px] text-[#667085]">Navigation &amp; mutation audit trail</p>
         </div>
       </div>
 
@@ -171,8 +171,8 @@ Metadata: ${JSON.stringify(log.metadata || {}, null, 2)}`;
             {[
               { id: 'all', label: `All Events (${logs.length})`, activeCls: 'bg-[#18181B] text-white', idleCls: 'bg-[#F4F5F7] text-[#666D7C]' },
               { id: 'activity', label: `Activity (${activityCount})`, activeCls: 'bg-[#18181B] text-white', idleCls: 'bg-[#F4F5F7] text-[#666D7C]' },
-              { id: 'unresolved', label: `Unresolved (${unresolvedCount})`, activeCls: 'bg-[#EA580C] text-white', idleCls: 'bg-[#FFEDD5] text-[#EA580C]' },
-              { id: 'error', label: `Errors (${errorCount})`, activeCls: 'bg-[#DC2626] text-white', idleCls: 'bg-[#FEE2E2] text-[#DC2626]' },
+              { id: 'unresolved', label: `Unresolved (${unresolvedCount})`, activeCls: 'bg-[#EA580C] text-white', idleCls: 'bg-[#FFEDD5] text-[#C2410C]' },
+              { id: 'error', label: `Errors (${errorCount})`, activeCls: 'bg-[#DC2626] text-white', idleCls: 'bg-[#FEE2E2] text-[#B91C1C]' },
             ].map(tab => (
               <button
                 key={tab.id}
@@ -189,7 +189,7 @@ Metadata: ${JSON.stringify(log.metadata || {}, null, 2)}`;
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 sm:flex-none">
-              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#949BA8]" />
+              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#667085]" />
               <input
                 type="text"
                 value={searchQuery}
@@ -202,7 +202,7 @@ Metadata: ${JSON.stringify(log.metadata || {}, null, 2)}`;
               <button
                 type="button"
                 onClick={() => setShowConfirm(true)}
-                className="h-9 px-3 text-[11.5px] font-semibold text-[#DC2626] bg-white border border-[#EAECEF] rounded-[9px] hover:bg-[#FEF2F2] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-9 px-3 text-[11.5px] font-semibold text-[#B91C1C] bg-white border border-[#EAECEF] rounded-[9px] hover:bg-[#FEF2F2] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Trash2 size={13} /> Clear Errors
               </button>
@@ -218,7 +218,7 @@ Metadata: ${JSON.stringify(log.metadata || {}, null, 2)}`;
         </div>
 
         {/* Desktop Table Column Header */}
-        <div className="hidden lg:grid grid-cols-[128px_175px_86px_150px_minmax(0,1fr)_68px] gap-3 bg-[#F8F9FB] dark:bg-slate-800/50 rounded-lg px-3.5 py-2 text-[10.5px] font-bold uppercase tracking-[0.06em] text-[#949BA8]">
+        <div className="hidden lg:grid grid-cols-[128px_175px_86px_150px_minmax(0,1fr)_68px] gap-3 bg-[#F8F9FB] dark:bg-slate-800/50 rounded-lg px-3.5 py-2 text-[10.5px] font-bold uppercase tracking-[0.06em] text-[#667085]">
           <div>Timestamp</div>
           <div>Event Code</div>
           <div>Severity</div>
@@ -239,7 +239,7 @@ Metadata: ${JSON.stringify(log.metadata || {}, null, 2)}`;
               log.kind === 'error'
                 ? log.resolved
                   ? 'bg-[#DCFCE7] text-[#15803D]'
-                  : 'bg-[#FEE2E2] text-[#DC2626]'
+                  : 'bg-[#FEE2E2] text-[#B91C1C]'
                 : 'bg-[#EEF2FF] text-[#4338CA]';
 
             return (
@@ -271,12 +271,12 @@ Metadata: ${JSON.stringify(log.metadata || {}, null, 2)}`;
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); handleCopyLog(log); }}
-                        className="p-1.5 text-[#949BA8] hover:text-[#7C6AF2] rounded-lg transition-colors cursor-pointer"
+                        className="p-1.5 text-[#667085] hover:text-[#7C6AF2] rounded-lg transition-colors cursor-pointer"
                         title="Copy Log Data"
                       >
-                        {copiedId === log.id ? <CheckCircle2 size={14} className="text-[#16A34A]" /> : <Copy size={14} />}
+                        {copiedId === log.id ? <CheckCircle2 size={14} className="text-[#15803D]" /> : <Copy size={14} />}
                       </button>
-                      <span className="p-1.5 text-[#949BA8]">
+                      <span className="p-1.5 text-[#667085]">
                         {expandedLog === log.id ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                       </span>
                     </div>
@@ -285,7 +285,7 @@ Metadata: ${JSON.stringify(log.metadata || {}, null, 2)}`;
                   {/* Mobile / Tablet Stacked Row */}
                   <div className="lg:hidden flex items-start justify-between gap-3">
                     <div className="flex gap-3 items-start min-w-0 flex-1">
-                      <div className={`mt-0.5 shrink-0 p-1.5 rounded-lg ${log.kind === 'error' ? (log.resolved ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#FEE2E2] text-[#DC2626]') : 'bg-[#EEF2FF] text-[#4338CA]'}`}>
+                      <div className={`mt-0.5 shrink-0 p-1.5 rounded-lg ${log.kind === 'error' ? (log.resolved ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#FEE2E2] text-[#B91C1C]') : 'bg-[#EEF2FF] text-[#4338CA]'}`}>
                         {log.kind === 'error' ? (log.resolved ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />) : <Activity size={16} />}
                       </div>
                       <div className="min-w-0 flex-1">
@@ -299,7 +299,7 @@ Metadata: ${JSON.stringify(log.metadata || {}, null, 2)}`;
                         </div>
                       </div>
                     </div>
-                    <span className="p-1 text-[#949BA8] shrink-0">
+                    <span className="p-1 text-[#667085] shrink-0">
                       {expandedLog === log.id ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                     </span>
                   </div>
@@ -378,7 +378,7 @@ Metadata: ${JSON.stringify(log.metadata || {}, null, 2)}`;
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-[#EAECEF] dark:border-slate-700 w-full max-w-sm overflow-hidden animate-in zoom-in-95 duration-200">
             <div className="p-6">
-              <div className="w-11 h-11 bg-[#FEE2E2] text-[#DC2626] rounded-full flex items-center justify-center mb-4 mx-auto">
+              <div className="w-11 h-11 bg-[#FEE2E2] text-[#B91C1C] rounded-full flex items-center justify-center mb-4 mx-auto">
                 <ShieldAlert size={22} />
               </div>
               <h3 className="text-[16px] font-bold text-[#14151A] dark:text-white text-center mb-2">Clear Error Logs?</h3>

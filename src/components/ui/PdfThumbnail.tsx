@@ -36,7 +36,7 @@ function PdfFallbackIcon({ compact = true, loading = false }: { compact?: boolea
       <div
         className={`${compact ? 'w-10 h-13 rounded-lg p-1.5' : 'w-14 h-18 rounded-xl shadow-md p-2'} bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 flex flex-col items-center justify-center group-hover:scale-105 transition-transform duration-300`}
       >
-        <FileText size={compact ? 18 : 24} className="text-[#DC2626] dark:text-rose-400 mb-1" />
+        <FileText size={compact ? 18 : 24} className="text-[#B91C1C] dark:text-rose-400 mb-1" />
         <div className={`${compact ? 'w-6' : 'w-9'} h-0.5 bg-[#EAECEF] dark:bg-slate-700 rounded-full mb-0.5`} />
         <div className={`${compact ? 'w-4' : 'w-6'} h-0.5 bg-[#F4F5F7] dark:bg-slate-700/60 rounded-full`} />
       </div>

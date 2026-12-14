@@ -428,6 +428,10 @@ select:not([multiple]):not([size]):not(.no-chevron) {
   html[data-keyboard-open] .mobile-command-dock {
     display: none;
   }
+  /* With the keyboard up, only the message list and the field matter: drop banners and secondary bars. */
+  html[data-keyboard-open] .collapse-on-keyboard {
+    display: none;
+  }
 
   .mobile-topbar {
     min-height: calc(3.5rem + env(safe-area-inset-top));
@@ -859,3 +863,28 @@ select:not([multiple]):not([size]):not(.no-chevron) {
   left: -8px;
   clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
+
+
+/* ------------------------------------------------------------------------------------------------
+   Accessible text colours. Light-mode status/muted text is deliberately dark enough for WCAG AA on
+   white and on tinted chips. Where such a class has no dark-mode variant of its own, dark mode swaps in
+   the matching light tone (elements that bring their own light background keep the dark text).
+   ------------------------------------------------------------------------------------------------ */
+.dark [class~="text-[#667085]"]:not([class*="dark:text-"]):not([class*="bg-["]:not([class*="dark:bg-"])) { color: #94A3B8; }
+.dark [class~="text-[#15803D]"]:not([class*="dark:text-"]):not([class*="bg-["]:not([class*="dark:bg-"])) { color: #4ADE80; }
+.dark [class~="text-[#C2410C]"]:not([class*="dark:text-"]):not([class*="bg-["]:not([class*="dark:bg-"])) { color: #FB923C; }
+.dark [class~="text-[#B91C1C]"]:not([class*="dark:text-"]):not([class*="bg-["]:not([class*="dark:bg-"])) { color: #F87171; }
+.dark [class~="text-[#B45309]"]:not([class*="dark:text-"]):not([class*="bg-["]:not([class*="dark:bg-"])) { color: #FBBF24; }
+.dark [class~="text-slate-500"]:not([class*="dark:text-"]):not([class*="bg-["]:not([class*="dark:bg-"])) { color: #94A3B8; }
+
+/* Form controls need a visible edge: the app's hairline border colour is too faint (1.2:1) on white. */
+html:not(.dark) input[class*="border-[#EAECEF]"]:not([type="checkbox"]):not([type="radio"]),
+html:not(.dark) select[class*="border-[#EAECEF]"],
+html:not(.dark) textarea[class*="border-[#EAECEF]"],
+html:not(.dark) input[class*="border-slate-200"]:not([type="checkbox"]):not([type="radio"]) { border-color: #C5CBD6; }
+.dark input[class*="dark:border-slate-800"]:not([type="checkbox"]):not([type="radio"]),
+.dark select[class*="dark:border-slate-800"],
+.dark textarea[class*="dark:border-slate-800"] { border-color: #475569; }
+/* Search fields and other borderless filled inputs get a subtle edge so they never melt into the page. */
+html:not(.dark) input[class*="bg-[#F4F5F7]"]:not([class*="border"]):not([type="checkbox"]):not([type="radio"]) { box-shadow: inset 0 0 0 1px #D5DAE3; }
+.dark input[class*="dark:bg-slate-800"]:not([class*="border"]):not([type="checkbox"]):not([type="radio"]) { box-shadow: inset 0 0 0 1px #475569; }

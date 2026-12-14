@@ -2180,7 +2180,7 @@ export function BrainstormingBoardPage({ isPublicRoute = false }: { isPublicRout
     return (
       <div className="h-full min-h-dvh w-full flex flex-col items-center justify-center bg-[#F8F9FB] dark:bg-slate-950 px-4">
         <div className="bg-white dark:bg-slate-900 p-8 rounded-2xl border border-[#EAECEF] dark:border-slate-800 max-w-md w-full text-center shadow-sm">
-          <div className="w-12 h-12 rounded-xl bg-[#FEF2F2] dark:bg-rose-950/50 text-[#DC2626] flex items-center justify-center mx-auto mb-4">
+          <div className="w-12 h-12 rounded-xl bg-[#FEF2F2] dark:bg-rose-950/50 text-[#B91C1C] flex items-center justify-center mx-auto mb-4">
             <Lock size={22} />
           </div>
           <h2 className="text-[18px] font-bold text-[#14151A] dark:text-white mb-2">
@@ -2241,7 +2241,7 @@ export function BrainstormingBoardPage({ isPublicRoute = false }: { isPublicRout
         )}
 
         <div className="space-y-2">
-          <label className="text-[11px] font-bold uppercase tracking-wider text-[#949BA8]">Prompt</label>
+          <label className="text-[11px] font-bold uppercase tracking-wider text-[#667085]">Prompt</label>
           <textarea
             value={aiPrompt}
             onChange={(e) => setAiPrompt(e.target.value)}
@@ -2270,7 +2270,7 @@ export function BrainstormingBoardPage({ isPublicRoute = false }: { isPublicRout
 
         <div className="grid grid-cols-2 gap-2.5">
           <label className="space-y-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#949BA8]">Layout</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#667085]">Layout</span>
             <CustomSelect
               value={aiLayout}
               onChange={(e) => setAiLayout(e.target.value as 'columns' | 'radial' | 'swimlane')}
@@ -2282,7 +2282,7 @@ export function BrainstormingBoardPage({ isPublicRoute = false }: { isPublicRout
             </CustomSelect>
           </label>
           <label className="space-y-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#949BA8]">Action</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#667085]">Action</span>
             <CustomSelect
               value={aiMode}
               onChange={(e) => setAiMode(e.target.value as 'replace' | 'append')}
@@ -2297,7 +2297,7 @@ export function BrainstormingBoardPage({ isPublicRoute = false }: { isPublicRout
         <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-900/60 p-3.5">
           <div className="flex items-center justify-between gap-2 mb-2">
             <h4 className="text-xs font-bold text-[#14151A] dark:text-white">Workspace Feature Catalog</h4>
-            <span className="text-[10px] font-semibold text-[#949BA8]">Synced</span>
+            <span className="text-[10px] font-semibold text-[#667085]">Synced</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {BRAINSTORM_FEATURE_CATALOG.slice(0, 10).map(feature => (
@@ -2330,7 +2330,7 @@ export function BrainstormingBoardPage({ isPublicRoute = false }: { isPublicRout
                   <div key={`${section.title}-${index}`} className="rounded-lg border border-[#EAECEF] dark:border-slate-800 p-2.5 bg-[#FAFAFB] dark:bg-slate-950/40">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-xs font-bold text-[#14151A] dark:text-white truncate">{section.title}</p>
-                      <span className="text-[10px] font-semibold text-[#949BA8] shrink-0">{section.items.length} items</span>
+                      <span className="text-[10px] font-semibold text-[#667085] shrink-0">{section.items.length} items</span>
                     </div>
                   </div>
                 ))}
@@ -2434,9 +2434,9 @@ export function BrainstormingBoardPage({ isPublicRoute = false }: { isPublicRout
               <ArrowLeft size={16} />
             </button>
             <div className="hidden md:flex items-center gap-1.5 text-[13px] font-medium text-[#666D7C] dark:text-slate-400 shrink-0">
-              <Folder size={14} className="text-[#949BA8]" />
+              <Folder size={14} className="text-[#667085]" />
               <span>Brainstorming</span>
-              <ChevronRight size={13} className="text-[#949BA8]" />
+              <ChevronRight size={13} className="text-[#667085]" />
             </div>
             <h1 className="font-semibold text-[14px] sm:text-[15px] text-[#14151A] dark:text-white tracking-tight truncate max-w-[150px] sm:max-w-[280px] lg:max-w-md">
               {boardName}
@@ -2618,7 +2618,7 @@ export function BrainstormingBoardPage({ isPublicRoute = false }: { isPublicRout
 
             <div className="w-px h-6 sm:w-7 sm:h-px bg-[#EAECEF] dark:bg-slate-700/60 shrink-0 my-0.5" />
 
-            <div className="hidden sm:block text-[8.5px] font-bold uppercase tracking-[0.12em] text-[#949BA8] select-none">
+            <div className="hidden sm:block text-[8.5px] font-bold uppercase tracking-[0.12em] text-[#667085] select-none">
               NOTES
             </div>
 
@@ -3118,7 +3118,7 @@ export function BrainstormingBoardPage({ isPublicRoute = false }: { isPublicRout
                                 e.preventDefault();
                                 updateNodeData(node.id, { url: undefined });
                               }}
-                              className="p-1 bg-white hover:bg-rose-50 text-[#949BA8] hover:text-[#EF4444] rounded-full opacity-0 group-hover/link:opacity-100 transition-opacity pointer-events-auto shrink-0 ml-1"
+                              className="p-1 bg-white hover:bg-rose-50 text-[#667085] hover:text-[#EF4444] rounded-full opacity-0 group-hover/link:opacity-100 transition-opacity pointer-events-auto shrink-0 ml-1"
                               title="Remove Link"
                             >
                               <X size={11} strokeWidth={2.5} />
@@ -3199,7 +3199,7 @@ export function BrainstormingBoardPage({ isPublicRoute = false }: { isPublicRout
 
             <div className="p-5 space-y-4">
               <div className="space-y-2">
-                <span className="block text-[11px] font-bold uppercase tracking-wider text-[#949BA8]">
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-[#667085]">
                   Siapa yang bisa membuka link ini?
                 </span>
 
@@ -3272,7 +3272,7 @@ export function BrainstormingBoardPage({ isPublicRoute = false }: { isPublicRout
 
               {/* Copy Link Box */}
               <div className="space-y-1.5 pt-1">
-                <span className="block text-[11px] font-bold uppercase tracking-wider text-[#949BA8]">
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-[#667085]">
                   {shareMode === 'public' ? 'Public View Link' : 'Team Board Link'}
                 </span>
                 <div className="flex items-center gap-2 bg-[#F8F9FB] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-xl p-1.5 pl-3">

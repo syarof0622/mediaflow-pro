@@ -177,7 +177,7 @@ export function UpgradeCenterPage() {
     return (
       <div className="mobile-page-canvas flex h-full items-center justify-center bg-[#F8F9FB] dark:bg-slate-950 p-6">
         <div className="bg-white dark:bg-slate-900 p-8 rounded-2xl border border-[#EAECEF] dark:border-slate-800 text-center max-w-md w-full">
-          <ShieldAlert className="w-14 h-14 text-[#DC2626] mx-auto mb-4" />
+          <ShieldAlert className="w-14 h-14 text-[#B91C1C] mx-auto mb-4" />
           <h2 className="text-xl font-bold text-[#14151A] dark:text-white mb-2">Access Denied</h2>
           <p className="text-[#666D7C] dark:text-slate-400 text-sm mb-6">Only workspace owners and admins can access the Upgrade Center.</p>
           <button type="button" onClick={() => navigate('/')} className="w-full px-6 py-2.5 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-semibold transition-colors cursor-pointer">Return to Dashboard</button>
@@ -283,7 +283,7 @@ export function UpgradeCenterPage() {
                   
                   <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl p-5">
                     <div className="flex items-center gap-3 mb-2">
-                      <div className="w-8 h-8 rounded-lg bg-[#FEE2E2] text-[#DC2626] flex items-center justify-center">
+                      <div className="w-8 h-8 rounded-lg bg-[#FEE2E2] text-[#B91C1C] flex items-center justify-center">
                         <AlertTriangle size={16} />
                       </div>
                       <p className="text-xs font-semibold text-[#666D7C]">Critical</p>
@@ -307,7 +307,7 @@ export function UpgradeCenterPage() {
                   
                   <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl p-5">
                     <div className="flex items-center gap-3 mb-2">
-                      <div className="w-8 h-8 rounded-lg bg-[#DCFCE7] text-[#16A34A] flex items-center justify-center">
+                      <div className="w-8 h-8 rounded-lg bg-[#DCFCE7] text-[#15803D] flex items-center justify-center">
                         <Smartphone size={16} />
                       </div>
                       <p className="text-xs font-semibold text-[#666D7C]">App Updates</p>
@@ -350,7 +350,7 @@ export function UpgradeCenterPage() {
                               <td className="p-4">
                                 <span className={`px-2 py-1 rounded text-xs font-bold uppercase ${
                                   notice.status === 'active' ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300' : 
-                                  notice.status === 'draft' ? 'bg-[#FFEDD5] dark:bg-amber-950/50 text-[#EA580C] dark:text-amber-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300'
+                                  notice.status === 'draft' ? 'bg-[#FFEDD5] dark:bg-amber-950/50 text-[#C2410C] dark:text-amber-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300'
                                 }`}>
                                   {notice.status}
                                 </span>

@@ -42,6 +42,7 @@ const PrivacyPolicyPage = lazyWithRetry(() => import('./pages/PrivacyPolicyPage'
 const DesktopWidgetPage = lazyWithRetry(() => import('./pages/DesktopWidgetPage').then(module => ({ default: module.DesktopWidgetPage })));
 import { useAuthStore } from './store/authStore';
 import { useAppStore } from './store/appStore';
+import { buildAccentCss } from './lib/accentTheme';
 import { applyCompactMode, applyThemeMode, getStoredCompactMode, getStoredThemeMode } from './lib/theme';
 import { settingsService } from './services/settingsService';
 import { useWorkspaceSEO } from './hooks/useWorkspaceSEO';
@@ -163,58 +164,7 @@ function ThemeInjector() {
   // Validate HEX color format to prevent XSS injections
   if (!themeColor || !/^#[0-9A-F]{6}$/i.test(themeColor)) return null;
 
-  const isDefaultViolet = themeColor.toLowerCase() === '#7c6af2';
-
-  return (
-    <style dangerouslySetInnerHTML={{__html: `
-      :root {
-        --color-indigo-50: color-mix(in srgb, ${themeColor} 10%, white);
-        --color-indigo-100: color-mix(in srgb, ${themeColor} 20%, white);
-        --color-indigo-200: color-mix(in srgb, ${themeColor} 30%, white);
-        --color-indigo-300: color-mix(in srgb, ${themeColor} 40%, white);
-        --color-indigo-400: color-mix(in srgb, ${themeColor} 60%, white);
-        --color-indigo-500: color-mix(in srgb, ${themeColor} 85%, black 15%);
-        --color-indigo-600: ${themeColor};
-        --color-indigo-700: color-mix(in srgb, ${themeColor} 70%, black 30%);
-        --color-indigo-800: color-mix(in srgb, ${themeColor} 50%, black 50%);
-        --color-indigo-900: color-mix(in srgb, ${themeColor} 30%, black 70%);
-        --color-indigo-950: color-mix(in srgb, ${themeColor} 20%, black 80%);
-        --color-primary: ${themeColor};
-        --color-primary-focus: color-mix(in srgb, ${themeColor} 82%, black 18%);
-        --color-status-progress: ${themeColor};
-        --accent-violet: ${themeColor};
-      }
-      ${isDefaultViolet ? '' : `
-      [class~="text-[#7C6AF2]"]:not(.theme-preview-swatch),
-      .dark [class~="dark:text-[#7C6AF2]"]:not(.theme-preview-swatch) {
-        color: ${themeColor} !important;
-      }
-      [class~="bg-[#7C6AF2]"]:not(.theme-preview-swatch),
-      .dark [class~="dark:bg-[#7C6AF2]"]:not(.theme-preview-swatch) {
-        background-color: ${themeColor} !important;
-      }
-      [class~="border-[#7C6AF2]"]:not(.theme-preview-swatch),
-      .dark [class~="dark:border-[#7C6AF2]"]:not(.theme-preview-swatch) {
-        border-color: ${themeColor} !important;
-      }
-      [class~="bg-[#F4F1FE]"]:not(.theme-preview-swatch) {
-        background-color: color-mix(in srgb, ${themeColor} 12%, white) !important;
-      }
-      .dark [class~="bg-[#F4F1FE]"]:not(.theme-preview-swatch) {
-        background-color: color-mix(in srgb, ${themeColor} 18%, #0F172A) !important;
-      }
-      [class~="hover:text-[#7C6AF2]"]:hover {
-        color: ${themeColor} !important;
-      }
-      [class~="hover:border-[#7C6AF2]"]:hover {
-        border-color: ${themeColor} !important;
-      }
-      [class~="focus:border-[#7C6AF2]"]:focus {
-        border-color: ${themeColor} !important;
-      }
-      `}
-    `}} />
-  );
+  return <style dangerouslySetInnerHTML={{ __html: buildAccentCss(themeColor) }} />;
 }
 
 function SystemAuditTracker() {

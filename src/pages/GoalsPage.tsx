@@ -26,7 +26,7 @@ import { PageHeader, PAGE_HEADER_BADGE_CLASS } from '../components/layout/PageSh
 const statusConfig: Record<string, { bg: string; text: string; border: string; dot: string }> = {
   'Not Started': { bg: 'bg-slate-50 dark:bg-slate-800', text: 'text-slate-600 dark:text-slate-400', border: 'border-slate-200 dark:border-slate-700', dot: 'bg-slate-400' },
   'On Track':    { bg: 'bg-emerald-50 dark:bg-emerald-950/20', text: 'text-emerald-700 dark:text-emerald-400', border: 'border-emerald-200 dark:border-emerald-800', dot: 'bg-emerald-500' },
-  'At Risk':     { bg: 'bg-[#FFEDD5] dark:bg-amber-950/20', text: 'text-[#EA580C] dark:text-amber-400', border: 'border-[#FED7AA] dark:border-amber-800', dot: 'bg-[#F59E0B]' },
+  'At Risk':     { bg: 'bg-[#FFEDD5] dark:bg-amber-950/20', text: 'text-[#C2410C] dark:text-amber-400', border: 'border-[#FED7AA] dark:border-amber-800', dot: 'bg-[#F59E0B]' },
   'Completed':   { bg: 'bg-[#F4F1FE] dark:bg-indigo-950/20', text: 'text-[#7C6AF2] dark:text-[#7C6AF2]', border: 'border-[#E5DEFC] dark:border-indigo-800', dot: 'bg-[#7C6AF2]' },
   'Missed':      { bg: 'bg-rose-50 dark:bg-rose-950/20', text: 'text-rose-700 dark:text-rose-400', border: 'border-rose-200 dark:border-rose-800', dot: 'bg-rose-500' },
 };
@@ -475,7 +475,7 @@ export function GoalsPage() {
                   </div>
                   <div className="space-y-2.5">
                     {colGoals.length === 0 ? (
-                      <div className="py-8 text-center text-[11px] text-[#949BA8] bg-white/60 dark:bg-slate-900 rounded-xl border border-dashed border-[#EAECEF]">
+                      <div className="py-8 text-center text-[11px] text-[#667085] bg-white/60 dark:bg-slate-900 rounded-xl border border-dashed border-[#EAECEF]">
                         No goals in {col.label}
                       </div>
                     ) : colGoals.map(goal => {
@@ -491,9 +491,9 @@ export function GoalsPage() {
                               {goal.goal_type || 'OKR'}
                             </span>
                             <span className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
-                              goal.status === 'Completed' ? 'bg-[#DCFCE7] text-[#16A34A]' :
-                              goal.status === 'At Risk' ? 'bg-[#FFEDD5] text-[#EA580C]' :
-                              goal.status === 'Missed' ? 'bg-[#FEE2E2] text-[#DC2626]' :
+                              goal.status === 'Completed' ? 'bg-[#DCFCE7] text-[#15803D]' :
+                              goal.status === 'At Risk' ? 'bg-[#FFEDD5] text-[#C2410C]' :
+                              goal.status === 'Missed' ? 'bg-[#FEE2E2] text-[#B91C1C]' :
                               'bg-[#F4F1FE] text-[#7C6AF2]'
                             }`}>{pct}%</span>
                           </div>
@@ -544,7 +544,7 @@ export function GoalsPage() {
                       >
                         <td className="px-4 sm:px-5 py-3.5 max-w-[260px]">
                           <p className="text-[13px] font-semibold text-[#14151A] dark:text-white truncate">{goal.title}</p>
-                          <p className="text-[10.5px] font-semibold text-[#949BA8] uppercase tracking-wider mt-0.5 flex items-center gap-1">
+                          <p className="text-[10.5px] font-semibold text-[#667085] uppercase tracking-wider mt-0.5 flex items-center gap-1">
                             {goalTypeIcons[goal.goal_type] || <Target size={11} />}
                             <span>{goal.goal_type || 'General'}</span>
                           </p>
@@ -664,7 +664,7 @@ export function GoalsPage() {
                     </div>
 
                     {/* Goal Type Badge */}
-                    <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-[#949BA8] uppercase tracking-wider mb-1.5">
+                    <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-[#667085] uppercase tracking-wider mb-1.5">
                       {goalTypeIcons[goal.goal_type] || <Target size={13} />}
                       <span>{goal.goal_type || 'General'}</span>
                     </div>
@@ -683,7 +683,7 @@ export function GoalsPage() {
                     {/* Metrics Row */}
                     <div className="grid grid-cols-3 gap-2 mb-4" onClick={e => e.stopPropagation()}>
                       <div className="bg-[#F8F9FB] dark:bg-slate-800/60 p-2.5 rounded-xl text-center border border-[#EAECEF] dark:border-slate-700/40">
-                        <p className="text-[9.5px] font-bold text-[#949BA8] uppercase tracking-wider mb-0.5">Current</p>
+                        <p className="text-[9.5px] font-bold text-[#667085] uppercase tracking-wider mb-0.5">Current</p>
                         {isEditingProgress ? (
                           <input 
                             type="number"
@@ -704,11 +704,11 @@ export function GoalsPage() {
                         )}
                       </div>
                       <div className="bg-[#F8F9FB] dark:bg-slate-800/60 p-2.5 rounded-xl text-center border border-[#EAECEF] dark:border-slate-700/40">
-                        <p className="text-[9.5px] font-bold text-[#949BA8] uppercase tracking-wider mb-0.5">Target</p>
+                        <p className="text-[9.5px] font-bold text-[#667085] uppercase tracking-wider mb-0.5">Target</p>
                         <p className="text-sm font-bold text-[#14151A] dark:text-white tabular-nums">{goal.target_value ?? 0}</p>
                       </div>
                       <div className="bg-[#F8F9FB] dark:bg-slate-800/60 p-2.5 rounded-xl text-center border border-[#EAECEF] dark:border-slate-700/40">
-                        <p className="text-[9.5px] font-bold text-[#949BA8] uppercase tracking-wider mb-0.5">Unit</p>
+                        <p className="text-[9.5px] font-bold text-[#667085] uppercase tracking-wider mb-0.5">Unit</p>
                         <p className="text-xs font-semibold text-[#666D7C] truncate pt-0.5">{goal.unit || '—'}</p>
                       </div>
                     </div>
@@ -746,7 +746,7 @@ export function GoalsPage() {
                     </div>
 
                     {/* Footer */}
-                    <div className="flex items-center justify-between text-[11px] font-medium text-[#949BA8] pt-3 border-t border-[#EAECEF] dark:border-slate-800">
+                    <div className="flex items-center justify-between text-[11px] font-medium text-[#667085] pt-3 border-t border-[#EAECEF] dark:border-slate-800">
                       <span className="flex items-center gap-1">
                         <Calendar size={11} />
                         {goal.due_date || 'No due date'}

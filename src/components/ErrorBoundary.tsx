@@ -84,7 +84,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
               A temporary rendering issue occurred in this section. You can retry immediately or refresh the page.
             </p>
             {this.state.error?.message && (
-              <p className="text-[11px] font-mono text-[#949BA8] bg-white dark:bg-slate-950 border border-[#EAECEF] dark:border-slate-800 rounded-lg px-3 py-1.5 truncate">
+              <p className="text-[11px] font-mono text-[#667085] bg-white dark:bg-slate-950 border border-[#EAECEF] dark:border-slate-800 rounded-lg px-3 py-1.5 truncate">
                 {this.state.error.message}
               </p>
             )}

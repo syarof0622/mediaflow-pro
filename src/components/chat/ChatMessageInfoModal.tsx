@@ -55,13 +55,13 @@ export function ChatMessageInfoModal({ msg, senderName, members, onClose }: Chat
               <CheckCheck size={15} /> Dibaca oleh ({readBy.length})
             </h4>
             {readBy.length === 0 ? (
-              <p className="mt-1 text-[12px] text-[#949BA8]">Belum ada yang membuka pesan ini.</p>
+              <p className="mt-1 text-[12px] text-[#667085]">Belum ada yang membuka pesan ini.</p>
             ) : (
               <ul className="mt-1.5 space-y-1.5">
                 {readBy.map((m) => (
                   <li key={m.user_id} className="flex items-center justify-between gap-2 text-[13px]">
                     <span className="truncate text-[#14151A] dark:text-white">{nameOf(m)}</span>
-                    <span className="text-[11.5px] text-[#949BA8] shrink-0">{fmt(m.last_read_at)}</span>
+                    <span className="text-[11.5px] text-[#667085] shrink-0">{fmt(m.last_read_at)}</span>
                   </li>
                 ))}
               </ul>
@@ -73,7 +73,7 @@ export function ChatMessageInfoModal({ msg, senderName, members, onClose }: Chat
               <CheckCheck size={14} /> Terkirim, belum dibaca ({deliveredTo.length})
             </h4>
             {deliveredTo.length === 0 ? (
-              <p className="mt-1 text-[12px] text-[#949BA8]">Tidak ada.</p>
+              <p className="mt-1 text-[12px] text-[#667085]">Tidak ada.</p>
             ) : (
               <ul className="mt-1.5 space-y-1.5">
                 {deliveredTo.map((m) => (

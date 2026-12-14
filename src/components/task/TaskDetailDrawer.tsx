@@ -102,7 +102,7 @@ function TaskAttachmentItemCard({
               {ext || 'XLS'}
             </span>
             <div className="w-10 h-13 bg-white dark:bg-slate-800 rounded-lg border border-[#EAECEF] dark:border-slate-700 flex flex-col items-center justify-center p-1.5 group-hover:scale-105 transition-transform">
-              <FileText size={18} className="text-[#16A34A] mb-1" />
+              <FileText size={18} className="text-[#15803D] mb-1" />
               <div className="w-6 h-0.5 bg-[#EAECEF] dark:bg-slate-700 rounded-full mb-0.5" />
               <div className="w-4 h-0.5 bg-[#F4F5F7] dark:bg-slate-700/60 rounded-full" />
             </div>
@@ -1551,11 +1551,11 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
               onClick={handleMarkCompleteClick}
               className={`min-h-9 px-3 py-1.5 border rounded-[10px] text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
                 isCompletedTask
-                  ? 'bg-[#DCFCE7] text-[#16A34A] border-[#BBF7D0]'
+                  ? 'bg-[#DCFCE7] text-[#15803D] border-[#BBF7D0]'
                   : 'bg-white dark:bg-slate-800 text-[#14151A] dark:text-slate-200 border-[#EAECEF] dark:border-slate-700 hover:bg-[#F4F5F7] dark:hover:bg-slate-700'
               }`}
             >
-              <CheckCircle2 size={15} className={isCompletedTask ? 'text-[#16A34A]' : 'text-[#949BA8]'} /> 
+              <CheckCircle2 size={15} className={isCompletedTask ? 'text-[#15803D]' : 'text-[#667085]'} /> 
               {isCompletedTask ? 'Completed' : 'Mark Complete'}
             </button>
             <div className="hidden sm:flex items-center gap-2 text-[11px] font-semibold bg-[#F4F5F7] dark:bg-slate-800 text-[#666D7C] dark:text-slate-300 px-2.5 py-1 rounded-full">
@@ -1867,9 +1867,9 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                   value={task.priority}
                   onChange={(e) => handleUpdateTask({ priority: e.target.value as any })}
                   className={`text-[11px] font-semibold px-2.5 py-1 rounded-md w-fit cursor-pointer outline-none ${
-                    task.priority === 'High' || task.priority === 'Urgent' ? 'bg-[#FEE2E2] text-[#DC2626]' : 
-                    task.priority === 'Medium' ? 'bg-[#FFEDD5] text-[#EA580C]' : 
-                    'bg-[#DCFCE7] text-[#16A34A]'
+                    task.priority === 'High' || task.priority === 'Urgent' ? 'bg-[#FEE2E2] text-[#B91C1C]' : 
+                    task.priority === 'Medium' ? 'bg-[#FFEDD5] text-[#C2410C]' : 
+                    'bg-[#DCFCE7] text-[#15803D]'
                   }`}
                 >
                   <option value="Low">Low</option>

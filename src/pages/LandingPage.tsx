@@ -65,14 +65,14 @@ const CALENDAR_ITEMS = [
     channel: 'YouTube',
     title: 'Annual Program Teaser Cut (16:9)',
     status: 'Published',
-    tone: 'bg-[#DCFCE7] text-[#16A34A]',
+    tone: 'bg-[#DCFCE7] text-[#15803D]',
   },
   {
     day: 'Tue 03',
     channel: 'Instagram',
     title: 'Policy Infographic Carousel (6 Slides)',
     status: 'In Review',
-    tone: 'bg-[#FFEDD5] text-[#EA580C]',
+    tone: 'bg-[#FFEDD5] text-[#C2410C]',
   },
   {
     day: 'Thu 05',
@@ -86,7 +86,7 @@ const CALENDAR_ITEMS = [
     channel: 'TikTok',
     title: 'Behind the Newsroom Vertical Reel',
     status: 'Needs Revision',
-    tone: 'bg-[#FEE2E2] text-[#DC2626]',
+    tone: 'bg-[#FEE2E2] text-[#B91C1C]',
   },
 ];
 
@@ -96,21 +96,21 @@ const APPROVAL_QUEUE = [
     owner: 'Design Desk',
     stage: 'In Review',
     notes: 'Slide 3 headline needs shorter copy',
-    badgeClass: 'bg-[#FFEDD5] text-[#EA580C]',
+    badgeClass: 'bg-[#FFEDD5] text-[#C2410C]',
   },
   {
     title: 'Official Press Statement Draft',
     owner: 'Editorial Lead',
     stage: 'Needs Revision',
     notes: 'Waiting on quote sign-off from comms lead',
-    badgeClass: 'bg-[#FEE2E2] text-[#DC2626]',
+    badgeClass: 'bg-[#FEE2E2] text-[#B91C1C]',
   },
   {
     title: 'Event Recap Video (16:9 + 9:16)',
     owner: 'Video Team',
     stage: 'Approved',
     notes: '320px WebP thumbnail generated and ready',
-    badgeClass: 'bg-[#DCFCE7] text-[#16A34A]',
+    badgeClass: 'bg-[#DCFCE7] text-[#15803D]',
   },
 ];
 
@@ -634,13 +634,13 @@ export function LandingPage() {
                       name: 'Annual Public Report Launch',
                       stage: '4 of 6 tasks approved • YouTube, Website',
                       badge: 'On Track',
-                      badgeClass: 'bg-[#DCFCE7] text-[#16A34A]',
+                      badgeClass: 'bg-[#DCFCE7] text-[#15803D]',
                     },
                     {
                       name: 'Policy Briefing Video Series',
                       stage: '2 items in revision • Instagram Reels',
                       badge: 'In Review',
-                      badgeClass: 'bg-[#FFEDD5] text-[#EA580C]',
+                      badgeClass: 'bg-[#FFEDD5] text-[#C2410C]',
                     },
                     {
                       name: 'Regional Event Documentation',
@@ -687,7 +687,7 @@ export function LandingPage() {
                 <div className="bg-[#14151A] border border-[#262933] text-white rounded-[16px] p-5 sm:p-6 space-y-4">
                   <div className="flex items-center justify-between border-b border-[#262933] pb-3">
                     <span className="text-[14px] font-bold text-white">AI Campaign Blueprint Builder</span>
-                    <span className="text-[11.5px] font-semibold text-[#7C6AF2]">Server-Side Gemini Proxy</span>
+                    <span className="text-[11.5px] font-semibold text-[#A99CFF]">Server-Side Gemini Proxy</span>
                   </div>
                   <div className="bg-[#1F222B] border border-[#2D313D] rounded-[10px] p-3.5 text-[13px] text-[#E2E8F0]">
                     Turn our Q4 policy briefing notes into a 3-post publication plan for Monday, Wednesday, and Friday.
@@ -781,13 +781,13 @@ export function LandingPage() {
                 },
                 {
                   icon: MessageSquare,
-                  iconBox: 'bg-[#FFEDD5] text-[#EA580C]',
+                  iconBox: 'bg-[#FFEDD5] text-[#C2410C]',
                   title: 'PR & Communications',
                   desc: 'Draft official press releases, route stakeholder reviews, and archive signed copies.',
                 },
                 {
                   icon: Shield,
-                  iconBox: 'bg-[#DCFCE7] text-[#16A34A]',
+                  iconBox: 'bg-[#DCFCE7] text-[#15803D]',
                   title: 'Institutional Media',
                   desc: 'Maintain clear approval chains, audit logs, and role-restricted campaign rooms.',
                 },
@@ -847,7 +847,7 @@ export function LandingPage() {
                         size={17}
                         aria-hidden="true"
                         className={`shrink-0 transition-transform duration-200 ${
-                          isOpen ? 'rotate-180 text-[#7C6AF2]' : 'text-[#949BA8]'
+                          isOpen ? 'rotate-180 text-[#7C6AF2]' : 'text-[#667085]'
                         }`}
                       />
                     </button>
@@ -1076,7 +1076,7 @@ function WorkspacePreviewCard({
             <>
               <div className="px-4 sm:px-[18px] py-3 bg-[#F8F9FB] border-b border-[#EAECEF] flex items-center justify-between">
                 <span className="text-[12px] font-bold text-[#666D7C]">Scheduled Publication Slots</span>
-                <span className="text-[11.5px] font-semibold text-[#949BA8]">Week 48 • Live Sync</span>
+                <span className="text-[11.5px] font-semibold text-[#667085]">Week 48 • Live Sync</span>
               </div>
               <div className="divide-y divide-[#EAECEF]">
                 {CALENDAR_ITEMS.map((item) => (
@@ -1085,7 +1085,7 @@ function WorkspacePreviewCard({
                     className="px-4 sm:px-[18px] py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="text-[12px] font-semibold text-[#949BA8] w-12 shrink-0">
+                      <span className="text-[12px] font-semibold text-[#667085] w-12 shrink-0">
                         {item.day}
                       </span>
                       <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-[6px] bg-[#F4F5F7] text-[#14151A] shrink-0">
@@ -1108,7 +1108,7 @@ function WorkspacePreviewCard({
             <>
               <div className="px-4 sm:px-[18px] py-3 bg-[#F8F9FB] border-b border-[#EAECEF] flex items-center justify-between">
                 <span className="text-[12px] font-bold text-[#666D7C]">Items Awaiting Editorial Action</span>
-                <span className="text-[11.5px] font-semibold text-[#949BA8]">3 active</span>
+                <span className="text-[11.5px] font-semibold text-[#667085]">3 active</span>
               </div>
               <div className="p-4 space-y-2.5">
                 {APPROVAL_QUEUE.map((row) => (
@@ -1138,7 +1138,7 @@ function WorkspacePreviewCard({
             <>
               <div className="px-4 sm:px-[18px] py-3 bg-[#F8F9FB] border-b border-[#EAECEF] flex items-center justify-between">
                 <span className="text-[12px] font-bold text-[#666D7C]">Campaign Overview Record</span>
-                <span className="text-[11.5px] font-semibold text-[#949BA8]">Active Scope</span>
+                <span className="text-[11.5px] font-semibold text-[#667085]">Active Scope</span>
               </div>
               <dl className="divide-y divide-[#EAECEF]">
                 {BRIEF_ROWS.map((entry) => (
@@ -1187,7 +1187,7 @@ function WorkspacePreviewCard({
           <div className="bg-white border border-[#EAECEF] rounded-[14px] p-[18px] space-y-1.5">
             <p className="text-[12.5px] font-semibold text-[#666D7C]">Frame Review SLA</p>
             <p className="text-[17px] font-bold text-[#14151A]">1.8 hrs avg turnaround</p>
-            <p className="text-[11.5px] font-semibold text-[#16A34A]">+28% faster than shared chat threads</p>
+            <p className="text-[11.5px] font-semibold text-[#15803D]">+28% faster than shared chat threads</p>
           </div>
         </div>
       </div>

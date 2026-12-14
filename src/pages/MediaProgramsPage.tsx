@@ -292,9 +292,9 @@ export function MediaProgramsPage() {
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
-                          prog.health === 'On track' ? 'bg-[#DCFCE7] text-[#16A34A]' :
-                          prog.health === 'At risk' ? 'bg-[#FFEDD5] text-[#EA580C]' :
-                          'bg-[#FEE2E2] text-[#DC2626]'
+                          prog.health === 'On track' ? 'bg-[#DCFCE7] text-[#15803D]' :
+                          prog.health === 'At risk' ? 'bg-[#FFEDD5] text-[#C2410C]' :
+                          'bg-[#FEE2E2] text-[#B91C1C]'
                         }`}>
                           {prog.health}
                         </span>
@@ -353,7 +353,7 @@ export function MediaProgramsPage() {
         {/* Linked Campaigns Table matching NM4KD */}
         {programs.length > 0 && campaigns.length > 0 && (
           <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl overflow-hidden mt-5">
-            <div className="px-5 py-3 bg-[#FAFAFB] dark:bg-slate-900/50 border-b border-[#EAECEF] dark:border-slate-800 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#949BA8]">
+            <div className="px-5 py-3 bg-[#FAFAFB] dark:bg-slate-900/50 border-b border-[#EAECEF] dark:border-slate-800 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#667085]">
               <span>Linked Campaigns</span>
               <span>Program • Status • Progress</span>
             </div>

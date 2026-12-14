@@ -282,7 +282,7 @@ export function Sidebar() {
               {!isCollapsed && (
                 <div className="text-left overflow-hidden">
                   <p className="text-[13px] font-bold text-[#14151A] dark:text-slate-100 truncate leading-tight">{currentWorkspace?.name || 'Media Flow Pro'}</p>
-                  <p className="text-[10.5px] text-[#949BA8] font-medium truncate leading-tight mt-0.5">{displayEmail}</p>
+                  <p className="text-[10.5px] text-[#667085] font-medium truncate leading-tight mt-0.5">{displayEmail}</p>
                 </div>
               )}
             </Link>
@@ -292,7 +292,7 @@ export function Sidebar() {
                 className="p-1 rounded hover:bg-[#ECEEF2] dark:hover:bg-slate-700 cursor-pointer flex-shrink-0"
                 title="Switch Workspace"
               >
-                <ChevronsUpDown size={13} className="text-[#949BA8]" />
+                <ChevronsUpDown size={13} className="text-[#667085]" />
               </button>
             )}
             <button
@@ -338,7 +338,7 @@ export function Sidebar() {
                 type="button"
                 onClick={() => toggleSection('overview')}
                 aria-expanded={openSections.overview}
-                className="w-full px-2.5 py-1 text-[11px] font-medium text-[#949BA8] hover:text-[#14151A] dark:hover:text-slate-200 tracking-wide mb-1 flex items-center gap-1 rounded-md transition-colors cursor-pointer"
+                className="w-full px-2.5 py-1 text-[11px] font-medium text-[#667085] hover:text-[#14151A] dark:hover:text-slate-200 tracking-wide mb-1 flex items-center gap-1 rounded-md transition-colors cursor-pointer"
               >
                 <span>Overview</span>
                 <ChevronDown
@@ -366,7 +366,7 @@ export function Sidebar() {
                         type="button"
                         onClick={() => setCampaignsExpanded((v) => !v)}
                         aria-label="Toggle campaign stages"
-                        className="p-1.5 mr-0.5 text-[#949BA8] hover:text-[#14151A] rounded-md transition-colors cursor-pointer"
+                        className="p-1.5 mr-0.5 text-[#667085] hover:text-[#14151A] rounded-md transition-colors cursor-pointer"
                       >
                         <ChevronDown size={12} className={cn("transition-transform duration-200", campaignsExpanded && "rotate-180")} />
                       </button>
@@ -394,10 +394,10 @@ export function Sidebar() {
                           )}
                         >
                           <span className="flex items-center gap-2 truncate">
-                            <stage.icon size={13} className="text-[#949BA8] shrink-0" />
+                            <stage.icon size={13} className="text-[#667085] shrink-0" />
                             <span className="truncate">{stage.label}</span>
                           </span>
-                          <span className="text-[11px] font-medium text-[#949BA8] tabular-nums">{stage.count}</span>
+                          <span className="text-[11px] font-medium text-[#667085] tabular-nums">{stage.count}</span>
                         </Link>
                       );})}
                     </div>
@@ -416,7 +416,7 @@ export function Sidebar() {
                   type="button"
                   onClick={() => toggleSection('comms')}
                   aria-expanded={openSections.comms}
-                  className="w-full px-2.5 py-1 text-[11px] font-medium text-[#949BA8] hover:text-[#14151A] dark:hover:text-slate-200 tracking-wide mb-1 flex items-center gap-1 rounded-md transition-colors cursor-pointer"
+                  className="w-full px-2.5 py-1 text-[11px] font-medium text-[#667085] hover:text-[#14151A] dark:hover:text-slate-200 tracking-wide mb-1 flex items-center gap-1 rounded-md transition-colors cursor-pointer"
                 >
                   <span>Insights & Comms</span>
                   <ChevronDown
@@ -446,7 +446,7 @@ export function Sidebar() {
                   type="button"
                   onClick={() => toggleSection('creative')}
                   aria-expanded={openSections.creative}
-                  className="w-full px-2.5 py-1 text-[11px] font-medium text-[#949BA8] hover:text-[#14151A] dark:hover:text-slate-200 tracking-wide mb-1 flex items-center gap-1 rounded-md transition-colors cursor-pointer"
+                  className="w-full px-2.5 py-1 text-[11px] font-medium text-[#667085] hover:text-[#14151A] dark:hover:text-slate-200 tracking-wide mb-1 flex items-center gap-1 rounded-md transition-colors cursor-pointer"
                 >
                   <span>Creative & AI</span>
                   <ChevronDown
@@ -476,7 +476,7 @@ export function Sidebar() {
                   type="button"
                   onClick={() => toggleSection('workspace')}
                   aria-expanded={openSections.workspace}
-                  className="w-full px-2.5 py-1 text-[11px] font-medium text-[#949BA8] hover:text-[#14151A] dark:hover:text-slate-200 tracking-wide mb-1 flex items-center gap-1 rounded-md transition-colors cursor-pointer"
+                  className="w-full px-2.5 py-1 text-[11px] font-medium text-[#667085] hover:text-[#14151A] dark:hover:text-slate-200 tracking-wide mb-1 flex items-center gap-1 rounded-md transition-colors cursor-pointer"
                 >
                   <span>Workspace</span>
                   <ChevronDown
@@ -504,14 +504,14 @@ export function Sidebar() {
           {!isCollapsed && (
             <div className="space-y-0.5 pb-1">
               <Link onClick={() => setMobileSidebarOpen(false)} to="/help" className="flex items-center gap-2.5 px-2.5 py-1.5 text-[12.5px] font-medium text-[#666D7C] hover:text-[#14151A] dark:text-slate-400 dark:hover:text-white hover:bg-[#ECEEF2]/60 dark:hover:bg-slate-800 rounded-lg transition-colors">
-                <HelpCircle size={15} className="text-[#949BA8]" /> Help Center
+                <HelpCircle size={15} className="text-[#667085]" /> Help Center
               </Link>
               <Link onClick={() => setMobileSidebarOpen(false)} to="/settings" className="flex items-center gap-2.5 px-2.5 py-1.5 text-[12.5px] font-medium text-[#666D7C] hover:text-[#14151A] dark:text-slate-400 dark:hover:text-white hover:bg-[#ECEEF2]/60 dark:hover:bg-slate-800 rounded-lg transition-colors">
-                <Settings size={15} className="text-[#949BA8]" /> Settings
+                <Settings size={15} className="text-[#667085]" /> Settings
               </Link>
               {(canViewWorkspaceAdmin(role) || isSuperAdmin(profile)) && (
                 <Link onClick={() => setMobileSidebarOpen(false)} to="/admin" className="flex items-center gap-2.5 px-2.5 py-1.5 text-[12.5px] font-medium text-[#666D7C] hover:text-[#14151A] dark:text-slate-400 dark:hover:text-white hover:bg-[#ECEEF2]/60 dark:hover:bg-slate-800 rounded-lg transition-colors truncate">
-                  <ShieldAlert size={15} className="text-[#949BA8] shrink-0" />
+                  <ShieldAlert size={15} className="text-[#667085] shrink-0" />
                   <span className="truncate">Workspace Admin</span>
                 </Link>
               )}
@@ -523,7 +523,7 @@ export function Sidebar() {
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-[12.5px] font-medium text-[#DC2626] hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30 rounded-lg transition-colors text-left cursor-pointer"
+                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-[12.5px] font-medium text-[#B91C1C] hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30 rounded-lg transition-colors text-left cursor-pointer"
               >
                 <LogOut size={15} className="shrink-0" /> Sign Out
               </button>
@@ -553,7 +553,7 @@ export function Sidebar() {
                   <>
                     <div className="flex-1 min-w-0">
                       <p className="text-[12.5px] font-semibold text-[#14151A] dark:text-white truncate leading-tight">{displayName}</p>
-                      <p className="text-[11px] text-[#949BA8] truncate leading-tight mt-0.5">{displayEmail}</p>
+                      <p className="text-[11px] text-[#667085] truncate leading-tight mt-0.5">{displayEmail}</p>
                     </div>
                   </>
                 )}
@@ -563,7 +563,7 @@ export function Sidebar() {
                 onClick={handleSignOut}
                 title="Sign Out"
                 aria-label="Sign Out"
-                className="p-2 rounded-lg text-[#949BA8] hover:text-[#DC2626] hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors shrink-0 cursor-pointer"
+                className="p-2 rounded-lg text-[#667085] hover:text-[#DC2626] hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors shrink-0 cursor-pointer"
               >
                 <LogOut size={14} />
               </button>
@@ -602,7 +602,7 @@ function NavItem({ item, collapsed, className, onClick }: { key?: React.Key, ite
             <item.icon size={15} className="flex-shrink-0 text-[#666D7C] group-hover:text-[#14151A] dark:group-hover:text-slate-300" />
             {!collapsed && item.label}
           </div>
-          {!collapsed && <ChevronDown size={13} className={cn("transition-transform duration-200 text-[#949BA8]", isOpen ? "rotate-180" : "")} />}
+          {!collapsed && <ChevronDown size={13} className={cn("transition-transform duration-200 text-[#667085]", isOpen ? "rotate-180" : "")} />}
         </button>
         {!collapsed && (
           <div className={cn("overflow-hidden transition-all duration-300", isOpen ? "max-h-96 opacity-100 mt-1" : "max-h-0 opacity-0")}>

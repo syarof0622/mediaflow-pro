@@ -371,7 +371,7 @@ export function AiAssistantPage() {
 
   const getPriorityBadgeStyle = (priority?: string) => {
     const p = (priority || 'Medium').toLowerCase();
-    if (p === 'high' || p === 'urgent') return 'bg-[#FEE2E2] text-[#DC2626]';
+    if (p === 'high' || p === 'urgent') return 'bg-[#FEE2E2] text-[#B91C1C]';
     if (p === 'low') return 'bg-[#DCFCE7] text-[#15803D]';
     return 'bg-[#FFEDD5] text-[#C2410C]';
   };
@@ -524,7 +524,7 @@ export function AiAssistantPage() {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-[#949BA8] block">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-[#667085] block">
                         Campaign Title
                       </label>
                       <input
@@ -538,7 +538,7 @@ export function AiAssistantPage() {
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-[#949BA8] block">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-[#667085] block">
                         Description
                       </label>
                       <textarea
@@ -565,7 +565,7 @@ export function AiAssistantPage() {
                         Tasks &amp; Subtasks to Insert ({selectedTaskCount} of {tasks.length} Selected)
                       </h3>
                     </div>
-                    <span className="text-[11.5px] text-[#949BA8]">Toggle items before saving</span>
+                    <span className="text-[11.5px] text-[#667085]">Toggle items before saving</span>
                   </div>
 
                   <div className="space-y-2.5">
@@ -721,7 +721,7 @@ export function AiAssistantPage() {
                       onClick={() => handleCopyCaption(caption.fullText)}
                       className="h-[32px] bg-[#F4F5F7] hover:bg-[#EAECEF] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-[7px] text-[11.5px] font-semibold text-[#14151A] dark:text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      {copiedCaption ? <Check size={12} className="text-[#16A34A]" /> : <Copy size={12} />}
+                      {copiedCaption ? <Check size={12} className="text-[#15803D]" /> : <Copy size={12} />}
                       {copiedCaption ? 'Copied' : 'Copy Caption'}
                     </button>
                     <button
@@ -764,7 +764,7 @@ export function AiAssistantPage() {
             onChange={(e) => setPrompt(e.target.value)}
             disabled={isGenerating}
             placeholder="Example: Create a 2-week Madrasah Awareness rollout with video interviews, Instagram carousels, press release, and measurable goals."
-            className="w-full min-h-[160px] p-3.5 bg-[#FAFAFB] dark:bg-slate-800/40 border border-[#EAECEF] dark:border-slate-700 rounded-[10px] text-[13.5px] text-[#14151A] dark:text-white placeholder-[#949BA8] focus:border-[#7C6AF2] focus:outline-none resize-y leading-relaxed"
+            className="w-full min-h-[160px] p-3.5 bg-[#FAFAFB] dark:bg-slate-800/40 border border-[#EAECEF] dark:border-slate-700 rounded-[10px] text-[13.5px] text-[#14151A] dark:text-white placeholder-[#667085] focus:border-[#7C6AF2] focus:outline-none resize-y leading-relaxed"
           />
 
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -846,7 +846,7 @@ export function AiAssistantPage() {
                   <button
                     type="button"
                     onClick={() => removeFile(i)}
-                    className="p-0.5 text-[#949BA8] hover:text-[#14151A] cursor-pointer"
+                    className="p-0.5 text-[#667085] hover:text-[#14151A] cursor-pointer"
                     title="Remove file"
                   >
                     <X size={12} />
@@ -869,7 +869,7 @@ export function AiAssistantPage() {
                 <button
                   type="button"
                   onClick={handleCancelGeneration}
-                  className="px-2.5 py-1 text-[11.5px] font-semibold text-[#DC2626] bg-[#FEE2E2]/60 hover:bg-[#FEE2E2] rounded-[7px] cursor-pointer shrink-0"
+                  className="px-2.5 py-1 text-[11.5px] font-semibold text-[#B91C1C] bg-[#FEE2E2]/60 hover:bg-[#FEE2E2] rounded-[7px] cursor-pointer shrink-0"
                 >
                   Cancel
                 </button>
@@ -911,7 +911,7 @@ export function AiAssistantPage() {
                 <div className="min-w-0 bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-700 rounded-[10px] p-3 max-h-[200px] overflow-y-auto overflow-x-hidden space-y-1.5">
                   {generationLogs.map((log, idx) => (
                     <div key={idx} className="min-w-0 text-[11px] text-[#666D7C] flex items-start gap-2">
-                      <span className="font-mono text-[#949BA8] shrink-0">
+                      <span className="font-mono text-[#667085] shrink-0">
                         {new Date(log.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                       </span>
                       <span className="min-w-0 flex-1 break-words text-[#14151A] dark:text-slate-300">{log.message}</span>
@@ -983,7 +983,7 @@ export function AiAssistantPage() {
 
         {historyRuns.length === 0 ? (
           <div className="text-center py-14 bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-[14px] text-[#666D7C] text-[13px]">
-            <History size={26} className="mx-auto mb-2 text-[#949BA8]" />
+            <History size={26} className="mx-auto mb-2 text-[#667085]" />
             No AI generation history yet.
           </div>
         ) : (
@@ -995,7 +995,7 @@ export function AiAssistantPage() {
                   className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#FAFAFB] dark:hover:bg-slate-800/40 transition-colors"
                 >
                   <div className="min-w-0">
-                    <div className="text-[11px] text-[#949BA8] mb-0.5">
+                    <div className="text-[11px] text-[#667085] mb-0.5">
                       {new Date(run.created_at || '').toLocaleString()}
                     </div>
                     <div className="text-[13.5px] font-semibold text-[#14151A] dark:text-white line-clamp-1">
@@ -1086,7 +1086,7 @@ export function AiAssistantPage() {
         <div
           className={`${
             activeTab === 'chat'
-              ? 'px-4 sm:px-7 pt-2.5 sm:pt-6 pb-2.5 sm:pb-3.5 border-b border-[#EAECEF] dark:border-slate-800 shrink-0'
+              ? 'collapse-on-keyboard px-4 sm:px-7 pt-2.5 sm:pt-6 pb-2.5 sm:pb-3.5 border-b border-[#EAECEF] dark:border-slate-800 shrink-0'
               : 'min-w-0 w-full space-y-4 sm:space-y-5'
           }`}
         >

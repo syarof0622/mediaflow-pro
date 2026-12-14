@@ -75,11 +75,11 @@ export const SocialConnectionsTab = React.memo(function SocialConnectionsTab({
                     : 'Not Connected';
           const statusCls =
             conn?.status === 'connected'
-              ? 'bg-[#DCFCE7] text-[#16A34A] dark:bg-emerald-950/50 dark:text-emerald-300'
+              ? 'bg-[#DCFCE7] text-[#15803D] dark:bg-emerald-950/50 dark:text-emerald-300'
               : conn?.status === 'csv_only'
-                ? 'bg-[#FFEDD5] text-[#EA580C] dark:bg-amber-950/50 dark:text-amber-300'
+                ? 'bg-[#FFEDD5] text-[#C2410C] dark:bg-amber-950/50 dark:text-amber-300'
                 : conn?.status === 'error'
-                  ? 'bg-[#FEE2E2] text-[#DC2626] dark:bg-rose-950/50 dark:text-rose-300'
+                  ? 'bg-[#FEE2E2] text-[#B91C1C] dark:bg-rose-950/50 dark:text-rose-300'
                   : 'bg-[#F4F5F7] text-[#666D7C] dark:bg-slate-800 dark:text-slate-300';
 
           return (
@@ -110,14 +110,14 @@ export const SocialConnectionsTab = React.memo(function SocialConnectionsTab({
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                       {webStats.active_visitors} active now
                     </span>
-                    <span className="text-[#949BA8]">•</span>
+                    <span className="text-[#667085]">•</span>
                     <span>{webStats.unique_visitors} visitors (30d)</span>
-                    <span className="text-[#949BA8]">•</span>
+                    <span className="text-[#667085]">•</span>
                     <span>{webStats.total_pageviews} views</span>
                   </div>
                 )}
                 {conn?.last_error && (
-                  <div className="text-[11px] text-[#DC2626] bg-[#FEE2E2]/50 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5">
+                  <div className="text-[11px] text-[#B91C1C] bg-[#FEE2E2]/50 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5">
                     <AlertCircle size={13} className="shrink-0" />
                     <span className="truncate">{conn.last_error}</span>
                   </div>
@@ -125,7 +125,7 @@ export const SocialConnectionsTab = React.memo(function SocialConnectionsTab({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EAECEF] dark:border-slate-800">
-                <span className="text-[11px] text-[#949BA8]">
+                <span className="text-[11px] text-[#667085]">
                   {conn
                     ? `${conn.handle || meta.label} • ${formatRelativeTime(conn.last_synced_at)}`
                     : 'Belum dikonfigurasi'}
@@ -173,7 +173,7 @@ export const SocialConnectionsTab = React.memo(function SocialConnectionsTab({
           </span>
         </div>
         {logsCount === 0 ? (
-          <p className="text-xs text-[#949BA8] py-4">Belum ada riwayat sinkronisasi.</p>
+          <p className="text-xs text-[#667085] py-4">Belum ada riwayat sinkronisasi.</p>
         ) : (
           <div className="space-y-2">
             {displayedLogs.map((log) => (
@@ -183,16 +183,16 @@ export const SocialConnectionsTab = React.memo(function SocialConnectionsTab({
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   {log.status === 'success' ? (
-                    <CheckCircle2 size={14} className="text-[#16A34A] shrink-0" />
+                    <CheckCircle2 size={14} className="text-[#15803D] shrink-0" />
                   ) : (
                     <AlertCircle
                       size={14}
-                      className={`shrink-0 ${log.status === 'error' ? 'text-[#DC2626]' : 'text-[#F59E0B]'}`}
+                      className={`shrink-0 ${log.status === 'error' ? 'text-[#B91C1C]' : 'text-[#F59E0B]'}`}
                     />
                   )}
                   <span className="font-medium text-[#14151A] dark:text-slate-200 truncate">{log.summary}</span>
                 </div>
-                <span className="text-[11px] text-[#949BA8] shrink-0">{formatRelativeTime(log.created_at)}</span>
+                <span className="text-[11px] text-[#667085] shrink-0">{formatRelativeTime(log.created_at)}</span>
               </div>
             ))}
             <PaginationBar

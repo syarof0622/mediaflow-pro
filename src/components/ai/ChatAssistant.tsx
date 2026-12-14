@@ -228,7 +228,9 @@ export function ChatAssistant() {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    const minPx = isEmptyState ? 64 : 46;
+    // Compact single-line box on phones (it grows while typing); roomier on desktop.
+    const narrow = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches;
+    const minPx = narrow ? (isEmptyState ? 40 : 32) : isEmptyState ? 64 : 46;
     const maxPx = isComposerExpanded ? 420 : 260;
     const nextHeight = Math.min(Math.max(el.scrollHeight, minPx), maxPx);
     el.style.height = `${nextHeight}px`;
@@ -716,14 +718,14 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
             void handleAttachFiles(e.dataTransfer.files);
           }
         }}
-        className={`rounded-[26px] border bg-white dark:bg-slate-900 transition-shadow focus-within:border-[#7C6AF2]/60 focus-within:ring-2 focus-within:ring-[#7C6AF2]/15 ${
+        className={`rounded-[22px] sm:rounded-[26px] border bg-white dark:bg-slate-900 transition-shadow focus-within:border-[#7C6AF2]/60 focus-within:ring-2 focus-within:ring-[#7C6AF2]/15 ${
           isDragOver
             ? 'border-[#7C6AF2] ring-2 ring-[#7C6AF2]/25'
             : 'border-[#E2E5EC] dark:border-slate-700/80'
         } ${
           centered
-            ? 'shadow-[0_12px_36px_rgba(15,23,42,0.07)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.4)] px-5 pt-4 pb-3.5'
-            : 'shadow-xs px-4 sm:px-5 pt-3.5 pb-3'
+            ? 'shadow-[0_12px_36px_rgba(15,23,42,0.07)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.4)] px-4 sm:px-5 pt-3 sm:pt-4 pb-2.5 sm:pb-3.5'
+            : 'shadow-xs px-3.5 sm:px-5 pt-2.5 sm:pt-3.5 pb-2.5 sm:pb-3'
         }`}
       >
         <input
@@ -752,7 +754,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                     className="w-6 h-6 rounded-md object-cover shrink-0"
                   />
                 ) : att.kind === 'spreadsheet' ? (
-                  <FileSpreadsheet size={14} className="text-[#16A34A] shrink-0" />
+                  <FileSpreadsheet size={14} className="text-[#15803D] shrink-0" />
                 ) : att.kind === 'image' ? (
                   <ImageIcon size={14} className="text-[#7C6AF2] shrink-0" />
                 ) : (
@@ -766,7 +768,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                   type="button"
                   onClick={() => setPendingAttachments((prev) => prev.filter((item) => item.id !== att.id))}
                   aria-label={`Hapus lampiran ${att.name}`}
-                  className="p-0.5 rounded-full text-[#949BA8] hover:text-[#DC2626] hover:bg-[#FEE2E2]/60 cursor-pointer shrink-0"
+                  className="p-0.5 rounded-full text-[#667085] hover:text-[#DC2626] hover:bg-[#FEE2E2]/60 cursor-pointer shrink-0"
                 >
                   <X size={12} />
                 </button>
@@ -777,7 +779,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
         <div className="relative flex items-start gap-1">
           <textarea
             ref={textareaRef}
-            rows={centered ? 3 : 2}
+            rows={1}
             value={chatInput}
             onChange={(e) => setChatInput(e.target.value)}
             onKeyDown={handleComposerKeyDown}
@@ -799,10 +801,10 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                       ? 'Membaca isi file lampiran...'
                       : isLoading
                         ? 'AI sedang menjawab... Anda tetap bisa mengetik draf pertanyaan berikutnya'
-                        : 'Tanyakan apa saja, lampirkan banyak file, atau cari berita terbaru...'
+                        : 'Tanya apa saja, lampirkan file…'
             }
-            className={`no-focus-ring w-full resize-none border-0 bg-transparent text-[13.5px] leading-relaxed text-[#14151A] dark:text-white placeholder:text-[#949BA8] focus:outline-none focus:ring-0 ${
-              centered ? 'min-h-[64px]' : 'min-h-[46px]'
+            className={`no-focus-ring w-full resize-none border-0 bg-transparent text-[13.5px] leading-relaxed text-[#14151A] dark:text-white placeholder:text-[#667085] focus:outline-none focus:ring-0 ${
+              centered ? 'min-h-[40px] sm:min-h-[64px]' : 'min-h-[32px] sm:min-h-[46px]'
             }`}
           />
           {(chatInput.includes('\n') || chatInput.length > 90 || isComposerExpanded) && (
@@ -811,13 +813,13 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
               onClick={() => setIsComposerExpanded((prev) => !prev)}
               aria-label={isComposerExpanded ? 'Kecilkan kotak input' : 'Perluas kotak input'}
               title={isComposerExpanded ? 'Kecilkan' : 'Perluas tampilan teks'}
-              className="p-1 rounded-lg text-[#949BA8] hover:text-[#14151A] dark:hover:text-white hover:bg-[#F4F5F7] dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0 mt-0.5"
+              className="p-1 rounded-lg text-[#667085] hover:text-[#14151A] dark:hover:text-white hover:bg-[#F4F5F7] dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0 mt-0.5"
             >
               {isComposerExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
             </button>
           )}
         </div>
-        <div className="flex flex-nowrap sm:flex-wrap items-center justify-between gap-2 pt-3">
+        <div className="flex flex-nowrap sm:flex-wrap items-center justify-between gap-2 pt-1.5 sm:pt-3">
           <div className="flex flex-nowrap sm:flex-wrap items-center gap-1 min-w-0 text-[11px] text-[#666D7C] dark:text-slate-400">
             <button
               type="button"
@@ -855,7 +857,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                 <span className="truncate hidden sm:inline">
                   {currentCampaign?.name || activeWorkspace?.name || 'Workspace'}
                 </span>
-                <ChevronDown size={11} className="text-[#949BA8] shrink-0 hidden sm:block" />
+                <ChevronDown size={11} className="text-[#667085] shrink-0 hidden sm:block" />
               </button>
 
               {isFolderMenuOpen && (
@@ -1020,7 +1022,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                 }
                 className={`touch-hit relative inline-flex items-center justify-center h-8 rounded-full transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                   voiceDictation.isActive
-                    ? 'px-2.5 gap-1.5 bg-[#FEF2F2] dark:bg-red-950/60 text-[#DC2626] dark:text-red-300 border border-[#FECACA] dark:border-red-800/70 ring-2 ring-[#DC2626]/20'
+                    ? 'px-2.5 gap-1.5 bg-[#FEF2F2] dark:bg-red-950/60 text-[#B91C1C] dark:text-red-300 border border-[#FECACA] dark:border-red-800/70 ring-2 ring-[#DC2626]/20'
                     : voiceDictation.status === 'transcribing'
                       ? 'w-8 bg-[#F4F1FE] dark:bg-indigo-950/60 text-[#7C6AF2] dark:text-indigo-300 border border-[#E4DFFE] dark:border-indigo-800/60'
                       : 'w-8 text-[#666D7C] dark:text-slate-300 bg-[#F4F5F7]/80 dark:bg-slate-800/80 hover:bg-[#EAECEF] dark:hover:bg-slate-800 border border-[#E4E7EC] dark:border-slate-700/80'
@@ -1049,7 +1051,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
               className={`touch-hit relative w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
                 (chatInput.trim() || pendingAttachments.length > 0) && !isLoading
                   ? 'bg-[#18181B] hover:bg-[#27272A] dark:bg-[#7C6AF2] dark:hover:bg-[#6D5AE6] text-white shadow-xs'
-                  : 'bg-[#F4F5F7] dark:bg-slate-800 text-[#949BA8] cursor-not-allowed'
+                  : 'bg-[#F4F5F7] dark:bg-slate-800 text-[#667085] cursor-not-allowed'
               }`}
             >
               {isLoading ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
@@ -1175,7 +1177,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
       {sidebarNode}
       <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
         {/* Slim Thread Bar */}
-        <div className="px-4 sm:px-6 pt-2.5 pb-1 flex items-center justify-between gap-2">
+        <div className="collapse-on-keyboard px-4 sm:px-6 pt-2.5 pb-1 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             {sidebarToggleButton}
           </div>
@@ -1204,7 +1206,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                     onClick={() => deleteChatMessage(msg.id, activeWorkspace?.id, activeUser?.id)}
                     aria-label="Hapus pesan ini"
                     title="Hapus pesan ini dari riwayat"
-                    className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded-lg text-[#949BA8] hover:text-[#DC2626] hover:bg-[#FEE2E2]/50 transition-all cursor-pointer"
+                    className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded-lg text-[#667085] hover:text-[#DC2626] hover:bg-[#FEE2E2]/50 transition-all cursor-pointer"
                   >
                     <Trash2 size={12} />
                   </button>
@@ -1218,7 +1220,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                           >
                             <Paperclip size={11} className="text-[#7C6AF2] shrink-0" />
                             <span className="truncate max-w-[160px]">{af.name}</span>
-                            <span className="text-[10px] text-[#949BA8]">({af.summary})</span>
+                            <span className="text-[10px] text-[#667085]">({af.summary})</span>
                           </span>
                         ))}
                       </div>
@@ -1409,7 +1411,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                               title={src.title}
                             >
                               <span className="truncate">{src.title || src.source || src.url}</span>
-                              <ExternalLink size={10} className="text-[#949BA8] shrink-0" />
+                              <ExternalLink size={10} className="text-[#667085] shrink-0" />
                             </a>
                           ))}
                         </div>
@@ -1422,7 +1424,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                         onClick={() => handleCopyText(msg.id, displayMarkdown || msg.text)}
                         className="px-2.5 py-1 text-[11px] font-medium text-[#666D7C] dark:text-slate-300 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
                       >
-                        {copiedId === msg.id ? <Check size={11} className="text-[#16A34A]" /> : <Copy size={11} />}
+                        {copiedId === msg.id ? <Check size={11} className="text-[#15803D]" /> : <Copy size={11} />}
                         {copiedId === msg.id ? 'Disalin' : 'Salin'}
                       </button>
                       <button
@@ -1453,7 +1455,7 @@ ${appDataBlock}${skillsPromptBlock ? `\n${skillsPromptBlock}` : ''}`;
                       )}
                       {msg.token_usage && (msg.token_usage.total_tokens || msg.token_usage.prompt_tokens) && (
                         <span
-                          className="ml-auto text-[10px] font-mono text-[#949BA8] dark:text-slate-500 tabular-nums"
+                          className="ml-auto text-[10px] font-mono text-[#667085] dark:text-slate-500 tabular-nums"
                           title={`Prompt: ${msg.token_usage.prompt_tokens ?? 0} | Output: ${msg.token_usage.completion_tokens ?? 0}${msg.token_usage.cached_tokens ? ` | Cached: ${msg.token_usage.cached_tokens}` : ''}`}
                         >
                           {fmtTokenCount(msg.token_usage.total_tokens || ((msg.token_usage.prompt_tokens || 0) + (msg.token_usage.completion_tokens || 0)))} tok

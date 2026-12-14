@@ -447,7 +447,7 @@ export function ReportsPage() {
 
         {/* Sleek Inline Filters (with Monthly + User/PIC) */}
         <div className="space-y-2">
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          <div className="flex flex-nowrap overflow-x-auto md:overflow-visible md:grid md:grid-cols-3 lg:grid-cols-5 gap-2 md:gap-2.5 -mx-4 px-4 sm:mx-0 sm:px-0 max-md:[&>*]:shrink-0 max-md:[&>*]:w-[170px] pb-1 md:pb-0">
             <CustomSelect
               value={dateFilter}
               onChange={(e: any) => setDateFilter(e.target.value as ReportPeriodMode)}
@@ -555,7 +555,7 @@ export function ReportsPage() {
         </div>
       ) : reportTab !== 'exports' && !(reportTab === 'campaigns' && campaigns.length > 0) && filteredTasks.length === 0 ? (
         <div className="p-12 text-center bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl text-[#666D7C] max-w-lg mx-auto">
-          <AlertTriangle className="mx-auto mb-3 text-[#EA580C]" size={32} />
+          <AlertTriangle className="mx-auto mb-3 text-[#C2410C]" size={32} />
           <h3 className="text-base font-bold text-[#14151A] dark:text-white mb-1.5">No Matching Results</h3>
           <p className="text-xs text-[#666D7C] dark:text-slate-400">
             No tasks or campaigns fit your active filter combination.
@@ -641,7 +641,7 @@ export function ReportsPage() {
                 <ListRowsSkeleton rows={4} label="Loading export history..." />
               ) : recentExports.length === 0 ? (
                 <div className="text-center py-14 text-[#666D7C] text-sm">
-                  <FileText className="mx-auto mb-2 text-[#949BA8]" size={28} />
+                  <FileText className="mx-auto mb-2 text-[#667085]" size={28} />
                   No export files generated yet. Click Export PDF or Export Excel above to generate one.
                 </div>
               ) : (
@@ -657,7 +657,7 @@ export function ReportsPage() {
                             isXlsx
                               ? 'bg-[#DCFCE7] text-[#15803D]'
                               : isPdf
-                                ? 'bg-[#FEE2E2] text-[#DC2626]'
+                                ? 'bg-[#FEE2E2] text-[#B91C1C]'
                                 : 'bg-[#F4F1FE] text-[#7C6AF2]'
                           }`}
                         >
@@ -745,16 +745,16 @@ export function ReportsPage() {
                             <td className="px-4 py-3.5 text-[#666D7C]">{camp.status || 'Planning'}</td>
                             <td className="px-4 py-3.5">
                               <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${
-                                camp.health === 'On track' ? 'bg-[#DCFCE7] text-[#16A34A]' :
-                                camp.health === 'At risk' ? 'bg-[#FFEDD5] text-[#EA580C]' :
-                                'bg-[#FEE2E2] text-[#DC2626]'
+                                camp.health === 'On track' ? 'bg-[#DCFCE7] text-[#15803D]' :
+                                camp.health === 'At risk' ? 'bg-[#FFEDD5] text-[#C2410C]' :
+                                'bg-[#FEE2E2] text-[#B91C1C]'
                               }`}>
                                 {camp.health || 'On track'}
                               </span>
                             </td>
                             <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-[#14151A] dark:text-slate-200">{campTasks.length}</td>
-                            <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-[#16A34A]">{campPub}</td>
-                            <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-[#DC2626]">{campOverdue}</td>
+                            <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-[#15803D]">{campPub}</td>
+                            <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-[#B91C1C]">{campOverdue}</td>
                             <td className="px-5 py-3.5 text-right">
                               <button
                                 type="button"
@@ -791,7 +791,7 @@ export function ReportsPage() {
                 </h3>
                 <div className="flex-1 min-h-0">
                   {channelChartData.length === 0 ? (
-                    <div className="h-full flex items-center justify-center text-xs text-[#949BA8]">No channels registered.</div>
+                    <div className="h-full flex items-center justify-center text-xs text-[#667085]">No channels registered.</div>
                   ) : (
                     <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 480, height: 240 }}>
                       <BarChart data={channelChartData} margin={{ bottom: 10 }}>
@@ -840,15 +840,15 @@ export function ReportsPage() {
                       </div>
                       <div className="grid grid-cols-3 gap-2 text-center">
                         <div className="p-2 rounded-xl bg-[#F8F9FB] dark:bg-slate-800/60">
-                          <p className="text-[10px] font-semibold text-[#949BA8] uppercase">Total</p>
+                          <p className="text-[10px] font-semibold text-[#667085] uppercase">Total</p>
                           <p className="text-[15px] font-bold text-[#14151A] dark:text-white tabular-nums">{chTasks.length}</p>
                         </div>
                         <div className="p-2 rounded-xl bg-[#F8F9FB] dark:bg-slate-800/60">
-                          <p className="text-[10px] font-semibold text-[#949BA8] uppercase">Published</p>
-                          <p className="text-[15px] font-bold text-[#16A34A] tabular-nums">{chPub}</p>
+                          <p className="text-[10px] font-semibold text-[#667085] uppercase">Published</p>
+                          <p className="text-[15px] font-bold text-[#15803D] tabular-nums">{chPub}</p>
                         </div>
                         <div className="p-2 rounded-xl bg-[#F8F9FB] dark:bg-slate-800/60">
-                          <p className="text-[10px] font-semibold text-[#949BA8] uppercase">Review</p>
+                          <p className="text-[10px] font-semibold text-[#667085] uppercase">Review</p>
                           <p className="text-[15px] font-bold text-[#F59E0B] tabular-nums">{chPending}</p>
                         </div>
                       </div>
@@ -909,7 +909,7 @@ export function ReportsPage() {
                   <p className="text-[20px] font-bold text-[#14151A] dark:text-white mt-1.5 tabular-nums">
                     {card.val}
                   </p>
-                  <p className="text-[11px] text-[#949BA8] mt-0.5 truncate">{card.sub}</p>
+                  <p className="text-[11px] text-[#667085] mt-0.5 truncate">{card.sub}</p>
                 </div>
               ))}
             </div>
@@ -940,7 +940,7 @@ export function ReportsPage() {
                       ))}
                     </Pie>
                     <Tooltip contentStyle={{ fontSize: '11px', borderRadius: '8px' }} />
-                    <Legend layout="horizontal" align="center" verticalAlign="bottom" wrapperStyle={{ fontSize: '10px' }} />
+                    <Legend layout="horizontal" align="center" verticalAlign="bottom" wrapperStyle={{ fontSize: '10px' }} formatter={(value) => <span className="text-[#14151A] dark:text-slate-200">{value}</span>} />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
@@ -953,7 +953,7 @@ export function ReportsPage() {
               </h3>
               <div className="flex-1 min-h-0">
                 {channelChartData.length === 0 ? (
-                  <div className="h-full flex items-center justify-center text-xs text-[#949BA8]">No channels registered.</div>
+                  <div className="h-full flex items-center justify-center text-xs text-[#667085]">No channels registered.</div>
                 ) : (
                   <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 320, height: 240 }}>
                     <BarChart data={channelChartData} margin={{ bottom: 10 }}>
@@ -1061,7 +1061,7 @@ export function ReportsPage() {
                 </div>
                 <div className="flex-1 overflow-auto">
                   {tablesData.published.length === 0 ? (
-                    <div className="h-full flex items-center justify-center text-xs text-[#949BA8]">No published content yet.</div>
+                    <div className="h-full flex items-center justify-center text-xs text-[#667085]">No published content yet.</div>
                   ) : (
                     <table className="w-full text-left text-xs min-w-[320px]">
                       <tbody>
@@ -1085,7 +1085,7 @@ export function ReportsPage() {
                 </div>
                 <div className="flex-1 overflow-auto">
                   {tablesData.pending.length === 0 ? (
-                    <div className="h-full flex items-center justify-center text-xs text-[#949BA8]">No pending reviews.</div>
+                    <div className="h-full flex items-center justify-center text-xs text-[#667085]">No pending reviews.</div>
                   ) : (
                     <table className="w-full text-left text-xs min-w-[320px]">
                       <tbody>
@@ -1109,7 +1109,7 @@ export function ReportsPage() {
                 </div>
                 <div className="flex-1 overflow-auto">
                   {tablesData.overdueRevisions.length === 0 ? (
-                    <div className="h-full flex items-center justify-center text-xs text-[#949BA8]">No overdue or revision tasks.</div>
+                    <div className="h-full flex items-center justify-center text-xs text-[#667085]">No overdue or revision tasks.</div>
                   ) : (
                     <table className="w-full text-left text-xs min-w-[320px]">
                       <tbody>
@@ -1118,7 +1118,7 @@ export function ReportsPage() {
                             <td className="p-3 font-semibold text-[#14151A] dark:text-slate-200 truncate max-w-[150px]">{t.title}</td>
                             <td className="p-3">
                               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                t.approval_status === 'Needs Revision' ? 'bg-[#FFEDD5] text-[#EA580C]' : 'bg-[#FEE2E2] text-[#DC2626]'
+                                t.approval_status === 'Needs Revision' ? 'bg-[#FFEDD5] text-[#C2410C]' : 'bg-[#FEE2E2] text-[#B91C1C]'
                               }`}>
                                 {t.approval_status === 'Needs Revision' ? 'Revision' : 'Overdue'}
                               </span>
