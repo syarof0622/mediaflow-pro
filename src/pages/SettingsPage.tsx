@@ -1733,7 +1733,7 @@ export function SettingsPage() {
             {activeTab === 'integrations' && (
               <div className="animate-in fade-in w-full space-y-4">
                 <McpAccessPanel />
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
                   {integrations && Object.entries(integrations).map(([key, data]: [string, any]) => {
                     const isConnected = data.status === 'Connected' || data.status === 'Configured';
                     const iconBoxClass =
@@ -1744,7 +1744,7 @@ export function SettingsPage() {
                               'bg-[#EFF6FF] text-[#1D4ED8]';
 
                     return (
-                      <div key={key} className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-3.5">
+                      <div key={key} className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col gap-3.5">
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
                             <div className={`w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0 ${iconBoxClass}`}>
