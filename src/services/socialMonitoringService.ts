@@ -421,6 +421,38 @@ export const socialMonitoringService = {
     }
   },
 
+  /**
+   * One page of published posts, filtered and counted in the database. Returns null when the server
+   * cannot page (demo mode, tables not ready): the caller then slices the overview data it already has.
+   */
+  async listPosts(
+    workspaceId: string,
+    params: {
+      page: number;
+      pageSize: number;
+      platform: string;
+      format: string;
+      since?: string;
+      q?: string;
+      campaignIds?: string[];
+    },
+  ): Promise<{ rows: SocialPostMetric[]; total: number } | null> {
+    if (!isSupabaseConfigured) return null;
+    const res = await callSocialEndpoint({
+      action: 'list_posts',
+      workspace_id: workspaceId,
+      page: params.page,
+      page_size: params.pageSize,
+      platform: params.platform,
+      format: params.format,
+      since: params.since || '',
+      q: params.q || '',
+      campaign_ids: params.campaignIds || [],
+    });
+    if (res.fallback) return null;
+    return { rows: (res.rows || []) as SocialPostMetric[], total: Number(res.total) || 0 };
+  },
+
   async getOverview(workspaceId: string, opts?: { force?: boolean }): Promise<SocialMonitoringOverview> {
     if (!isSupabaseConfigured) return DEMO_OVERVIEW;
     if (!opts?.force) {

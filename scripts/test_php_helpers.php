@@ -7,6 +7,7 @@ declare(strict_types=1);
  */
 
 require __DIR__ . '/../api/_auth-helper.php';
+require __DIR__ . '/../api/_social-sync-engine.php';
 
 $failures = 0;
 $check = static function (string $name, $expected, $actual) use (&$failures): void {
@@ -49,6 +50,35 @@ $check('cache subdirectory is created', true, is_dir($dir));
 $htaccess = (string) @file_get_contents(dirname(__DIR__) . '/cache/.htaccess');
 $check('cache root denies web access', true, str_contains($htaccess, 'Require all denied') || str_contains($htaccess, 'Deny from all'));
 @rmdir($dir);
+
+// --- social posts paging query (only the opened page is fetched) ---
+$ws = '07b37719-6601-44e3-9819-490ad2f26903';
+$parse = static function (string $query): array { parse_str($query, $out); return $out; };
+$q1 = mfp_social_posts_query($ws, []);
+$p1 = $parse($q1['query']);
+$check('default page is 10 rows from offset 0', ['10', '0'], [$p1['limit'], $p1['offset']]);
+$check('query is scoped to the workspace', 'eq.' . $ws, $p1['workspace_id']);
+$check('newest posts first, stable order', 'published_at.desc.nullslast,id.asc', $p1['order']);
+$p3 = $parse(mfp_social_posts_query($ws, ['page' => 3, 'page_size' => 25])['query']);
+$check('page 3 of 25 starts at offset 50', ['25', '50'], [$p3['limit'], $p3['offset']]);
+$check('page size is capped at 200', '200', $parse(mfp_social_posts_query($ws, ['page_size' => 99999])['query'])['limit']);
+$check('page below 1 becomes page 1', '0', $parse(mfp_social_posts_query($ws, ['page' => -4])['query'])['offset']);
+$check('website maps to the umami db platform', 'eq.umami', $parse(mfp_social_posts_query($ws, ['platform' => 'website'])['query'])['platform']);
+$check('unknown platform is ignored', false, isset($parse(mfp_social_posts_query($ws, ['platform' => 'x;drop'])['query'])['platform']));
+$check('format "all" adds no filter', false, isset($parse(mfp_social_posts_query($ws, ['format' => 'all'])['query'])['format']));
+$check('format filter is a case-insensitive exact match', 'ilike.Video', $parse(mfp_social_posts_query($ws, ['format' => 'Video'])['query'])['format']);
+$evil = mfp_social_posts_query($ws, ['q' => 'x),workspace_id.eq.other,(a', 'campaign_ids' => [
+    '11111111-1111-4111-8111-111111111111', 'not-a-uuid', "1' or '1'='1",
+]]);
+$orVal = $parse($evil['query'])['or'];
+$segments = explode(',', substr($orVal, 1, -1));
+$check('search cannot add conditions (every condition is one of ours)', true, count($segments) === 3 && !array_filter(
+    $segments,
+    static fn(string $c): bool => !preg_match('/^(title\.ilike\.\*|format\.ilike\.\*|campaign_id\.in\.\()/', $c)
+));
+$check('search keeps its workspace scope', 'eq.' . $ws, $parse($evil['query'])['workspace_id']);
+$check('only valid campaign UUIDs are used', true, str_contains($orVal, '11111111-1111-4111-8111-111111111111') && !str_contains($orVal, 'not-a-uuid') && !str_contains($orVal, "1'"));
+$check('date filter keeps posts without a date', true, str_contains($parse(mfp_social_posts_query($ws, ['since' => '2026-11-01T00:00:00Z'])['query'])['or'], 'published_at.is.null'));
 
 if ($failures > 0) {
     echo "\n{$failures} PHP helper test(s) failed.\n";

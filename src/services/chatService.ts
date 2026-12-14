@@ -536,14 +536,23 @@ export const chatService = {
     }
   },
 
-  listMessages: async (channelId: string): Promise<ChatMessage[]> => {
+  /**
+   * Newest messages first from the database, returned oldest -> newest.
+   * `before` (a created_at value) pages backwards: only messages older than it are returned.
+   */
+  listMessages: async (
+    channelId: string,
+    options: { limit?: number; before?: string | null } = {},
+  ): Promise<ChatMessage[]> => {
     if (!isSupabaseConfigured || !supabase) return [];
-    const { data, error } = await supabase
+    let query = supabase
       .from('chat_messages')
       .select('*, sender:sender_id(id, full_name, email, avatar_url), chat_message_reactions(*, profile:user_id(id, full_name))')
-      .eq('channel_id', channelId)
+      .eq('channel_id', channelId);
+    if (options.before) query = query.lt('created_at', options.before);
+    const { data, error } = await query
       .order('created_at', { ascending: false })
-      .limit(120);
+      .limit(options.limit ?? 120);
 
     if (error) {
       console.error('Error fetching chat messages:', error);

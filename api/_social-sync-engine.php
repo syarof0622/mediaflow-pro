@@ -54,6 +54,63 @@ function mfp_social_normalize_state_platforms(array $state): array {
     return $state;
 }
 
+/**
+ * Builds the PostgREST query string for ONE page of social_post_metrics (pure: no I/O).
+ * Only the page the user opened is fetched; filters are applied in the database.
+ * Every client value is whitelisted or percent-encoded, so nothing can alter the query structure.
+ *
+ * Request keys: page, page_size (1-200), platform, format, since (ISO date), q, campaign_ids[] (UUIDs).
+ */
+function mfp_social_posts_query(string $workspaceId, array $req): array {
+    $pageSize = max(1, min(200, (int) ($req['page_size'] ?? 10)));
+    $page = max(1, min(100000, (int) ($req['page'] ?? 1)));
+    $offset = ($page - 1) * $pageSize;
+    $uuid = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
+
+    $select = 'id,campaign_id,task_id,platform,post_url,title,format,published_at,views,reach,likes,comments,shares,saves,clicks,engagement_rate,source';
+    $q = ['select=' . $select, 'workspace_id=eq.' . rawurlencode($workspaceId)];
+
+    $platform = strtolower(trim((string) ($req['platform'] ?? 'all')));
+    if (in_array($platform, ['youtube', 'instagram', 'tiktok', 'website', 'facebook'], true)) {
+        $q[] = 'platform=eq.' . rawurlencode(mfp_social_to_db_platform($platform));
+    }
+
+    $format = trim((string) ($req['format'] ?? 'all'));
+    if ($format !== '' && strtolower($format) !== 'all') {
+        $format = mb_substr($format, 0, 40);
+        if (strtolower($format) === 'post') {
+            $q[] = 'or=' . rawurlencode('(format.is.null,format.ilike.post)');
+        } else {
+            $q[] = 'format=ilike.' . rawurlencode(str_replace(['*', '%', '_'], ['', '', '\\_'], $format));
+        }
+    }
+
+    $since = trim((string) ($req['since'] ?? ''));
+    if ($since !== '' && ($ts = strtotime($since)) !== false) {
+        // posts without a published_at date are kept, same as the dashboard's own date filter
+        $q[] = 'or=' . rawurlencode('(published_at.gte.' . gmdate('Y-m-d\TH:i:s\Z', $ts) . ',published_at.is.null)');
+    }
+
+    $search = trim((string) ($req['q'] ?? ''));
+    if ($search !== '') {
+        $search = trim(preg_replace('/[,()*%\\\\:"\'\x00-\x1f]+/u', ' ', mb_substr($search, 0, 80)) ?? '');
+        if ($search !== '') {
+            $conds = ['title.ilike.*' . $search . '*', 'format.ilike.*' . $search . '*'];
+            $ids = [];
+            foreach ((array) ($req['campaign_ids'] ?? []) as $cid) {
+                if (is_string($cid) && preg_match($uuid, $cid) && count($ids) < 25) $ids[] = strtolower($cid);
+            }
+            if ($ids) $conds[] = 'campaign_id.in.(' . implode(',', $ids) . ')';
+            $q[] = 'or=' . rawurlencode('(' . implode(',', $conds) . ')');
+        }
+    }
+
+    $q[] = 'order=published_at.desc.nullslast,id.asc';
+    $q[] = 'limit=' . $pageSize;
+    $q[] = 'offset=' . $offset;
+    return ['query' => implode('&', $q), 'page' => $page, 'page_size' => $pageSize];
+}
+
 function mfp_social_site_token(string $workspaceId, string $serviceKey = ''): string {
     $secret = $serviceKey !== '' ? $serviceKey : __DIR__;
     return 'mfp_' . substr(hash_hmac('sha256', strtolower($workspaceId), $secret), 0, 24);

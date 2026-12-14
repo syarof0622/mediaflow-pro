@@ -11,6 +11,8 @@ interface SocialAttributionTabProps {
   filteredCount: number;
   linkedCount: number;
   attributionCount: number;
+  /** A page is being fetched from the server. */
+  isPageLoading?: boolean;
   displayedMetrics: SocialPostMetric[];
   campaignMap: Map<string, Project>;
   uniqueFormats: string[];
@@ -37,6 +39,7 @@ export const SocialAttributionTab = React.memo(function SocialAttributionTab({
   filteredCount,
   linkedCount,
   attributionCount,
+  isPageLoading = false,
   displayedMetrics,
   campaignMap,
   uniqueFormats,
@@ -162,7 +165,9 @@ export const SocialAttributionTab = React.memo(function SocialAttributionTab({
             </div>
           </div>
 
-          <PostMetricsTable rows={displayedMetrics} campaignMap={campaignMap} onOpenTask={onOpenTask} />
+          <div aria-busy={isPageLoading} className={`transition-opacity duration-150 ${isPageLoading ? 'opacity-60' : ''}`}>
+            <PostMetricsTable rows={displayedMetrics} campaignMap={campaignMap} onOpenTask={onOpenTask} />
+          </div>
           <PaginationBar
             totalItems={attributionCount}
             currentPage={postPage}
