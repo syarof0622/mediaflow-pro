@@ -416,13 +416,13 @@ RULES:
               <>
                 {activeTab === 'faq' && (
                   <div className="hidden sm:block relative w-60">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#949BA8]" size={14} />
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#667085]" size={14} />
                     <input
                       type="text"
                       placeholder="Search documentation..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      className="w-full h-[34px] pl-8.5 pr-3 bg-[#F4F5F7] dark:bg-slate-900 text-[12.5px] text-[#14151A] dark:text-white placeholder-[#949BA8] rounded-[8px] border border-[#EAECEF] dark:border-slate-800 focus:border-[#7C6AF2] outline-none transition-colors"
+                      className="w-full h-[34px] pl-8.5 pr-3 bg-[#F4F5F7] dark:bg-slate-900 text-[12.5px] text-[#14151A] dark:text-white placeholder-[#667085] rounded-[8px] border border-[#EAECEF] dark:border-slate-800 focus:border-[#7C6AF2] outline-none transition-colors"
                     />
                   </div>
                 )}
@@ -507,13 +507,13 @@ RULES:
           {/* Mobile Search Bar on FAQ Tab */}
           {activeTab === 'faq' && (
             <div className="sm:hidden relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#949BA8]" size={15} />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#667085]" size={15} />
               <input
                 type="text"
                 placeholder="Search guides, errors, or FAQs..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full min-h-10 pl-9 pr-4 py-2 bg-white dark:bg-slate-900 text-[13px] text-[#14151A] dark:text-white placeholder-[#949BA8] rounded-[10px] border border-[#EAECEF] dark:border-slate-800 focus:border-[#7C6AF2] outline-none"
+                className="w-full min-h-10 pl-9 pr-4 py-2 bg-white dark:bg-slate-900 text-[13px] text-[#14151A] dark:text-white placeholder-[#667085] rounded-[10px] border border-[#EAECEF] dark:border-slate-800 focus:border-[#7C6AF2] outline-none"
               />
             </div>
           )}
@@ -568,7 +568,7 @@ RULES:
               {/* Individual Bordered FAQ Accordions matching JWEPo */}
               {filteredFaqs.length === 0 ? (
                 <div className="p-8 text-center bg-white dark:bg-slate-900 border border-dashed border-[#D4D6DC] dark:border-slate-800 rounded-[12px] text-[#666D7C]">
-                  <AlertTriangle className="mx-auto mb-2 text-[#949BA8]" size={26} />
+                  <AlertTriangle className="mx-auto mb-2 text-[#667085]" size={26} />
                   <p className="font-semibold text-[13.5px] text-[#14151A] dark:text-white">No FAQ solutions match your search.</p>
                   <button
                     type="button"
@@ -603,9 +603,9 @@ RULES:
                               {faq.category}
                             </span>
                             {isOpen ? (
-                              <ChevronUp size={15} className="text-[#949BA8]" />
+                              <ChevronUp size={15} className="text-[#667085]" />
                             ) : (
-                              <ChevronDown size={15} className="text-[#949BA8]" />
+                              <ChevronDown size={15} className="text-[#667085]" />
                             )}
                           </div>
                         </button>
@@ -677,7 +677,7 @@ RULES:
                     <RotateCcw size={12} />
                     Reset
                   </button>
-                  <HelpCircle size={16} className="text-[#949BA8]" />
+                  <HelpCircle size={16} className="text-[#667085]" />
                 </div>
               </div>
 
@@ -698,7 +698,7 @@ RULES:
                       )}
                       <span
                         className={`text-[10.5px] block mt-1.5 text-right ${
-                          msg.sender === 'user' ? 'text-white/65' : 'text-[#949BA8]'
+                          msg.sender === 'user' ? 'text-white/65' : 'text-[#667085]'
                         }`}
                       >
                         {msg.time}
@@ -775,7 +775,7 @@ RULES:
                     Your support ticket has been registered in our queue. Our technical team will follow up via email.
                   </p>
                   <div className="bg-[#FAFAFB] dark:bg-slate-800 px-5 py-3 rounded-[10px] border border-[#EAECEF] dark:border-slate-700 inline-block mb-6">
-                    <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#949BA8] block mb-0.5">
+                    <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#667085] block mb-0.5">
                       Ticket Reference Code
                     </span>
                     <span className="font-mono text-[15px] font-bold text-[#14151A] dark:text-white">
@@ -808,7 +808,7 @@ RULES:
                           Full Name
                         </label>
                         <div className="relative">
-                          <User className="absolute left-3 top-1/2 -translate-y-1/2 text-[#949BA8]" size={15} />
+                          <User className="absolute left-3 top-1/2 -translate-y-1/2 text-[#667085]" size={15} />
                           <input
                             type="text"
                             required
@@ -825,7 +825,7 @@ RULES:
                           Email Address
                         </label>
                         <div className="relative">
-                          <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-[#949BA8]" size={15} />
+                          <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-[#667085]" size={15} />
                           <input
                             type="email"
                             required
@@ -944,7 +944,7 @@ RULES:
                 <HelpCenterTicketsSkeleton />
               ) : myTickets.length === 0 ? (
                 <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-[14px] p-12 text-center">
-                  <div className="w-12 h-12 bg-[#F4F5F7] dark:bg-slate-800 text-[#949BA8] rounded-[12px] flex items-center justify-center mx-auto mb-3">
+                  <div className="w-12 h-12 bg-[#F4F5F7] dark:bg-slate-800 text-[#667085] rounded-[12px] flex items-center justify-center mx-auto mb-3">
                     <MessageSquare size={22} />
                   </div>
                   <h4 className="font-bold text-[#14151A] dark:text-white text-[15px] mb-1">No tickets yet</h4>
@@ -995,7 +995,7 @@ RULES:
                               {statusLabel}
                             </span>
                           </div>
-                          <span className="text-[11.5px] text-[#949BA8]">
+                          <span className="text-[11.5px] text-[#667085]">
                             {ticket.category} •{' '}
                             {new Date(ticket.created_at).toLocaleDateString('en-US', {
                               day: 'numeric',

@@ -177,7 +177,8 @@ test.describe('Cross-Page E2E Regression Suite', () => {
     await expect(page.getByText(/sebaiknya kita mulai dari mana\?/i)).toBeVisible({ timeout: 15_000 });
 
     // The page title/subtitle duplicate the top bar on phones and are hidden; tabs stay reachable.
-    await expect(page.getByText(/Draft, preview, and publish structured campaign plans/i)).toBeHidden();
+    const duplicateSubtitle = await page.getByText(/Draft, preview, and publish structured campaign plans/i).boundingBox();
+    expect(duplicateSubtitle?.width ?? 0, 'page subtitle should only exist for screen readers on phones').toBeLessThanOrEqual(2);
     const tabs = page.getByRole('button', { name: /^Runs \(/ });
     await expect(tabs).toBeVisible();
     const tabBox = await tabs.boundingBox();
@@ -204,7 +205,7 @@ test.describe('Cross-Page E2E Regression Suite', () => {
   test('AI Assistant defaults to Chat Assistant and switches smoothly to Campaign Builder', async ({ page }) => {
     await page.goto('/ai', { waitUntil: 'domcontentloaded' });
     await expect(page.getByText(/sebaiknya kita mulai dari mana\?/i)).toBeVisible({ timeout: 15_000 });
-    const composerInput = page.getByPlaceholder(/Tanyakan apa saja/i);
+    const composerInput = page.getByPlaceholder(/Tanya apa saja/i);
     await expect(composerInput).toBeVisible();
     await composerInput.fill('DJha\njkbda\n\ndooheuna\n\njkhd');
     const expandedHeight = await composerInput.evaluate((el) => el.getBoundingClientRect().height);
@@ -279,7 +280,7 @@ test.describe('Cross-Page E2E Regression Suite', () => {
     await page.getByRole('button', { name: 'Campaign Builder' }).click();
     await expect(page.getByRole('button', { name: 'Chat Assistant' })).toBeVisible();
     await page.getByRole('button', { name: 'Chat Assistant' }).click();
-    await expect(page.getByPlaceholder(/Tanyakan apa saja/i)).toBeVisible();
+    await expect(page.getByPlaceholder(/Tanya apa saja/i)).toBeVisible();
   });
 
   test('Media Reports supports PDF/Excel export choices, monthly period & user filter', async ({ page }) => {

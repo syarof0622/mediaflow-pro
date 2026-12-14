@@ -386,7 +386,7 @@ export function ReportExportModal({
             {directoryMembers.length > 0 && (
               <>
                 <div className="relative">
-                  <Search size={13} className="text-[#949BA8] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search size={13} className="text-[#667085] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={userSearch}

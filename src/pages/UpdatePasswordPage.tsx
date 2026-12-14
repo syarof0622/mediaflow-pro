@@ -83,7 +83,7 @@ export function UpdatePasswordPage() {
 
           <form className="space-y-4" onSubmit={handleUpdatePassword}>
             {error && (
-              <div className="bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] px-4 py-2.5 rounded-[9px] text-[12.5px] font-medium text-center">
+              <div className="bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] px-4 py-2.5 rounded-[9px] text-[12.5px] font-medium text-center">
                 {error}
               </div>
             )}
@@ -96,7 +96,7 @@ export function UpdatePasswordPage() {
             <div>
               <label className="block text-[12px] font-semibold text-[#14151A] mb-1.5">New Password</label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#949BA8]">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#667085]">
                   <KeyRound size={16} />
                 </div>
                 <input
@@ -104,7 +104,7 @@ export function UpdatePasswordPage() {
                   required
                   value={password}
                   onChange={e => setPassword(e.target.value)}
-                  className="block w-full h-[40px] pl-9 pr-3 border border-[#EAECEF] bg-[#F4F5F7] rounded-[9px] text-[#14151A] placeholder-[#949BA8] focus:border-[#7C6AF2] focus:bg-white focus:outline-none text-[13px]"
+                  className="block w-full h-[40px] pl-9 pr-3 border border-[#EAECEF] dark:border-slate-600 bg-[#F4F5F7] dark:bg-slate-800 rounded-[9px] text-[#14151A] dark:text-white placeholder-[#667085] focus:border-[#7C6AF2] focus:bg-white focus:outline-none text-[13px]"
                   placeholder="••••••••"
                 />
               </div>
@@ -113,7 +113,7 @@ export function UpdatePasswordPage() {
             <div>
               <label className="block text-[12px] font-semibold text-[#14151A] mb-1.5">Confirm New Password</label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#949BA8]">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#667085]">
                   <KeyRound size={16} />
                 </div>
                 <input
@@ -121,7 +121,7 @@ export function UpdatePasswordPage() {
                   required
                   value={confirmPassword}
                   onChange={e => setConfirmPassword(e.target.value)}
-                  className="block w-full h-[40px] pl-9 pr-3 border border-[#EAECEF] bg-[#F4F5F7] rounded-[9px] text-[#14151A] placeholder-[#949BA8] focus:border-[#7C6AF2] focus:bg-white focus:outline-none text-[13px]"
+                  className="block w-full h-[40px] pl-9 pr-3 border border-[#EAECEF] dark:border-slate-600 bg-[#F4F5F7] dark:bg-slate-800 rounded-[9px] text-[#14151A] dark:text-white placeholder-[#667085] focus:border-[#7C6AF2] focus:bg-white focus:outline-none text-[13px]"
                   placeholder="••••••••"
                 />
               </div>

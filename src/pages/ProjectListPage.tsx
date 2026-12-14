@@ -1,3 +1,4 @@
+import { readableOn } from '../lib/accentTheme';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useDemoStore } from '../store/demoStore';
@@ -235,7 +236,7 @@ export function ProjectListPage() {
             <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto shrink-0">
               <div className="flex items-center -space-x-2">
                 {workspaceUsers.slice(0, 4).map((member, idx) => {
-                  const tints = ['bg-[#E0E7FF] text-[#7C6AF2]', 'bg-[#FCE7F3] text-[#DB2777]', 'bg-[#FEF3C7] text-[#D97706]', 'bg-[#DCFCE7] text-[#16A34A]'];
+                  const tints = ['bg-[#F4F1FE] dark:bg-slate-800 text-[#7C6AF2]', 'bg-[#FCE7F3] text-[#DB2777]', 'bg-[#FEF3C7] text-[#B45309]', 'bg-[#DCFCE7] text-[#15803D]'];
                   return (
                     <div
                       key={member.id}
@@ -402,13 +403,13 @@ export function ProjectListPage() {
                 ))}
               </div>
               <div className="relative w-full sm:w-64">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#949BA8]" />
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#667085]" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
                   placeholder="Search campaigns..."
-                  className="w-full min-h-9 pl-8 pr-3 py-1 bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-lg text-[12.5px] text-[#14151A] dark:text-white placeholder:text-[#949BA8] outline-none focus:border-[#7C6AF2]"
+                  className="w-full min-h-9 pl-8 pr-3 py-1 bg-white dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-lg text-[12.5px] text-[#14151A] dark:text-white placeholder:text-[#667085] outline-none focus:border-[#7C6AF2]"
                 />
               </div>
             </div>
@@ -477,7 +478,7 @@ export function ProjectListPage() {
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
                             {task.due_date && (
-                              <span className="text-[11px] text-[#949BA8] dark:text-slate-400">
+                              <span className="text-[11px] text-[#667085] dark:text-slate-400">
                                 {new Date(task.due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                               </span>
                             )}
@@ -495,7 +496,7 @@ export function ProjectListPage() {
           )}
 
           {error ? (
-            <div className="bg-[#FEE2E2] text-[#DC2626] p-4 rounded-xl flex items-center gap-3">
+            <div className="bg-[#FEE2E2] text-[#B91C1C] p-4 rounded-xl flex items-center gap-3">
               <AlertCircle size={20} />
               <p className="font-medium">{error}</p>
               <button type="button" onClick={fetchCampaigns} className="ml-auto underline text-sm hover:opacity-80">Retry</button>
@@ -544,7 +545,7 @@ export function ProjectListPage() {
                             className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 hover:border-[#D5D9E2] cursor-pointer space-y-2"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-[11px] font-semibold text-[#949BA8]">{campaign.status}</span>
+                              <span className="text-[11px] font-semibold text-[#667085]">{campaign.status}</span>
                               <span className="text-[11px] font-semibold text-[#14151A] dark:text-slate-200 tabular-nums">{campaign.progress || 0}%</span>
                             </div>
                             <p className="text-[13.5px] font-semibold text-[#14151A] dark:text-white">{campaign.name}</p>
@@ -662,13 +663,13 @@ export function ProjectListPage() {
                                           ? 'bg-[#7C6AF2] text-white'
                                           : isCurrentMonth
                                             ? 'text-[#14151A] dark:text-slate-200'
-                                            : 'text-[#949BA8]/60 dark:text-slate-600'
+                                            : 'text-[#667085]/60 dark:text-slate-600'
                                       }`}
                                     >
                                       {cellDate.getDate()}
                                     </span>
                                     {dayCampaigns.length > 0 && (
-                                      <span className="text-[10px] font-semibold text-[#949BA8] hidden sm:inline">
+                                      <span className="text-[10px] font-semibold text-[#667085] hidden sm:inline">
                                         {dayCampaigns.length}
                                       </span>
                                     )}
@@ -908,20 +909,20 @@ export function ProjectListPage() {
                         <div className="flex items-center gap-2 min-w-0">
                           <div
                             className="w-8 h-8 rounded-lg flex items-center justify-center text-white font-bold text-xs shrink-0"
-                            style={{ backgroundColor: campaign.color || '#7C6AF2' }}
+                            style={{ backgroundColor: campaign.color || '#7C6AF2', color: readableOn(campaign.color || '#7C6AF2') }}
                           >
                             {campaign.name.charAt(0).toUpperCase()}
                           </div>
-                          <span className="text-[11px] font-semibold text-[#949BA8] tracking-wide">
+                          <span className="text-[11px] font-semibold text-[#667085] tracking-wide">
                             CMP-{String(idx + 1).padStart(2, '0')}
                           </span>
                         </div>
 
                         <div className="flex items-center gap-1 shrink-0">
                           <span className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold flex items-center gap-1 ${
-                            campaign.health === 'On track' ? 'bg-[#DCFCE7] text-[#16A34A] dark:bg-emerald-950/60' :
-                            campaign.health === 'At risk' ? 'bg-[#FFEDD5] text-[#EA580C] dark:bg-amber-950/60' :
-                            'bg-[#FEE2E2] text-[#DC2626] dark:bg-rose-950/60'
+                            campaign.health === 'On track' ? 'bg-[#DCFCE7] text-[#15803D] dark:bg-emerald-950/60' :
+                            campaign.health === 'At risk' ? 'bg-[#FFEDD5] text-[#C2410C] dark:bg-amber-950/60' :
+                            'bg-[#FEE2E2] text-[#B91C1C] dark:bg-rose-950/60'
                           }`}>
                             <Flag size={10} />
                             {campaign.health}
@@ -929,14 +930,14 @@ export function ProjectListPage() {
                           <div className="flex gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity ml-0.5">
                             <button type="button"
                               onClick={(e) => openEditModal(e, campaign)}
-                              className="w-7 h-7 flex items-center justify-center text-[#949BA8] hover:text-[#14151A] hover:bg-[#F4F5F7] rounded-md"
+                              className="w-7 h-7 flex items-center justify-center text-[#667085] hover:text-[#14151A] hover:bg-[#F4F5F7] rounded-md"
                               aria-label={`Edit ${campaign.name}`}
                             >
                               <Edit2 size={12} />
                             </button>
                             <button type="button"
                               onClick={(e) => handleDelete(e, campaign.id)}
-                              className="w-7 h-7 flex items-center justify-center text-[#949BA8] hover:text-[#DC2626] hover:bg-[#FEE2E2] rounded-md"
+                              className="w-7 h-7 flex items-center justify-center text-[#667085] hover:text-[#DC2626] hover:bg-[#FEE2E2] rounded-md"
                               aria-label={`Delete ${campaign.name}`}
                             >
                               <Trash2 size={12} />
@@ -963,7 +964,7 @@ export function ProjectListPage() {
                           </span>
                         </div>
                         {campaign.due_date && (
-                          <span className="text-[11px] text-[#949BA8] flex items-center gap-1 shrink-0">
+                          <span className="text-[11px] text-[#667085] flex items-center gap-1 shrink-0">
                             <Calendar size={11} />
                             {new Date(campaign.due_date).toLocaleDateString()}
                           </span>
@@ -984,7 +985,7 @@ export function ProjectListPage() {
                           {(workspaceUsers.length > 0 ? workspaceUsers.slice(0, 2) : [{ id: '1', full_name: profile?.full_name || 'MF' } as UserProfile]).map((m, mIdx) => (
                             <div
                               key={m.id}
-                              className="w-5 h-5 rounded-full border border-white dark:border-slate-900 bg-[#E0E7FF] text-[#7C6AF2] flex items-center justify-center text-[8px] font-bold overflow-hidden"
+                              className="w-5 h-5 rounded-full border border-white dark:border-slate-900 bg-[#F4F1FE] dark:bg-slate-800 text-[#7C6AF2] flex items-center justify-center text-[8px] font-bold overflow-hidden"
                               style={{ zIndex: 10 - mIdx }}
                             >
                               {m.avatar_url ? (
@@ -996,7 +997,7 @@ export function ProjectListPage() {
                           ))}
                         </div>
                         <div className="flex items-center gap-2.5 tabular-nums">
-                          <span className="flex items-center gap-1 text-[#949BA8]">
+                          <span className="flex items-center gap-1 text-[#667085]">
                             <MessageSquare size={11} />
                             {campComments || campTasks.length}
                           </span>

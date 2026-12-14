@@ -384,7 +384,7 @@ export function WorkspaceAdminPage() {
     return (
       <div className="p-4 sm:p-8 w-full h-full min-h-[calc(100dvh-64px)] flex flex-col items-center justify-center">
         <div className="max-w-md w-full bg-white dark:bg-slate-900 rounded-[16px] p-8 text-center border border-[#EAECEF] dark:border-slate-800">
-          <div className="w-12 h-12 bg-[#FEE2E2] text-[#DC2626] rounded-[12px] flex items-center justify-center mx-auto mb-4">
+          <div className="w-12 h-12 bg-[#FEE2E2] text-[#B91C1C] rounded-[12px] flex items-center justify-center mx-auto mb-4">
             <ShieldAlert size={24} />
           </div>
           <h2 className="text-[18px] font-bold text-[#14151A] dark:text-white mb-2">Access Denied</h2>
@@ -406,7 +406,7 @@ export function WorkspaceAdminPage() {
   if (error) {
     return (
       <div className="h-full flex flex-col items-center justify-center bg-white dark:bg-slate-950 p-6 text-center min-h-[500px]">
-        <ShieldAlert className="w-10 h-10 text-[#DC2626] mb-3" />
+        <ShieldAlert className="w-10 h-10 text-[#B91C1C] mb-3" />
         <h3 className="text-[16px] font-bold text-[#14151A] dark:text-white mb-1.5">Error Loading Data</h3>
         <p className="text-[13px] text-[#666D7C] max-w-sm mb-5">{error}</p>
         <button
@@ -582,13 +582,13 @@ export function WorkspaceAdminPage() {
                   <div className="pt-5 border-t border-[#EAECEF] dark:border-slate-800">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3.5">
                       <h4 className="text-[13.5px] font-bold text-[#14151A] dark:text-white flex items-center gap-2">
-                        <Shield size={15} className="text-[#16A34A]" /> Active Application License
+                        <Shield size={15} className="text-[#15803D]" /> Active Application License
                       </h4>
                       {!isOwnerMode() && (
                         <button
                           type="button"
                           onClick={removeLicense}
-                          className="bg-[#FEE2E2] hover:bg-[#FECACA] text-[#DC2626] px-3 py-1.5 rounded-[8px] text-[12px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
+                          className="bg-[#FEE2E2] hover:bg-[#FECACA] text-[#B91C1C] px-3 py-1.5 rounded-[8px] text-[12px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
                         >
                           <Key size={13} /> Change App License
                         </button>
@@ -777,7 +777,7 @@ export function WorkspaceAdminPage() {
                             <button
                               type="button"
                               onClick={() => setMemberToRemove(member)}
-                              className="p-1.5 rounded-[7px] text-[#949BA8] hover:text-[#DC2626] hover:bg-[#FEE2E2]/50 transition-colors cursor-pointer"
+                              className="p-1.5 rounded-[7px] text-[#667085] hover:text-[#DC2626] hover:bg-[#FEE2E2]/50 transition-colors cursor-pointer"
                               title="Remove Member"
                             >
                               <Trash2 size={14} />
@@ -867,7 +867,7 @@ export function WorkspaceAdminPage() {
                               <p className="text-[12px] font-mono font-semibold text-[#14151A] dark:text-white truncate">
                                 /invite/{inv.token}
                               </p>
-                              <p className="text-[11px] text-[#949BA8] mt-0.5">
+                              <p className="text-[11px] text-[#667085] mt-0.5">
                                 Uses: {inv.use_count || 0}
                                 {inv.max_uses ? ` / ${inv.max_uses}` : ' (Unlimited)'}
                                 {inv.expires_at
@@ -965,7 +965,7 @@ export function WorkspaceAdminPage() {
 
                   {/* Recent Governance Activity Strip */}
                   <div className="bg-[#F8F9FB] dark:bg-slate-800/30 border border-[#EAECEF] dark:border-slate-800 rounded-[10px] px-3.5 py-3 space-y-2">
-                    <p className="text-[10.5px] font-bold tracking-wider uppercase text-[#949BA8]">
+                    <p className="text-[10.5px] font-bold tracking-wider uppercase text-[#667085]">
                       Recent Governance Activity Log
                     </p>
                     {logs.length === 0 ? (
@@ -979,7 +979,7 @@ export function WorkspaceAdminPage() {
                           <span className="text-[12px] font-medium text-[#14151A] dark:text-slate-200 truncate">
                             {log.profiles?.full_name || 'System'} &nbsp;•&nbsp; {log.action}
                           </span>
-                          <span className="text-[11px] text-[#949BA8] shrink-0">
+                          <span className="text-[11px] text-[#667085] shrink-0">
                             {log.created_at ? format(parseISO(log.created_at), 'MMM d • HH:mm') : '-'}
                           </span>
                         </div>
@@ -1015,35 +1015,35 @@ export function WorkspaceAdminPage() {
                             <td className="py-2.5 px-4 font-medium">{row.p}</td>
                             <td className="py-2.5 px-2 text-center">
                               {row.o ? (
-                                <CheckCircle2 size={15} className="text-[#16A34A] mx-auto" />
+                                <CheckCircle2 size={15} className="text-[#15803D] mx-auto" />
                               ) : (
                                 <X size={15} className="text-[#D4D6DC] mx-auto" />
                               )}
                             </td>
                             <td className="py-2.5 px-2 text-center">
                               {row.a ? (
-                                <CheckCircle2 size={15} className="text-[#16A34A] mx-auto" />
+                                <CheckCircle2 size={15} className="text-[#15803D] mx-auto" />
                               ) : (
                                 <X size={15} className="text-[#D4D6DC] mx-auto" />
                               )}
                             </td>
                             <td className="py-2.5 px-2 text-center">
                               {row.e ? (
-                                <CheckCircle2 size={15} className="text-[#16A34A] mx-auto" />
+                                <CheckCircle2 size={15} className="text-[#15803D] mx-auto" />
                               ) : (
                                 <X size={15} className="text-[#D4D6DC] mx-auto" />
                               )}
                             </td>
                             <td className="py-2.5 px-2 text-center">
                               {row.m ? (
-                                <CheckCircle2 size={15} className="text-[#16A34A] mx-auto" />
+                                <CheckCircle2 size={15} className="text-[#15803D] mx-auto" />
                               ) : (
                                 <X size={15} className="text-[#D4D6DC] mx-auto" />
                               )}
                             </td>
                             <td className="py-2.5 px-2 text-center">
                               {row.g ? (
-                                <CheckCircle2 size={15} className="text-[#16A34A] mx-auto" />
+                                <CheckCircle2 size={15} className="text-[#15803D] mx-auto" />
                               ) : (
                                 <X size={15} className="text-[#D4D6DC] mx-auto" />
                               )}
@@ -1120,7 +1120,7 @@ export function WorkspaceAdminPage() {
                             <button
                               type="button"
                               onClick={() => handleDisableInvite(inv.id)}
-                              className="h-[32px] px-3 bg-[#FEE2E2]/60 hover:bg-[#FEE2E2] text-[#DC2626] rounded-[8px] text-[12px] font-semibold transition-colors cursor-pointer"
+                              className="h-[32px] px-3 bg-[#FEE2E2]/60 hover:bg-[#FEE2E2] text-[#B91C1C] rounded-[8px] text-[12px] font-semibold transition-colors cursor-pointer"
                             >
                               Revoke
                             </button>
@@ -1139,7 +1139,7 @@ export function WorkspaceAdminPage() {
                   })}
                   {invites.length === 0 && (
                     <div className="col-span-1 lg:col-span-2 text-center py-12 border border-dashed border-[#D4D6DC] dark:border-slate-800 rounded-[12px] text-[#666D7C]">
-                      <LinkIcon size={28} className="mx-auto mb-2.5 text-[#949BA8]" />
+                      <LinkIcon size={28} className="mx-auto mb-2.5 text-[#667085]" />
                       <p className="font-semibold text-[14px] text-[#14151A] dark:text-white">No active invitations</p>
                       <p className="text-[12.5px] mt-1">Create an invite link to add new members.</p>
                     </div>
@@ -1267,14 +1267,14 @@ export function WorkspaceAdminPage() {
                               </span>
                             </div>
                           </div>
-                          <span className="text-[11.5px] text-[#949BA8] flex items-center gap-1 shrink-0 tabular-nums">
+                          <span className="text-[11.5px] text-[#667085] flex items-center gap-1 shrink-0 tabular-nums">
                             <Clock size={12} /> {log.created_at ? format(parseISO(log.created_at), 'MMM d, HH:mm') : '-'}
                           </span>
                         </div>
                       ))
                     ) : (
                       <div className="text-center py-12 text-[#666D7C]">
-                        <Activity size={28} className="mx-auto mb-2.5 text-[#949BA8]" />
+                        <Activity size={28} className="mx-auto mb-2.5 text-[#667085]" />
                         <p className="font-semibold text-[13.5px] text-[#14151A] dark:text-white">
                           No activity recorded yet.
                         </p>
@@ -1302,7 +1302,7 @@ export function WorkspaceAdminPage() {
 
                         {pageNumbers.map((item, idx) =>
                           item === 'ellipsis' ? (
-                            <span key={`el-${idx}`} className="px-1.5 text-[12px] text-[#949BA8]">
+                            <span key={`el-${idx}`} className="px-1.5 text-[12px] text-[#667085]">
                               …
                             </span>
                           ) : (
@@ -1374,7 +1374,7 @@ export function WorkspaceAdminPage() {
                           className="flex-1 min-w-0 h-[38px] px-3.5 bg-[#F8F9FB] dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-700 rounded-r-[9px] text-[#14151A] dark:text-white outline-none focus:border-[#7C6AF2] text-[13px] font-mono"
                         />
                       </div>
-                      <p className="text-[11.5px] text-[#949BA8] mt-1">URL friendly identifier. Lowercase, no spaces.</p>
+                      <p className="text-[11.5px] text-[#667085] mt-1">URL friendly identifier. Lowercase, no spaces.</p>
                     </div>
 
                     <div>
@@ -1448,7 +1448,7 @@ export function WorkspaceAdminPage() {
                   </form>
 
                   <div className="pt-6 border-t border-[#EAECEF] dark:border-slate-800">
-                    <h4 className="text-[#DC2626] font-bold text-[13.5px] mb-3 flex items-center gap-1.5">
+                    <h4 className="text-[#B91C1C] font-bold text-[13.5px] mb-3 flex items-center gap-1.5">
                       <ShieldAlert size={16} /> Danger Zone
                     </h4>
                     <div className="space-y-3">
@@ -1498,7 +1498,7 @@ export function WorkspaceAdminPage() {
             <button
               type="button"
               onClick={() => setIsCreateInviteOpen(false)}
-              className="absolute top-4 right-4 text-[#949BA8] hover:text-[#14151A] cursor-pointer"
+              className="absolute top-4 right-4 text-[#667085] hover:text-[#14151A] cursor-pointer"
             >
               <X size={18} />
             </button>
@@ -1593,12 +1593,12 @@ export function WorkspaceAdminPage() {
             <button
               type="button"
               onClick={() => setMemberToRemove(null)}
-              className="absolute top-4 right-4 text-[#949BA8] hover:text-[#14151A] cursor-pointer"
+              className="absolute top-4 right-4 text-[#667085] hover:text-[#14151A] cursor-pointer"
             >
               <X size={18} />
             </button>
 
-            <div className="w-12 h-12 bg-[#FEE2E2] text-[#DC2626] rounded-[12px] flex items-center justify-center mx-auto mb-3.5">
+            <div className="w-12 h-12 bg-[#FEE2E2] text-[#B91C1C] rounded-[12px] flex items-center justify-center mx-auto mb-3.5">
               <ShieldAlert size={24} />
             </div>
 

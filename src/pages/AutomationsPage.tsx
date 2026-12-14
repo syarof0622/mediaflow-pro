@@ -374,10 +374,10 @@ export function AutomationsPage() {
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         {[
           { label: 'Total Rules', value: automations.length, color: 'text-[#14151A] dark:text-white' },
-          { label: 'Active', value: activeCount, color: 'text-[#16A34A]' },
+          { label: 'Active', value: activeCount, color: 'text-[#15803D]' },
           { label: 'Disabled', value: disabledCount, color: 'text-[#666D7C]' },
           { label: 'Runs This Week', value: runsThisWeek, color: 'text-[#7C6AF2]' },
-          { label: 'Failed Runs', value: failedRuns, color: failedRuns > 0 ? 'text-[#DC2626]' : 'text-[#16A34A]' },
+          { label: 'Failed Runs', value: failedRuns, color: failedRuns > 0 ? 'text-[#B91C1C]' : 'text-[#15803D]' },
         ].map(card => (
           <StatTile key={card.label} label={card.label} value={card.value} valueClassName={card.color} />
         ))}
@@ -453,7 +453,7 @@ export function AutomationsPage() {
                   <div className="text-[11.5px] text-[#666D7C] flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 flex-1">
                     <span className="font-medium text-[#14151A] dark:text-slate-300 truncate">{getCampaignName(auto.campaign_id)}</span>
                     <span>•</span>
-                    <span className="flex items-center gap-1 text-[#949BA8] shrink-0">
+                    <span className="flex items-center gap-1 text-[#667085] shrink-0">
                       <Clock size={11} />
                       {(auto as any).last_run_at ? format(parseISO((auto as any).last_run_at), 'MMM d, HH:mm') : 'Never run'}
                     </span>

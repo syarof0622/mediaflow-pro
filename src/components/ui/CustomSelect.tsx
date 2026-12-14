@@ -381,7 +381,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
         {searchable && (
           <div className="sticky top-0 z-10 bg-white dark:bg-slate-900 p-1 pb-1.5 mb-1 border-b border-[#EAECEF] dark:border-slate-800">
             <div className="relative flex items-center">
-              <Search size={13} className="absolute left-2.5 text-[#949BA8] pointer-events-none" />
+              <Search size={13} className="absolute left-2.5 text-[#667085] pointer-events-none" />
               <input
                 ref={searchInputRef}
                 type="text"
@@ -408,7 +408,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                   }
                 }}
                 placeholder={searchPlaceholder}
-                className="w-full pl-7 pr-7 py-1.5 rounded-lg bg-[#F4F5F7] dark:bg-slate-800 text-[12.5px] text-[#14151A] dark:text-slate-100 placeholder:text-[#949BA8] outline-none focus:ring-1 focus:ring-[#7C6AF2]"
+                className="w-full pl-7 pr-7 py-1.5 rounded-lg bg-[#F4F5F7] dark:bg-slate-800 text-[12.5px] text-[#14151A] dark:text-slate-100 placeholder:text-[#667085] outline-none focus:ring-1 focus:ring-[#7C6AF2]"
               />
               {searchQuery && (
                 <button
@@ -419,7 +419,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                     searchInputRef.current?.focus();
                   }}
                   aria-label="Clear search"
-                  className="absolute right-2 p-0.5 text-[#949BA8] hover:text-[#14151A] dark:hover:text-white cursor-pointer"
+                  className="absolute right-2 p-0.5 text-[#667085] hover:text-[#14151A] dark:hover:text-white cursor-pointer"
                 >
                   <X size={12} />
                 </button>
@@ -428,7 +428,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
           </div>
         )}
         {visibleOptions.length === 0 ? (
-          <div className="px-3 py-3 text-[12px] text-[#949BA8] text-center">
+          <div className="px-3 py-3 text-[12px] text-[#667085] text-center">
             {searchQuery.trim() ? 'No matching items' : 'No options'}
           </div>
         ) : (
@@ -441,7 +441,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
             return (
               <React.Fragment key={`${opt.value}-${idx}`}>
                 {showGroupHeader && (
-                  <div className="px-2.5 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#949BA8] dark:text-slate-500">
+                  <div className="px-2.5 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#667085] dark:text-slate-500">
                     {opt.group}
                   </div>
                 )}
@@ -462,7 +462,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                   }}
                   className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[12.5px] text-left transition-colors ${
                     opt.disabled
-                      ? 'opacity-40 cursor-not-allowed text-[#949BA8]'
+                      ? 'opacity-40 cursor-not-allowed text-[#667085]'
                       : isSelected
                         ? 'bg-[#F4F1FE] dark:bg-indigo-950/60 text-[#7C6AF2] dark:text-indigo-300 font-semibold cursor-pointer'
                         : isHighlighted

@@ -326,7 +326,7 @@ export function DesktopWidgetPage() {
               <h1 className="text-[13px] font-bold text-[#14151A] dark:text-white leading-tight tracking-[-0.01em]">
                 Media Flow Pro
               </h1>
-              <p className="text-[10.5px] text-[#949BA8] font-medium">Daily Tasks Widget</p>
+              <p className="text-[10.5px] text-[#667085] font-medium">Daily Tasks Widget</p>
             </div>
           </div>
           <button
@@ -346,7 +346,7 @@ export function DesktopWidgetPage() {
             </p>
           </div>
           {loginError && (
-            <div className="text-[11px] text-[#DC2626] bg-[#FEE2E2] px-2.5 py-1.5 rounded-[7px] font-medium">
+            <div className="text-[11px] text-[#B91C1C] bg-[#FEE2E2] px-2.5 py-1.5 rounded-[7px] font-medium">
               {loginError}
             </div>
           )}
@@ -392,7 +392,7 @@ export function DesktopWidgetPage() {
               <h1 className="text-[13.5px] font-bold text-[#14151A] dark:text-white leading-tight tracking-[-0.015em] truncate">
                 Daily Tasks
               </h1>
-              <p className="text-[10.5px] font-medium text-[#949BA8] truncate">
+              <p className="text-[10.5px] font-medium text-[#667085] truncate">
                 {format(new Date(), 'EEE, MMM d, yyyy')}
               </p>
             </div>
@@ -445,9 +445,9 @@ export function DesktopWidgetPage() {
           <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-[12px] px-3 py-2.5 flex flex-col justify-between">
             <div className="flex items-center justify-between gap-1">
               <span className="text-[10.5px] font-medium text-[#666D7C]">Overdue</span>
-              <Clock size={11} className={counts.overdue > 0 ? 'text-[#DC2626] shrink-0' : 'text-[#949BA8] shrink-0'} />
+              <Clock size={11} className={counts.overdue > 0 ? 'text-[#B91C1C] shrink-0' : 'text-[#667085] shrink-0'} />
             </div>
-            <span className={`mt-1 text-[19px] font-bold leading-none tabular-nums ${counts.overdue > 0 ? 'text-[#DC2626]' : 'text-[#14151A] dark:text-white'}`}>
+            <span className={`mt-1 text-[19px] font-bold leading-none tabular-nums ${counts.overdue > 0 ? 'text-[#B91C1C]' : 'text-[#14151A] dark:text-white'}`}>
               {counts.overdue}
             </span>
           </div>
@@ -455,7 +455,7 @@ export function DesktopWidgetPage() {
           <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-[12px] px-3 py-2.5 flex flex-col justify-between">
             <div className="flex items-center justify-between gap-1">
               <span className="text-[10.5px] font-medium text-[#666D7C]">Published</span>
-              <CheckCircle2 size={11} className="text-[#16A34A] shrink-0" />
+              <CheckCircle2 size={11} className="text-[#15803D] shrink-0" />
             </div>
             <span className="mt-1 text-[19px] font-bold text-[#14151A] dark:text-white leading-none tabular-nums">
               {counts.done}
@@ -475,7 +475,7 @@ export function DesktopWidgetPage() {
               onFocus={() => setShowOptions(true)}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="New task title..."
-              className="widget-control flex-1 min-w-0 h-[32px] px-2.5 text-[12px] font-medium rounded-[8px] border border-[#EAECEF] dark:border-slate-700 bg-[#F8F9FB] dark:bg-slate-800 text-[#14151A] dark:text-white placeholder:text-[#949BA8] outline-none focus:border-[#7C6AF2]"
+              className="widget-control flex-1 min-w-0 h-[32px] px-2.5 text-[12px] font-medium rounded-[8px] border border-[#EAECEF] dark:border-slate-700 bg-[#F8F9FB] dark:bg-slate-800 text-[#14151A] dark:text-white placeholder:text-[#667085] outline-none focus:border-[#7C6AF2]"
             />
             <button
               type="submit"
@@ -567,7 +567,7 @@ export function DesktopWidgetPage() {
         </div>
 
         {error && (
-          <div className="px-2.5 py-2 rounded-[8px] bg-[#FEE2E2] text-[#DC2626] text-[11px] font-medium flex items-center gap-1.5">
+          <div className="px-2.5 py-2 rounded-[8px] bg-[#FEE2E2] text-[#B91C1C] text-[11px] font-medium flex items-center gap-1.5">
             <AlertCircle size={12} className="shrink-0" />
             <span className="truncate">{error}</span>
           </div>
@@ -582,7 +582,7 @@ export function DesktopWidgetPage() {
               ))}
             </div>
           ) : filteredTasks.length === 0 ? (
-            <div className="py-10 bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-[12px] flex flex-col items-center justify-center text-center gap-1.5 text-[#949BA8]">
+            <div className="py-10 bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-[12px] flex flex-col items-center justify-center text-center gap-1.5 text-[#667085]">
               <CheckCircle2 size={22} className="text-[#D5D9E2]" />
               <p className="text-[12px] font-semibold text-[#666D7C]">All caught up</p>
               <p className="text-[11px]">Type above to create a new task.</p>
@@ -596,10 +596,10 @@ export function DesktopWidgetPage() {
               const prio = task.priority || 'Medium';
               const prioStyle =
                 prio === 'Urgent' || prio === 'High'
-                  ? 'bg-[#FEE2E2] text-[#DC2626]'
+                  ? 'bg-[#FEE2E2] text-[#B91C1C]'
                   : prio === 'Low'
-                  ? 'bg-[#DCFCE7] text-[#16A34A]'
-                  : 'bg-[#FFEDD5] text-[#EA580C]';
+                  ? 'bg-[#DCFCE7] text-[#15803D]'
+                  : 'bg-[#FFEDD5] text-[#C2410C]';
 
               return (
                 <div
@@ -622,7 +622,7 @@ export function DesktopWidgetPage() {
                         <Check size={10} strokeWidth={3} />
                       </button>
                       <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#666D7C] truncate">
-                        <Folder size={10} className="text-[#949BA8] shrink-0" />
+                        <Folder size={10} className="text-[#667085] shrink-0" />
                         <span className="truncate">{campName}</span>
                       </span>
                     </div>
@@ -638,7 +638,7 @@ export function DesktopWidgetPage() {
                     <p
                       className={`text-[13px] font-semibold leading-snug ${
                         done
-                          ? 'line-through text-[#949BA8]'
+                          ? 'line-through text-[#667085]'
                           : 'text-[#14151A] dark:text-slate-100'
                       }`}
                     >
@@ -657,17 +657,17 @@ export function DesktopWidgetPage() {
                       <span
                         className={`inline-flex items-center gap-1.5 px-2 py-[4px] rounded-[6px] text-[10.5px] font-semibold ${
                           overdue
-                            ? 'bg-[#FEE2E2] text-[#DC2626]'
+                            ? 'bg-[#FEE2E2] text-[#B91C1C]'
                             : dueToday
                             ? 'bg-[#F4F1FE] text-[#7C6AF2]'
                             : 'bg-[#F4F5F7] dark:bg-slate-800 text-[#14151A] dark:text-slate-200'
                         }`}
                       >
-                        <Calendar size={11} className={overdue ? 'text-[#DC2626]' : dueToday ? 'text-[#7C6AF2]' : 'text-[#666D7C]'} />
+                        <Calendar size={11} className={overdue ? 'text-[#B91C1C]' : dueToday ? 'text-[#7C6AF2]' : 'text-[#666D7C]'} />
                         <span>Due: {dueToday ? 'Today' : format(parseISO(task.due_date), 'MMM d')}</span>
                       </span>
                     ) : (
-                      <span className="text-[10.5px] text-[#949BA8] font-medium">No due date</span>
+                      <span className="text-[10.5px] text-[#667085] font-medium">No due date</span>
                     )}
 
                     <select

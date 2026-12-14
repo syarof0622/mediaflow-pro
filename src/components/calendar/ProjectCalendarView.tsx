@@ -257,7 +257,7 @@ export function ProjectCalendarView({ projectId, filterText = '' }: ProjectCalen
                     isTodayDate 
                       ? 'bg-[#18181B] dark:bg-[#7C6AF2] text-white font-bold' 
                       : !isCurrentMonth 
-                        ? 'text-[#949BA8] dark:text-slate-500 cursor-pointer pointer-events-none'
+                        ? 'text-[#667085] dark:text-slate-500 cursor-pointer pointer-events-none'
                         : 'text-[#14151A] dark:text-slate-300 font-medium cursor-pointer pointer-events-none'
                   }`}>
                     {format(day, 'd')}

@@ -1887,7 +1887,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
               placeholder="Search chats, campaigns, or people..."
               value={privateChatSearch}
               onChange={(e) => setPrivateChatSearch(e.target.value)}
-              className="w-full pl-9 pr-8 py-2 bg-[#F4F5F7] dark:bg-slate-800 rounded-full text-[13px] outline-none focus:ring-2 focus:ring-[#7C6AF2]/25 text-[#14151A] dark:text-slate-100 placeholder-[#949BA8] dark:placeholder-slate-400 transition-all"
+              className="w-full pl-9 pr-8 py-2 bg-[#F4F5F7] dark:bg-slate-800 rounded-full text-[13px] outline-none focus:ring-2 focus:ring-[#7C6AF2]/25 text-[#14151A] dark:text-slate-100 placeholder-[#667085] dark:placeholder-slate-400 transition-all"
             />
             {privateChatSearch && (
               <button
@@ -2276,7 +2276,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
             {!selectMode && livePinned.length > 0 && (() => {
               const shown = livePinned[pinCursor % livePinned.length];
               return (
-                <div className="flex items-center gap-2 px-3 py-2 bg-white dark:bg-slate-900 border-b border-black/5 dark:border-slate-800 z-10">
+                <div className="collapse-on-keyboard flex items-center gap-2 px-3 py-2 bg-white dark:bg-slate-900 border-b border-black/5 dark:border-slate-800 z-10">
                   <Pin size={14} className="text-[#7C6AF2] shrink-0" />
                   <button
                     type="button"
@@ -2299,9 +2299,9 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
             })()}
 
             {notifPermission === 'default' && !notifBannerDismissed && !selectMode && (
-              <div className="flex items-center gap-2 px-3 py-2 bg-[#FFF8E1] dark:bg-amber-950/30 border-b border-amber-200/60 dark:border-amber-900/40 text-[12px] text-[#6B4E00] dark:text-amber-200 z-10">
+              <div className="collapse-on-keyboard flex items-center gap-2 px-3 py-1.5 bg-[#FFF8E1] dark:bg-amber-950/30 border-b border-amber-200/60 dark:border-amber-900/40 text-[12px] text-[#6B4E00] dark:text-amber-200 z-10">
                 <Bell size={14} className="shrink-0" />
-                <span className="flex-1 min-w-0">Aktifkan notifikasi agar pesan baru tetap muncul saat tab ini tidak dibuka.</span>
+                <span className="flex-1 min-w-0">Aktifkan notifikasi pesan baru</span>
                 <button
                   type="button"
                   onClick={async () => setNotifPermission(await requestChatNotificationPermission())}
@@ -2436,7 +2436,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                                   <p className={`whitespace-pre-wrap break-words ${msg.message_type === 'attachment' && !msg.content?.trim() ? 'hidden' : ''}`}>
                                     {renderMessageContent(msg.content, true)}
                                   </p>
-                                  <div className="flex items-center justify-end gap-1 mt-0.5 text-[10px] text-[#949BA8] dark:text-slate-400 select-none">
+                                  <div className="flex items-center justify-end gap-1 mt-0.5 text-[10px] text-[#667085] dark:text-slate-400 select-none">
                                     {msg.edited_at && !isDeleted && <span>Edited</span>}
                                     {isStarred && <Star size={11} className="fill-amber-400 text-amber-400" />}
                                     <span>{timeHm}</span>
@@ -2547,7 +2547,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                               <p className={`whitespace-pre-wrap break-words ${msg.message_type === 'attachment' && !msg.content?.trim() ? 'hidden' : ''}`}>
                                 {renderMessageContent(msg.content)}
                               </p>
-                              <div className="flex items-center justify-end gap-1 mt-0.5 text-[10px] text-[#949BA8] dark:text-slate-400 select-none">
+                              <div className="flex items-center justify-end gap-1 mt-0.5 text-[10px] text-[#667085] dark:text-slate-400 select-none">
                                 {msg.edited_at && !isDeleted && <span>Edited</span>}
                                     {isStarred && <Star size={11} className="fill-amber-400 text-amber-400" />}
                                 <span>{timeHm}</span>
@@ -2751,7 +2751,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                   onChange={(e) => handleInputChange(e.target.value)}
                   onKeyDown={handleInputKeyDown}
                   placeholder={`Message ${getChannelDisplayTitle(activeChannel)}...`}
-                  className="flex-1 min-w-0 px-4 py-2.5 bg-[#F4F5F7] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-full text-[#14151A] dark:text-white outline-none text-[13.5px] placeholder-[#949BA8] dark:placeholder-slate-400 shadow-xs"
+                  className="flex-1 min-w-0 px-4 py-2.5 bg-[#F4F5F7] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-full text-[#14151A] dark:text-white outline-none text-[13.5px] placeholder-[#667085] dark:placeholder-slate-400 shadow-xs"
                 />
 
                 <button
@@ -2792,7 +2792,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
             <h3 className="font-bold text-[#14151A] dark:text-white text-sm">Channel Details</h3>
             <button type="button" 
               onClick={() => setShowDetailsPanel(false)}
-              className="p-1 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 rounded text-[#949BA8] hover:text-[#14151A]"
+              className="p-1 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 rounded text-[#667085] hover:text-[#14151A]"
             >
               <X size={16} />
             </button>
@@ -2800,12 +2800,12 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
 
           <div className="flex-1 overflow-y-auto p-4 space-y-5">
             <div className="bg-[#F8F9FB] dark:bg-slate-800/60 border border-[#EAECEF] dark:border-slate-800 rounded-xl p-3.5">
-              <h4 className="text-[10px] font-bold text-[#949BA8] uppercase tracking-wider mb-1.5">About</h4>
+              <h4 className="text-[10px] font-bold text-[#667085] uppercase tracking-wider mb-1.5">About</h4>
               <p className="text-[13.5px] font-bold text-[#14151A] dark:text-white">#{activeChannel.name}</p>
               {activeChannel.description ? (
                 <p className="text-xs text-[#666D7C] dark:text-slate-400 mt-1">{activeChannel.description}</p>
               ) : (
-                <p className="text-xs text-[#949BA8] italic mt-1">No description set.</p>
+                <p className="text-xs text-[#667085] italic mt-1">No description set.</p>
               )}
             </div>
 
@@ -2884,7 +2884,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
             <div className="pt-5 border-t border-[#EAECEF] dark:border-slate-800 space-y-3">
               <button type="button" 
                 onClick={handleLeaveChannel}
-                className="w-full py-2 bg-white hover:bg-[#FEE2E2]/50 text-[#DC2626] border border-[#FEE2E2] dark:border-rose-900/40 dark:bg-slate-900 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                className="w-full py-2 bg-white hover:bg-[#FEE2E2]/50 text-[#B91C1C] border border-[#FEE2E2] dark:border-rose-900/40 dark:bg-slate-900 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <LogOut size={14} /> Leave Channel
               </button>

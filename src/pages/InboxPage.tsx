@@ -297,7 +297,7 @@ export function InboxPage() {
       case 'review_requested':
         return { badge: 'bg-[#FEF3C7] text-[#B45309]', label: 'Review Requested', icon: FileCheck2 };
       case 'revision':
-        return { badge: 'bg-[#FEE2E2] text-[#DC2626]', label: 'Needs Revision', icon: FileCheck2 };
+        return { badge: 'bg-[#FEE2E2] text-[#B91C1C]', label: 'Needs Revision', icon: FileCheck2 };
       case 'approved':
         return { badge: 'bg-[#DCFCE7] text-[#15803D]', label: 'Approved', icon: CheckCircle2 };
       case 'campaign_added':
@@ -393,7 +393,7 @@ export function InboxPage() {
                 <button
                   type="button"
                   onClick={() => setIsClearModalOpen(true)}
-                  className="h-[34px] px-3 text-[12px] font-semibold text-[#DC2626] border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 rounded-[8px] hover:bg-[#FEE2E2]/40 transition-colors flex items-center gap-1.5 cursor-pointer"
+                  className="h-[34px] px-3 text-[12px] font-semibold text-[#B91C1C] border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 rounded-[8px] hover:bg-[#FEE2E2]/40 transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   <Trash2 size={13} /> Clear
                 </button>
@@ -457,7 +457,7 @@ export function InboxPage() {
           {/* Notification Stream */}
           {filteredItems.length === 0 ? (
             <div className="text-center py-16 flex flex-col items-center bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-[14px]">
-              <div className="w-11 h-11 bg-[#F4F5F7] dark:bg-slate-800 rounded-[10px] flex items-center justify-center text-[#949BA8] mb-3">
+              <div className="w-11 h-11 bg-[#F4F5F7] dark:bg-slate-800 rounded-[10px] flex items-center justify-center text-[#667085] mb-3">
                 <CheckCircle2 size={22} />
               </div>
               <h3 className="text-[15px] font-bold text-[#14151A] dark:text-white mb-1">You&apos;re All Caught Up!</h3>
@@ -515,7 +515,7 @@ export function InboxPage() {
                           <div className="flex items-center gap-2 text-[11.5px] text-[#666D7C] dark:text-slate-400 mt-0.5 truncate">
                             {item.body && <span className="truncate">{item.body}</span>}
                             {item.task?.due_date && (
-                              <span className="inline-flex items-center gap-1 shrink-0 text-[#949BA8]">
+                              <span className="inline-flex items-center gap-1 shrink-0 text-[#667085]">
                                 • <Clock size={11} /> Due {new Date(item.task.due_date).toLocaleDateString()}
                               </span>
                             )}
@@ -545,7 +545,7 @@ export function InboxPage() {
                           </div>
                         )}
                         <div className="flex flex-col items-end gap-1 min-w-[72px]">
-                          <span className={`text-[11.5px] whitespace-nowrap ${(item.count ?? 1) > 1 ? 'text-[#16A34A] font-medium' : 'text-[#949BA8]'}`}>
+                          <span className={`text-[11.5px] whitespace-nowrap ${(item.count ?? 1) > 1 ? 'text-[#15803D] font-medium' : 'text-[#667085]'}`}>
                             {formatTimeLabel(item.created_at)}
                           </span>
                           {(item.count ?? 1) > 1 && (
@@ -590,7 +590,7 @@ export function InboxPage() {
                               {item.count}
                             </span>
                           )}
-                          <span className="text-[11px] text-[#949BA8]">{formatTimeLabel(item.created_at)}</span>
+                          <span className="text-[11px] text-[#667085]">{formatTimeLabel(item.created_at)}</span>
                         </div>
                       </div>
                       <div>

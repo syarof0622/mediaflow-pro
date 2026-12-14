@@ -112,7 +112,7 @@ export function PaginationBar({
 
           {pageNumbers.map((entry) =>
             typeof entry === 'string' ? (
-              <span key={entry} className="px-1 text-[11px] text-[#949BA8] select-none">
+              <span key={entry} className="px-1 text-[11px] text-[#667085] select-none">
                 ...
               </span>
             ) : (

@@ -117,7 +117,7 @@ export function InviteAcceptPage() {
     return (
       <div className="min-h-dvh bg-[#F8F9FB] flex items-center justify-center p-4">
         <div className="bg-white max-w-md w-full rounded-[16px] border border-[#EAECEF] p-7 text-center">
-          <div className="w-12 h-12 bg-[#FEE2E2] text-[#DC2626] rounded-[12px] flex items-center justify-center mx-auto mb-4">
+          <div className="w-12 h-12 bg-[#FEE2E2] text-[#B91C1C] rounded-[12px] flex items-center justify-center mx-auto mb-4">
             <AlertCircle size={24} />
           </div>
           <h2 className="text-[19px] font-bold text-[#14151A] mb-2">Invalid Invite</h2>
@@ -142,7 +142,7 @@ export function InviteAcceptPage() {
           </div>
           <h2 className="text-[19px] font-bold text-[#14151A] mb-2">Access Granted</h2>
           <p className="text-[13px] text-[#666D7C] mb-6">You have successfully joined. Redirecting...</p>
-          <Loader2 className="w-5 h-5 animate-spin text-[#16A34A] mx-auto" />
+          <Loader2 className="w-5 h-5 animate-spin text-[#15803D] mx-auto" />
         </div>
       </div>
     );

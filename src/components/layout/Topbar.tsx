@@ -277,7 +277,7 @@ export function Topbar({ chatUnreadCount, onOpenChat }: TopbarProps) {
           <button
             type="button"
             onClick={() => navigate(-1)}
-            className="p-1.5 -ml-1.5 rounded-lg text-[#949BA8] hover:text-[#14151A] hover:bg-[#F4F5F7] dark:hover:bg-slate-800 dark:hover:text-white transition-colors"
+            className="p-1.5 -ml-1.5 rounded-lg text-[#667085] hover:text-[#14151A] hover:bg-[#F4F5F7] dark:hover:bg-slate-800 dark:hover:text-white transition-colors"
             aria-label="Go back"
             title="Back"
           >
@@ -288,10 +288,10 @@ export function Topbar({ chatUnreadCount, onOpenChat }: TopbarProps) {
             onClick={() => navigate(rootCrumb.to)}
             className="flex items-center gap-1.5 text-[#666D7C] hover:text-[#14151A] dark:text-slate-400 dark:hover:text-white font-medium transition-colors shrink-0"
           >
-            <Folder size={13} className="text-[#949BA8]" />
+            <Folder size={13} className="text-[#667085]" />
             <span>{rootCrumb.label}</span>
           </button>
-          <ChevronRight size={12} className="text-[#949BA8] shrink-0" />
+          <ChevronRight size={12} className="text-[#667085] shrink-0" />
           <div className="flex items-center gap-1.5 font-semibold text-[#14151A] dark:text-white truncate">
             <Folder size={13} className="text-[#666D7C] shrink-0" />
             <span className="truncate">{getBreadcrumb()}</span>
@@ -302,13 +302,13 @@ export function Topbar({ chatUnreadCount, onOpenChat }: TopbarProps) {
           <button
             type="button"
             onClick={() => document.dispatchEvent(new CustomEvent('open-search'))}
-            className="w-52 h-[34px] px-2.5 rounded-lg bg-[#F4F5F7] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 flex items-center justify-between text-[12.5px] text-[#949BA8] hover:border-[#D5D9E2] transition-colors"
+            className="w-52 h-[34px] px-2.5 rounded-lg bg-[#F4F5F7] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 flex items-center justify-between text-[12.5px] text-[#667085] hover:border-[#D5D9E2] transition-colors"
           >
             <span className="flex items-center gap-2">
-              <Search size={13} className="text-[#949BA8]" />
+              <Search size={13} className="text-[#667085]" />
               <span>Search</span>
             </span>
-            <kbd className="text-[10px] font-semibold text-[#949BA8] bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-700 rounded px-1.5 py-0.5 leading-none">
+            <kbd className="text-[10px] font-semibold text-[#667085] bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-700 rounded px-1.5 py-0.5 leading-none">
               ⌘K
             </kbd>
           </button>
@@ -426,7 +426,7 @@ export function Topbar({ chatUnreadCount, onOpenChat }: TopbarProps) {
               <div className="absolute top-full mt-2 right-0 w-56 bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-[#EAECEF] dark:border-slate-700 overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-150">
                 <div className="px-3.5 py-2.5 border-b border-[#EAECEF] dark:border-slate-700">
                   <p className="text-xs font-bold text-[#14151A] dark:text-white truncate">{profile?.full_name || 'Media Member'}</p>
-                  <p className="text-[11px] text-[#949BA8] truncate">{profile?.email || ''}</p>
+                  <p className="text-[11px] text-[#667085] truncate">{profile?.email || ''}</p>
                 </div>
                 <div className="p-1.5 space-y-0.5">
                   <button
@@ -447,7 +447,7 @@ export function Topbar({ chatUnreadCount, onOpenChat }: TopbarProps) {
                       await signOut();
                       navigate('/login', { replace: true });
                     }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-[#DC2626] dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-colors text-left cursor-pointer"
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-[#B91C1C] dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-colors text-left cursor-pointer"
                   >
                     <LogOut size={14} />
                     Sign Out

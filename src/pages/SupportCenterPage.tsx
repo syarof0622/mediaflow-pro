@@ -83,7 +83,7 @@ export function SupportCenterPage() {
           actions={
             <>
               <div className="relative flex-1 min-w-[180px] md:w-64">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#949BA8]" size={15} />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#667085]" size={15} />
                 <input 
                   type="text" 
                   placeholder="Search TKT-XXXXXX, name..." 
@@ -129,7 +129,7 @@ export function SupportCenterPage() {
             </div>
           ) : filteredTickets.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-[#666D7C]">
-              <MessageSquare size={32} className="mb-3 text-[#949BA8]" />
+              <MessageSquare size={32} className="mb-3 text-[#667085]" />
               <p className="text-sm font-medium">No support tickets found.</p>
             </div>
           ) : (
@@ -217,16 +217,16 @@ export function SupportCenterPage() {
                       <User size={16} />
                     </div>
                     <div>
-                      <p className="text-[11px] text-[#949BA8] uppercase tracking-wider font-bold">Reporter</p>
+                      <p className="text-[11px] text-[#667085] uppercase tracking-wider font-bold">Reporter</p>
                       <p className="text-sm font-semibold text-[#14151A] dark:text-white">{selectedTicket.name}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-[#DCFCE7] flex items-center justify-center text-[#16A34A]">
+                    <div className="w-9 h-9 rounded-full bg-[#DCFCE7] flex items-center justify-center text-[#15803D]">
                       <Mail size={16} />
                     </div>
                     <div>
-                      <p className="text-[11px] text-[#949BA8] uppercase tracking-wider font-bold">Email</p>
+                      <p className="text-[11px] text-[#667085] uppercase tracking-wider font-bold">Email</p>
                       <p className="text-sm font-semibold text-[#14151A] dark:text-white">{selectedTicket.email}</p>
                     </div>
                   </div>
@@ -234,7 +234,7 @@ export function SupportCenterPage() {
 
                 {/* Message Body */}
                 <div>
-                  <h4 className="text-[11px] font-bold text-[#949BA8] mb-2 uppercase tracking-wider">Message Details</h4>
+                  <h4 className="text-[11px] font-bold text-[#667085] mb-2 uppercase tracking-wider">Message Details</h4>
                   <div className="bg-[#F8F9FB] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-xl p-4 text-sm text-[#14151A] dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
                     {selectedTicket.message}
                   </div>
@@ -243,7 +243,7 @@ export function SupportCenterPage() {
               </div>
             </div>
           ) : (
-            <div className="flex-1 flex flex-col items-center justify-center text-[#949BA8]">
+            <div className="flex-1 flex flex-col items-center justify-center text-[#667085]">
               <MessageSquare size={40} className="mb-3 opacity-30" />
               <p className="text-sm">Select a ticket on the left to view its details.</p>
             </div>

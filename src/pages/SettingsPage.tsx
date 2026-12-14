@@ -1,3 +1,4 @@
+import { readableOn } from '../lib/accentTheme';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useDemoStore } from '../store/demoStore';
@@ -762,7 +763,7 @@ export function SettingsPage() {
           {/* Left Settings Menu Rail + Workspace Summary Mini Card */}
           <div className="w-full shrink-0 md:sticky md:top-5 space-y-3">
             <nav className="flex md:flex-col overflow-x-auto gap-1 scrollbar-hide bg-[#F8F9FB] dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-xl p-2.5">
-              <div className="hidden md:block text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#949BA8] px-2.5 pt-1 pb-1.5">
+              <div className="hidden md:block text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#667085] px-2.5 pt-1 pb-1.5">
                 Settings Menu
               </div>
               {tabs.map(tab => {
@@ -775,17 +776,17 @@ export function SettingsPage() {
                     onClick={() => setActiveTab(tab.id as Tab)}
                     className={`min-h-10 flex items-center justify-between gap-2 px-2.5 py-2 rounded-[9px] text-[13px] transition-colors whitespace-nowrap shrink-0 md:w-full cursor-pointer ${isActive
                       ? isDanger
-                        ? 'bg-[#FEE2E2] text-[#DC2626] border border-[#FECACA] font-semibold dark:bg-rose-900/30 dark:text-rose-300 dark:border-rose-800'
+                        ? 'bg-[#FEE2E2] text-[#B91C1C] border border-[#FECACA] font-semibold dark:bg-rose-900/30 dark:text-rose-300 dark:border-rose-800'
                         : 'bg-white text-[#14151A] border border-[#EAECEF] font-semibold shadow-2xs dark:bg-slate-800 dark:text-white dark:border-slate-700'
                       : isDanger
-                        ? 'text-[#DC2626] hover:bg-[#FEF2F2] font-medium border border-transparent dark:text-rose-400 dark:hover:bg-rose-950/30'
+                        ? 'text-[#B91C1C] hover:bg-[#FEF2F2] font-medium border border-transparent dark:text-rose-400 dark:hover:bg-rose-950/30'
                         : 'text-[#666D7C] dark:text-slate-400 hover:bg-white/70 hover:text-[#14151A] font-medium border border-transparent dark:hover:bg-slate-800/60'
                       }`}
                   >
                     <span className="flex items-center gap-2.5">
                       <tab.icon
                         size={15}
-                        className={isDanger ? 'text-[#DC2626]' : isActive ? 'text-[#14151A] dark:text-[#7C6AF2]' : 'text-[#666D7C] dark:text-slate-400'}
+                        className={isDanger ? 'text-[#B91C1C]' : isActive ? 'text-[#14151A] dark:text-[#7C6AF2]' : 'text-[#666D7C] dark:text-slate-400'}
                       />
                       {tab.label}
                     </span>
@@ -795,7 +796,7 @@ export function SettingsPage() {
                       </span>
                     )}
                     {tab.id === 'system_logs' && (
-                      <span className="hidden md:inline-flex px-2 py-0.5 rounded-full bg-[#F4F5F7] dark:bg-slate-800 text-[#949BA8] text-[10.5px] font-semibold capitalize">
+                      <span className="hidden md:inline-flex px-2 py-0.5 rounded-full bg-[#F4F5F7] dark:bg-slate-800 text-[#667085] text-[10.5px] font-semibold capitalize">
                         {role}
                       </span>
                     )}
@@ -847,7 +848,7 @@ export function SettingsPage() {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h2 className="text-[17px] font-bold text-[#14151A] dark:text-white truncate">{profileData.full_name || 'Workspace Member'}</h2>
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A34A] text-[10.5px] font-semibold">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[10.5px] font-semibold">
                           Verified Account
                         </span>
                       </div>
@@ -984,7 +985,7 @@ export function SettingsPage() {
                         <div>
                           <label className={LABEL_CLASS}>Workspace URL Slug</label>
                           <div className="h-10 flex rounded-[9px] border border-[#EAECEF] dark:border-slate-700 focus-within:border-[#7C6AF2] overflow-hidden bg-white dark:bg-slate-800/50 transition-colors">
-                            <span className="flex items-center px-3 bg-[#F8F9FB] dark:bg-slate-800 border-r border-[#EAECEF] dark:border-slate-700 text-[#949BA8] text-[12.5px] font-medium shrink-0">
+                            <span className="flex items-center px-3 bg-[#F8F9FB] dark:bg-slate-800 border-r border-[#EAECEF] dark:border-slate-700 text-[#667085] text-[12.5px] font-medium shrink-0">
                               {portalHost}/
                             </span>
                             <input
@@ -1001,7 +1002,7 @@ export function SettingsPage() {
                         <div>
                           <div className="flex items-center justify-between gap-2 mb-1.5">
                             <label className="text-[12px] font-semibold text-[#14151A] dark:text-slate-300">Default Media Endpoint</label>
-                            <span className="text-[11px] font-semibold text-[#16A34A]">
+                            <span className="text-[11px] font-semibold text-[#15803D]">
                               {connectionSettings?.cpanel_upload_url ? 'cPanel Ready' : isSupabaseConfigured ? 'Supabase Storage' : 'Local Demo'}
                             </span>
                           </div>
@@ -1134,7 +1135,7 @@ export function SettingsPage() {
 
                         {/* Live Link Preview matching X08RDg */}
                         <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-800/40 p-4 space-y-2.5">
-                          <p className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#949BA8]">Live Link Preview</p>
+                          <p className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#667085]">Live Link Preview</p>
                           <div className="rounded-xl bg-[#18181B] overflow-hidden border border-black/10 min-h-[112px] p-4 flex flex-col justify-between relative">
                             {workspaceData.seo_og_image_url && (
                               <img src={workspaceData.seo_og_image_url} alt="OG preview" className="absolute inset-0 w-full h-full object-cover opacity-35" />
@@ -1406,7 +1407,7 @@ export function SettingsPage() {
                             className={`w-9 h-9 rounded-full flex items-center justify-center transition-transform hover:scale-110 cursor-pointer ${selected ? 'ring-2 ring-offset-2 ring-[#18181B] dark:ring-white dark:ring-offset-slate-900' : ''}`}
                             style={{ backgroundColor: color }}
                           >
-                            {selected && <Check size={14} className="text-white" strokeWidth={2.5} />}
+                            {selected && <Check size={14} style={{ color: readableOn(color) }} strokeWidth={2.5} />}
                           </button>
                         );
                       })}
@@ -1422,13 +1423,17 @@ export function SettingsPage() {
                     </div>
 
                     <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-800/40 p-3.5 space-y-2.5">
-                      <p className="text-[10.5px] font-bold uppercase tracking-[0.06em] text-[#949BA8]">
+                      <p className="text-[10.5px] font-bold uppercase tracking-[0.06em] text-[#667085]">
                         LIVE TOKEN PREVIEW • {themeColor.toUpperCase()} {resolvedAccentLabel}
                       </p>
                       <div className="flex flex-wrap items-center gap-2">
                         <span
                           className="px-2.5 py-1 rounded-full text-[11px] font-semibold border"
-                          style={{ backgroundColor: `${themeColor}14`, borderColor: `${themeColor}45`, color: themeColor }}
+                          style={{
+                            backgroundColor: 'color-mix(in srgb, var(--accent-fill) 12%, transparent)',
+                            borderColor: 'color-mix(in srgb, var(--accent-fill) 45%, transparent)',
+                            color: 'var(--accent-text)',
+                          }}
                         >
                           Active Tab
                         </span>
@@ -1440,7 +1445,7 @@ export function SettingsPage() {
                         </span>
                       </div>
                       <div className="w-full h-1.5 rounded-full bg-[#EAECEF] dark:bg-slate-700 overflow-hidden">
-                        <div className="h-full w-2/3 rounded-full transition-colors" style={{ backgroundColor: themeColor }} />
+                        <div className="h-full w-2/3 rounded-full transition-colors" style={{ backgroundColor: 'var(--accent-fill)' }} />
                       </div>
                     </div>
                   </div>
@@ -1593,7 +1598,7 @@ export function SettingsPage() {
                                   <button
                                     type="button"
                                     onClick={() => removeLandingPageLink(index)}
-                                    className="h-7 w-7 flex items-center justify-center rounded-md border border-[#FECACA] dark:border-rose-900/60 bg-[#FEF2F2] dark:bg-rose-950/50 text-[#DC2626] dark:text-rose-400 hover:bg-[#FEE2E2] dark:hover:bg-rose-900/60 transition-colors cursor-pointer"
+                                    className="h-7 w-7 flex items-center justify-center rounded-md border border-[#FECACA] dark:border-rose-900/60 bg-[#FEF2F2] dark:bg-rose-950/50 text-[#B91C1C] dark:text-rose-400 hover:bg-[#FEE2E2] dark:hover:bg-rose-900/60 transition-colors cursor-pointer"
                                     aria-label="Remove link"
                                   >
                                     <X size={13} />
@@ -1633,7 +1638,7 @@ export function SettingsPage() {
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span
                               className="w-2.5 h-2.5 rounded-full shrink-0"
-                              style={{ backgroundColor: themeColor }}
+                              style={{ backgroundColor: 'var(--accent-fill)' }}
                             />
                             <span className="text-[10.5px] font-bold text-[#14151A] dark:text-white truncate">
                               {workspaceData.name || 'Workspace'}
@@ -1649,7 +1654,7 @@ export function SettingsPage() {
                               </span>
                             ))}
                             {landingPageLinks.length > 3 && (
-                              <span className="text-[9.5px] font-semibold text-[#949BA8] shrink-0">
+                              <span className="text-[9.5px] font-semibold text-[#667085] shrink-0">
                                 +{landingPageLinks.length - 3}
                               </span>
                             )}
@@ -1679,7 +1684,7 @@ export function SettingsPage() {
                             >
                               <span
                                 className="inline-flex items-center px-3 py-1 rounded-lg text-white text-[11px] font-semibold shadow-xs"
-                                style={{ backgroundColor: themeColor }}
+                                style={{ backgroundColor: 'var(--accent-fill)' }}
                               >
                                 Open Portal
                               </span>
@@ -1699,7 +1704,7 @@ export function SettingsPage() {
                                 <span className="h-1.5 w-10 rounded-full bg-[#D5D9E2] dark:bg-slate-600" />
                                 <span
                                   className="h-2 w-2 rounded-full"
-                                  style={{ backgroundColor: themeColor }}
+                                  style={{ backgroundColor: 'var(--accent-fill)' }}
                                 />
                               </div>
                               <div className="grid grid-cols-2 gap-1.5">
@@ -1838,7 +1843,7 @@ export function SettingsPage() {
                                       setIsSavingDeepSeek(false);
                                     }
                                   }}
-                                  className="h-9 px-3.5 rounded-[8px] border border-[#EAECEF] bg-white hover:bg-[#FEF2F2] text-[12px] font-semibold text-[#DC2626] transition-colors cursor-pointer disabled:opacity-50"
+                                  className="h-9 px-3.5 rounded-[8px] border border-[#EAECEF] bg-white hover:bg-[#FEF2F2] text-[12px] font-semibold text-[#B91C1C] transition-colors cursor-pointer disabled:opacity-50"
                                 >
                                   {isSavingDeepSeek ? 'Removing...' : 'Remove Key'}
                                 </button>
@@ -1955,7 +1960,7 @@ export function SettingsPage() {
                                       }
                                     }
                                   }}
-                                  className="h-9 px-3.5 rounded-[8px] border border-[#EAECEF] bg-white hover:bg-[#FEF2F2] text-[12px] font-semibold text-[#DC2626] transition-colors cursor-pointer"
+                                  className="h-9 px-3.5 rounded-[8px] border border-[#EAECEF] bg-white hover:bg-[#FEF2F2] text-[12px] font-semibold text-[#B91C1C] transition-colors cursor-pointer"
                                 >
                                   Remove Key
                                 </button>
@@ -2004,7 +2009,7 @@ export function SettingsPage() {
                                       <span className="text-[11px] font-medium text-[#666D7C] block">
                                         Backup Keys ({preferences.gemini_relay_key_count || 0} stored)
                                       </span>
-                                      <span className="text-[10px] text-[#949BA8] block">
+                                      <span className="text-[10px] text-[#667085] block">
                                         Saving non-empty entries replaces the stored backup key list in full.
                                       </span>
                                     </div>
@@ -2028,7 +2033,7 @@ export function SettingsPage() {
                                             newKeys.splice(idx, 1);
                                             setPreferences({ ...preferences, gemini_relay_keys: newKeys });
                                           }}
-                                          className="p-1.5 text-[#949BA8] hover:text-[#DC2626] rounded-lg"
+                                          className="p-1.5 text-[#667085] hover:text-[#DC2626] rounded-lg"
                                         >
                                           <X size={14} />
                                         </button>
@@ -2171,7 +2176,7 @@ export function SettingsPage() {
               <div className="animate-in fade-in w-full space-y-4">
                 <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] dark:bg-rose-950/20 dark:border-rose-900/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-start sm:items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-[#FEE2E2] text-[#DC2626] flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-full bg-[#FEE2E2] text-[#B91C1C] flex items-center justify-center shrink-0">
                       <Shield size={17} />
                     </div>
                     <div>
@@ -2183,7 +2188,7 @@ export function SettingsPage() {
                       </p>
                     </div>
                   </div>
-                  <span className="self-start sm:self-center px-2.5 py-0.5 rounded-full bg-white border border-[#FECACA] text-[11px] font-semibold text-[#DC2626] shrink-0">
+                  <span className="self-start sm:self-center px-2.5 py-0.5 rounded-full bg-white border border-[#FECACA] text-[11px] font-semibold text-[#B91C1C] shrink-0">
                     Audit Logged
                   </span>
                 </div>
@@ -2204,7 +2209,7 @@ export function SettingsPage() {
                       </div>
                     </div>
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 pt-2 border-t border-[#EAECEF] dark:border-slate-800">
-                      <span className="text-[11.5px] text-[#949BA8] shrink-0">Full JSON archive</span>
+                      <span className="text-[11.5px] text-[#667085] shrink-0">Full JSON archive</span>
                       <button
                         type="button"
                         onClick={handleExportData}
@@ -2262,7 +2267,7 @@ export function SettingsPage() {
                         Requires explicit confirmation and records an entry in System Logs.
                       </p>
                     </div>
-                    <span className="self-start sm:self-center px-2.5 py-0.5 rounded-full bg-[#FEE2E2] text-[11px] font-semibold text-[#DC2626] shrink-0">
+                    <span className="self-start sm:self-center px-2.5 py-0.5 rounded-full bg-[#FEE2E2] text-[11px] font-semibold text-[#B91C1C] shrink-0">
                       Confirmation Required
                     </span>
                   </div>
@@ -2278,7 +2283,7 @@ export function SettingsPage() {
                       type="button"
                       onClick={() => setShowTransferModal(true)}
                       disabled={role !== 'owner'}
-                      className="h-9 px-4 rounded-[8px] border border-[#FECACA] bg-white hover:bg-[#FEF2F2] text-[12.5px] font-semibold text-[#DC2626] disabled:opacity-45 disabled:cursor-not-allowed transition-colors shrink-0 cursor-pointer"
+                      className="h-9 px-4 rounded-[8px] border border-[#FECACA] bg-white hover:bg-[#FEF2F2] text-[12.5px] font-semibold text-[#B91C1C] disabled:opacity-45 disabled:cursor-not-allowed transition-colors shrink-0 cursor-pointer"
                     >
                       Transfer Ownership
                     </button>
@@ -2313,7 +2318,7 @@ export function SettingsPage() {
                     <button
                       type="button"
                       onClick={handleOpenDeleteAccountModal}
-                      className="h-9 px-4 rounded-[8px] border border-[#FECACA] dark:border-rose-800/60 bg-white dark:bg-rose-950/30 hover:bg-[#FEE2E2] dark:hover:bg-rose-900/40 text-[#DC2626] dark:text-rose-300 text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0 cursor-pointer"
+                      className="h-9 px-4 rounded-[8px] border border-[#FECACA] dark:border-rose-800/60 bg-white dark:bg-rose-950/30 hover:bg-[#FEE2E2] dark:hover:bg-rose-900/40 text-[#B91C1C] dark:text-rose-300 text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0 cursor-pointer"
                     >
                       <AlertTriangle size={14} /> Delete Account
                     </button>

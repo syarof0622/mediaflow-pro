@@ -31,7 +31,7 @@ export function PageHeader({
   actionsClassName,
   breakpoint = 'sm',
   className = '',
-  hideTextOnMobile = false,
+  hideTextOnMobile = true,
 }: PageHeaderProps) {
   const rowLayout =
     breakpoint === 'xl'
@@ -41,8 +41,10 @@ export function PageHeader({
         : 'flex-col sm:flex-row sm:items-center justify-between gap-3';
 
   return (
-    <div className={`flex ${rowLayout} ${className}`}>
-      <div className={`min-w-0 ${hideTextOnMobile ? 'hidden sm:block' : ''}`.trim()}>
+    <div className={`flex ${rowLayout} ${!actions && hideTextOnMobile ? 'max-sm:sr-only' : ''} ${className}`}>
+      {/* On phones the top bar already shows the page title: keep the heading for screen readers only,
+          so the space goes to the content (pass hideTextOnMobile={false} to show it). */}
+      <div className={`min-w-0 ${hideTextOnMobile ? 'max-sm:sr-only' : ''}`.trim()}>
         <h1 className={PAGE_HEADER_TITLE_CLASS}>
           <span>{title}</span>
           {badge}

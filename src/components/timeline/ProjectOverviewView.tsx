@@ -289,7 +289,7 @@ function AssetThumbnailCard({
 function StatMiniCard({ title, value, icon: Icon, color }: { title: string, value: string | number, icon: any, color: 'indigo' | 'amber' | 'rose' | 'blue' | 'slate' }) {
   const iconStyles = {
     indigo: 'bg-[#EEF2FF] text-[#6366F1] dark:bg-indigo-950/60 dark:text-[#7C6AF2]',
-    amber: 'bg-[#FEF3C7] text-[#D97706] dark:bg-amber-950/60 dark:text-amber-400',
+    amber: 'bg-[#FEF3C7] text-[#B45309] dark:bg-amber-950/60 dark:text-amber-400',
     blue: 'bg-[#E0F2FE] text-[#0284C7] dark:bg-sky-950/60 dark:text-sky-400',
     rose: 'bg-[#FFE4E6] text-[#E11D48] dark:bg-rose-950/60 dark:text-rose-400',
     slate: 'bg-[#F3E8FF] text-[#9333EA] dark:bg-purple-950/60 dark:text-purple-400'
@@ -581,17 +581,17 @@ export function ProjectOverviewView({ projectId, filterText = '', project: propP
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-5 pt-3.5 border-t border-[#EAECEF] dark:border-slate-800 text-xs">
               <div>
-                <span className="text-[#949BA8] text-[10px] block mb-1 uppercase tracking-wider font-semibold">Priority</span>
+                <span className="text-[#667085] text-[10px] block mb-1 uppercase tracking-wider font-semibold">Priority</span>
                 <span className="font-bold text-[#14151A] dark:text-slate-200 uppercase text-[12px]">{project.health || 'Medium'}</span>
               </div>
               <div>
-                <span className="text-[#949BA8] text-[10px] block mb-1 uppercase tracking-wider font-semibold">Timeline</span>
+                <span className="text-[#667085] text-[10px] block mb-1 uppercase tracking-wider font-semibold">Timeline</span>
                 <span className="font-bold text-[#14151A] dark:text-slate-200 text-[12px]">
                   {project.due_date ? format(parseISO(project.due_date), 'MMM d, yyyy') : 'No target date'}
                 </span>
               </div>
               <div>
-                <span className="text-[#949BA8] text-[10px] block mb-1 uppercase tracking-wider font-semibold">Owner</span>
+                <span className="text-[#667085] text-[10px] block mb-1 uppercase tracking-wider font-semibold">Owner</span>
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <div className="w-5 h-5 rounded-full bg-[#F4F5F7] dark:bg-slate-800 overflow-hidden flex items-center justify-center text-[8px] font-bold border border-[#EAECEF] dark:border-slate-700 shrink-0">
                     {projectOwner?.avatar_url ? (
@@ -611,14 +611,14 @@ export function ProjectOverviewView({ projectId, filterText = '', project: propP
           {/* Workflow Status Distribution Card */}
           <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-[16px] p-5 flex flex-col h-[310px]">
             <h3 className="font-bold text-[15px] text-[#14151A] dark:text-white mb-4 flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-[8px] bg-[#DCFCE7] text-[#16A34A] flex items-center justify-center">
+              <div className="w-8 h-8 rounded-[8px] bg-[#DCFCE7] text-[#15803D] flex items-center justify-center">
                 <TrendingUp size={16} />
               </div>
               Workflow Status Distribution
             </h3>
             <div className="flex-1 w-full relative select-none">
               {chartData.length === 0 ? (
-                <div className="text-[#949BA8] text-xs italic flex items-center justify-center h-full">No task data to analyze.</div>
+                <div className="text-[#667085] text-xs italic flex items-center justify-center h-full">No task data to analyze.</div>
               ) : (
                 <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 400, height: 220 }}>
                   <BarChart
@@ -709,7 +709,7 @@ export function ProjectOverviewView({ projectId, filterText = '', project: propP
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               {mediaAssets.length === 0 ? (
-                <div className="col-span-2 sm:col-span-3 py-6 text-center text-[#949BA8] text-xs">No media assets found in this campaign.</div>
+                <div className="col-span-2 sm:col-span-3 py-6 text-center text-[#667085] text-xs">No media assets found in this campaign.</div>
               ) : (
                 mediaAssets.slice(0, 3).map((file, i) => (
                   <AssetThumbnailCard key={i} file={file} onClick={() => setSelectedFile(file)} />
@@ -737,10 +737,10 @@ export function ProjectOverviewView({ projectId, filterText = '', project: propP
                   >
                     <div className="min-w-0 pr-3">
                       <p className="text-[13px] font-semibold text-[#14151A] dark:text-slate-200 truncate">{task.title}</p>
-                      <span className="text-[10.5px] text-[#949BA8] font-medium block mt-0.5">{task.channel || task.status}</span>
+                      <span className="text-[10.5px] text-[#667085] font-medium block mt-0.5">{task.channel || task.status}</span>
                     </div>
                     <span className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${isOverdue
-                        ? 'bg-[#FEE2E2] text-[#DC2626]'
+                        ? 'bg-[#FEE2E2] text-[#B91C1C]'
                         : 'bg-[#F4F5F7] text-[#666D7C] dark:bg-slate-800'
                       }`}>
                       {task.due_date ? format(parseISO(task.due_date), 'MMM d') : '-'}
@@ -749,7 +749,7 @@ export function ProjectOverviewView({ projectId, filterText = '', project: propP
                 );
               })}
               {upcomingTasks.length === 0 && (
-                <div className="py-6 text-center text-[#949BA8] text-xs italic flex flex-col items-center gap-1.5">
+                <div className="py-6 text-center text-[#667085] text-xs italic flex flex-col items-center gap-1.5">
                   <CheckCircle2 size={20} className="text-[#D5D9E2]" />
                   <span>All milestones achieved!</span>
                 </div>
@@ -760,7 +760,7 @@ export function ProjectOverviewView({ projectId, filterText = '', project: propP
           {/* Campaign Active Team List */}
           <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-[16px] p-[18px]">
             <h3 className="font-bold text-[15px] text-[#14151A] dark:text-white mb-3 flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-[8px] bg-[#FEF3C7] text-[#D97706] flex items-center justify-center">
+              <div className="w-8 h-8 rounded-[8px] bg-[#FEF3C7] text-[#B45309] flex items-center justify-center">
                 <Users size={16} />
               </div>
               Active Project Team
@@ -779,7 +779,7 @@ export function ProjectOverviewView({ projectId, filterText = '', project: propP
                 </div>
               ))}
               {activeMembers.length === 0 && (
-                <span className="text-[#949BA8] text-xs italic">No team members assigned to tasks yet.</span>
+                <span className="text-[#667085] text-xs italic">No team members assigned to tasks yet.</span>
               )}
             </div>
           </div>
@@ -856,7 +856,7 @@ export function ProjectOverviewView({ projectId, filterText = '', project: propP
                   <h2 className="text-[16px] font-bold text-[#14151A] dark:text-white flex items-center gap-2">
                     <ImageIcon size={18} className="text-[#7C6AF2]" />
                     Media Assets Gallery
-                    <span className="text-[12.5px] font-normal text-[#949BA8]">({filteredAssets.length}/{mediaAssets.length})</span>
+                    <span className="text-[12.5px] font-normal text-[#667085]">({filteredAssets.length}/{mediaAssets.length})</span>
                   </h2>
                   <button type="button" onClick={() => setIsAssetsExpanded(false)} className="p-2 text-[#666D7C] hover:text-[#14151A] hover:bg-[#F4F5F7] dark:hover:bg-slate-800 rounded-[10px] transition-colors cursor-pointer">
                     <X size={18} />
@@ -866,13 +866,13 @@ export function ProjectOverviewView({ projectId, filterText = '', project: propP
                 {/* Search + Extension Filters */}
                 <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
                   <div className="relative w-full sm:w-64 flex-shrink-0">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#949BA8]" />
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#667085]" />
                     <input
                       type="text"
                       placeholder="Search file name..."
                       value={searchAssets}
                       onChange={(e) => { setSearchAssets(e.target.value); setGalleryPage(1); }}
-                      className="w-full pl-9 pr-4 py-2 bg-[#F8F9FB] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-[10px] text-[13px] focus:border-[#7C6AF2] transition-all text-[#14151A] dark:text-white outline-none placeholder:text-[#949BA8]"
+                      className="w-full pl-9 pr-4 py-2 bg-[#F8F9FB] dark:bg-slate-800 border border-[#EAECEF] dark:border-slate-700 rounded-[10px] text-[13px] focus:border-[#7C6AF2] transition-all text-[#14151A] dark:text-white outline-none placeholder:text-[#667085]"
                     />
                   </div>
 
@@ -965,7 +965,7 @@ export function ProjectOverviewView({ projectId, filterText = '', project: propP
               <Pencil size={15} className="text-[#7C6AF2]" />
               Ubah Nama File
             </h3>
-            <p className="text-[12px] text-[#949BA8] mb-4 truncate">{renameDialogAsset.file_name}</p>
+            <p className="text-[12px] text-[#667085] mb-4 truncate">{renameDialogAsset.file_name}</p>
             <input
               ref={renameInputRef}
               type="text"

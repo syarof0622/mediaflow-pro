@@ -701,9 +701,9 @@ export function DashboardPage() {
       { key: 'Idea', label: 'Idea', color: '#94A3B8', pillCls: 'bg-[#F4F5F7] text-[#475569] dark:bg-slate-800 dark:text-slate-300' },
       { key: 'Draft', label: 'Draft', color: '#60A5FA', pillCls: 'bg-[#EFF6FF] text-[#2563EB] dark:bg-blue-950/50 dark:text-blue-300' },
       { key: 'In Design', label: 'In Design', color: '#A78BFA', pillCls: 'bg-[#F4F1FE] text-[#7C6AF2] dark:bg-indigo-950/50 dark:text-indigo-300' },
-      { key: 'In Review', label: 'In Review', color: '#F59E0B', pillCls: 'bg-[#FFEDD5] text-[#EA580C] dark:bg-amber-950/50 dark:text-amber-300' },
+      { key: 'In Review', label: 'In Review', color: '#F59E0B', pillCls: 'bg-[#FFEDD5] text-[#C2410C] dark:bg-amber-950/50 dark:text-amber-300' },
       { key: 'Scheduled', label: 'Scheduled', color: '#14B8A6', pillCls: 'bg-[#CCFBF1] text-[#0F766E] dark:bg-teal-950/50 dark:text-teal-300' },
-      { key: 'Published', label: 'Published', color: '#16A34A', pillCls: 'bg-[#DCFCE7] text-[#16A34A] dark:bg-emerald-950/50 dark:text-emerald-300' },
+      { key: 'Published', label: 'Published', color: '#16A34A', pillCls: 'bg-[#DCFCE7] text-[#15803D] dark:bg-emerald-950/50 dark:text-emerald-300' },
     ];
     const counts = new Map<string, number>();
     for (const t of tasks) {
@@ -900,11 +900,11 @@ export function DashboardPage() {
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12px] font-medium text-[#666D7C] dark:text-slate-400">Active Campaigns</span>
-              <FolderKanban size={15} className="text-[#949BA8] shrink-0" />
+              <FolderKanban size={15} className="text-[#667085] shrink-0" />
             </div>
             <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 mt-3">
               <span className="text-[24px] sm:text-[26px] font-bold tracking-tight text-[#14151A] dark:text-white tabular-nums leading-none">{activeProjectsCount}</span>
-              <span className="text-[11px] font-semibold text-[#16A34A] leading-tight">
+              <span className="text-[11px] font-semibold text-[#15803D] leading-tight">
                 {activeProjectsCount > 0 && onTrackCampaignsCount === activeProjectsCount ? 'All on track' : `${onTrackCampaignsCount} on track`}
               </span>
             </div>
@@ -916,11 +916,11 @@ export function DashboardPage() {
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12px] font-medium text-[#666D7C] dark:text-slate-400">Tasks Due Today</span>
-              <Calendar size={15} className="text-[#949BA8] shrink-0" />
+              <Calendar size={15} className="text-[#667085] shrink-0" />
             </div>
             <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 mt-3">
               <span className="text-[24px] sm:text-[26px] font-bold tracking-tight text-[#14151A] dark:text-white tabular-nums leading-none">{todayCount}</span>
-              <span className="text-[11px] font-semibold text-[#EA580C] leading-tight">
+              <span className="text-[11px] font-semibold text-[#C2410C] leading-tight">
                 {overdueTasksCount > 0 ? `${overdueTasksCount} urgent priority` : `${totalTasksCount} in pipeline`}
               </span>
             </div>
@@ -932,7 +932,7 @@ export function DashboardPage() {
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12px] font-medium text-[#666D7C] dark:text-slate-400">In Review Queue</span>
-              <Eye size={15} className="text-[#949BA8] shrink-0" />
+              <Eye size={15} className="text-[#667085] shrink-0" />
             </div>
             <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 mt-3">
               <span className="text-[24px] sm:text-[26px] font-bold tracking-tight text-[#14151A] dark:text-white tabular-nums leading-none">{inReviewTasksCount}</span>
@@ -948,11 +948,11 @@ export function DashboardPage() {
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12px] font-medium text-[#666D7C] dark:text-slate-400">Published This Week</span>
-              <CheckCircle2 size={15} className="text-[#949BA8] shrink-0" />
+              <CheckCircle2 size={15} className="text-[#667085] shrink-0" />
             </div>
             <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 mt-3">
               <span className="text-[24px] sm:text-[26px] font-bold tracking-tight text-[#14151A] dark:text-white tabular-nums leading-none">{publishedThisWeekCount}</span>
-              <span className="text-[11px] font-semibold text-[#16A34A] leading-tight">
+              <span className="text-[11px] font-semibold text-[#15803D] leading-tight">
                 {publishedTasksCount} total live
               </span>
             </div>
@@ -1013,10 +1013,10 @@ export function DashboardPage() {
                   const priority = task.priority || 'Normal';
                   const priorityBadge =
                     priority === 'Urgent' || priority === 'High'
-                      ? 'bg-[#FEE2E2] text-[#DC2626] dark:bg-rose-950/50 dark:text-rose-300'
+                      ? 'bg-[#FEE2E2] text-[#B91C1C] dark:bg-rose-950/50 dark:text-rose-300'
                       : priority === 'Low'
-                        ? 'bg-[#DCFCE7] text-[#16A34A] dark:bg-emerald-950/50 dark:text-emerald-300'
-                        : 'bg-[#FFEDD5] text-[#EA580C] dark:bg-amber-950/50 dark:text-amber-300';
+                        ? 'bg-[#DCFCE7] text-[#15803D] dark:bg-emerald-950/50 dark:text-emerald-300'
+                        : 'bg-[#FFEDD5] text-[#C2410C] dark:bg-amber-950/50 dark:text-amber-300';
 
                   return (
                     <div
@@ -1046,7 +1046,7 @@ export function DashboardPage() {
                       </div>
                       <div className="flex flex-wrap items-center gap-2 pl-8 sm:pl-0 shrink-0">
                         {task.approval_status === 'Needs Revision' && (
-                          <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-md bg-[#FEE2E2] text-[#DC2626] dark:bg-rose-950/60 dark:text-rose-300">
+                          <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-md bg-[#FEE2E2] text-[#B91C1C] dark:bg-rose-950/60 dark:text-rose-300">
                             Needs Revision
                           </span>
                         )}
@@ -1054,7 +1054,7 @@ export function DashboardPage() {
                           {priority}
                         </span>
                         {task.due_date && (
-                          <span className={`text-[11px] font-medium px-2 py-0.5 rounded-md border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-800 ${isOverdue ? 'text-[#DC2626]' : isDueToday ? 'text-[#14151A] dark:text-white' : 'text-[#666D7C] dark:text-slate-300'}`}>
+                          <span className={`text-[11px] font-medium px-2 py-0.5 rounded-md border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-800 ${isOverdue ? 'text-[#B91C1C]' : isDueToday ? 'text-[#14151A] dark:text-white' : 'text-[#666D7C] dark:text-slate-300'}`}>
                             {isDueToday ? 'Today' : isOverdue ? 'Overdue' : format(parseISO(task.due_date), 'MMM d')}
                           </span>
                         )}
@@ -1088,7 +1088,7 @@ export function DashboardPage() {
                   <button
                     type="button"
                     onClick={() => navigate('/inbox')}
-                    className="px-2.5 py-1 rounded-full bg-[#FEE2E2] text-[#DC2626] text-[11px] font-semibold cursor-pointer hover:opacity-90"
+                    className="px-2.5 py-1 rounded-full bg-[#FEE2E2] text-[#B91C1C] text-[11px] font-semibold cursor-pointer hover:opacity-90"
                   >
                     {overdueRevisionsCount} Needs Revision
                   </button>
@@ -1121,7 +1121,7 @@ export function DashboardPage() {
                     </div>
                     <div className="flex items-baseline justify-between">
                       <span className="text-[15px] font-bold text-[#14151A] dark:text-white tabular-nums">{stage.count}</span>
-                      <span className="text-[10.5px] font-semibold text-[#949BA8] tabular-nums">{stage.pct}%</span>
+                      <span className="text-[10.5px] font-semibold text-[#667085] tabular-nums">{stage.pct}%</span>
                     </div>
                   </div>
                 ))}
@@ -1148,11 +1148,11 @@ export function DashboardPage() {
                   const healthLabel = project.health || project.status || 'On track';
                   const healthClass =
                     healthLabel === 'On track'
-                      ? 'bg-[#DCFCE7] text-[#16A34A] dark:bg-emerald-950/60'
+                      ? 'bg-[#DCFCE7] text-[#15803D] dark:bg-emerald-950/60'
                       : healthLabel === 'At risk'
-                        ? 'bg-[#FFEDD5] text-[#EA580C] dark:bg-amber-950/60'
+                        ? 'bg-[#FFEDD5] text-[#C2410C] dark:bg-amber-950/60'
                         : healthLabel === 'Off track'
-                          ? 'bg-[#FEE2E2] text-[#DC2626] dark:bg-rose-950/60'
+                          ? 'bg-[#FEE2E2] text-[#B91C1C] dark:bg-rose-950/60'
                           : 'bg-[#F4F5F7] text-[#666D7C] dark:bg-slate-800';
                   const cStats = campaignTaskStats.get(project.id) || { total: 0, done: 0 };
                   const members = getCampaignMembers(project.id);
@@ -1168,7 +1168,7 @@ export function DashboardPage() {
                             {healthLabel}
                           </span>
                           {project.due_date && (
-                            <span className="inline-flex items-center gap-1 text-[10.5px] text-[#949BA8] font-medium">
+                            <span className="inline-flex items-center gap-1 text-[10.5px] text-[#667085] font-medium">
                               <Clock size={10} />
                               {format(parseISO(project.due_date), 'MMM d')}
                             </span>
@@ -1257,7 +1257,7 @@ export function DashboardPage() {
                 </button>
               </div>
               {channelBreakdown.length === 0 ? (
-                <p className="text-xs text-[#949BA8] py-3">Belum ada distribusi channel pada task.</p>
+                <p className="text-xs text-[#667085] py-3">Belum ada distribusi channel pada task.</p>
               ) : (
                 <div className="space-y-2.5">
                   {channelBreakdown.map((ch) => (
@@ -1296,7 +1296,7 @@ export function DashboardPage() {
                 </button>
               </div>
               {teamWorkload.length === 0 ? (
-                <p className="text-xs text-[#949BA8] py-3">Belum ada task yang di-assign ke anggota tim.</p>
+                <p className="text-xs text-[#667085] py-3">Belum ada task yang di-assign ke anggota tim.</p>
               ) : (
                 <div className="space-y-2.5">
                   {teamWorkload.map((member) => {
@@ -1364,9 +1364,9 @@ export function DashboardPage() {
                     const pct = g.target_value > 0 ? Math.min(100, Math.round((g.current_value / g.target_value) * 100)) : 0;
                     const stCls =
                       g.status === 'Completed' || g.status === 'On Track'
-                        ? 'bg-[#DCFCE7] text-[#16A34A]'
+                        ? 'bg-[#DCFCE7] text-[#15803D]'
                         : g.status === 'At Risk'
-                          ? 'bg-[#FFEDD5] text-[#EA580C]'
+                          ? 'bg-[#FFEDD5] text-[#C2410C]'
                           : 'bg-[#F4F5F7] text-[#666D7C]';
                     return (
                       <div

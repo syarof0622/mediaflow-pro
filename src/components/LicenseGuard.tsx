@@ -23,7 +23,7 @@ export default function LicenseGuard({ children }: { children: React.ReactNode }
           </p>
           
           {error && (
-            <div className="bg-[#FEE2E2] text-[#DC2626] p-3 rounded-xl text-xs font-medium mb-5">
+            <div className="bg-[#FEE2E2] text-[#B91C1C] p-3 rounded-xl text-xs font-medium mb-5">
               {error}
             </div>
           )}

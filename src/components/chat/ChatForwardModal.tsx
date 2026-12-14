@@ -55,7 +55,7 @@ export function ChatForwardModal({ count, targets, isSending, onClose, onSend }:
 
         <div className="px-4 pt-3">
           <div className="relative">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#949BA8]" />
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#667085]" />
             <input
               type="search"
               value={query}

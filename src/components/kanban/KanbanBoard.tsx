@@ -611,7 +611,7 @@ const KanbanColumn = React.memo(function KanbanColumn({ section, tasks, onTaskCl
             />
           )}
           <span className="truncate">{section.name}</span>
-          <span className="text-[11px] font-medium text-[#949BA8] tabular-nums shrink-0">{tasks.length}</span>
+          <span className="text-[11px] font-medium text-[#667085] tabular-nums shrink-0">{tasks.length}</span>
         </h3>
         {!isReadonly && (
           <div className="flex items-center gap-1 opacity-60 hover:opacity-100 transition-opacity">
@@ -663,7 +663,7 @@ const KanbanColumn = React.memo(function KanbanColumn({ section, tasks, onTaskCl
         </SortableContext>
         
         {!isReadonly && tasks.length === 0 && (
-          <button type="button" onClick={handleAddTask} className="w-full py-4 border border-dashed border-[#D4D6DC] dark:border-slate-700 rounded-2xl text-[#949BA8] hover:text-[#7C6AF2] hover:border-[#7C6AF2] hover:bg-[#F4F1FE] dark:hover:bg-indigo-900/20 transition-colors flex items-center justify-center gap-2 font-medium text-sm cursor-pointer">
+          <button type="button" onClick={handleAddTask} className="w-full py-4 border border-dashed border-[#D4D6DC] dark:border-slate-700 rounded-2xl text-[#667085] hover:text-[#7C6AF2] hover:border-[#7C6AF2] hover:bg-[#F4F1FE] dark:hover:bg-indigo-900/20 transition-colors flex items-center justify-center gap-2 font-medium text-sm cursor-pointer">
              <Plus size={16} /> Add Task
           </button>
         )}
@@ -778,10 +778,10 @@ const TaskCard = React.memo(function TaskCard({ task, isFinishedSection, onClick
   const priorityLabel = priority === 'Medium' ? 'Normal' : priority;
   const priorityStyles =
     priority === 'Urgent' || priority === 'High'
-      ? 'bg-[#FEE2E2] dark:bg-rose-900/30 text-[#DC2626] dark:text-rose-400'
+      ? 'bg-[#FEE2E2] dark:bg-rose-900/30 text-[#B91C1C] dark:text-rose-400'
       : priority === 'Low'
-        ? 'bg-[#DCFCE7] dark:bg-emerald-900/30 text-[#16A34A] dark:text-emerald-400'
-        : 'bg-[#FFEDD5] dark:bg-amber-900/30 text-[#EA580C] dark:text-amber-400';
+        ? 'bg-[#DCFCE7] dark:bg-emerald-900/30 text-[#15803D] dark:text-emerald-400'
+        : 'bg-[#FFEDD5] dark:bg-amber-900/30 text-[#C2410C] dark:text-amber-400';
 
   const assignee = users.find(u => u.id === task.assignee_id);
 
@@ -792,8 +792,8 @@ const TaskCard = React.memo(function TaskCard({ task, isFinishedSection, onClick
     >
       {/* Top Row: Code badge left + Priority flag badge right (.pen r9ZBt) */}
       <div className="flex items-center justify-between gap-2 mb-2">
-        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#949BA8] tracking-wide">
-          <Link2 size={11} className="text-[#949BA8]" />
+        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#667085] tracking-wide">
+          <Link2 size={11} className="text-[#667085]" />
           MF-{task.id.slice(0, 3).toUpperCase()}
         </span>
         <span className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-md flex items-center gap-1 ${priorityStyles}`}>
@@ -802,28 +802,28 @@ const TaskCard = React.memo(function TaskCard({ task, isFinishedSection, onClick
       </div>
 
       {/* Title */}
-      <p className={`text-[13.5px] font-semibold leading-snug mb-1.5 ${(isFinishedSection || isTaskFinished(task)) ? 'text-[#949BA8] line-through' : 'text-[#14151A] dark:text-slate-100'}`}>
+      <p className={`text-[13.5px] font-semibold leading-snug mb-1.5 ${(isFinishedSection || isTaskFinished(task)) ? 'text-[#667085] line-through' : 'text-[#14151A] dark:text-slate-100'}`}>
         {task.title}
       </p>
 
       {/* Channel / Sub-type cue */}
       <div className="flex items-center gap-1 text-[11px] text-[#666D7C] dark:text-slate-400 mb-2.5 truncate">
-        <CornerDownRight size={11} className="text-[#949BA8] shrink-0" />
+        <CornerDownRight size={11} className="text-[#667085] shrink-0" />
         <span className="truncate">{task.content_type || task.channel || 'Media deliverable'}</span>
       </div>
 
       {/* Due pill */}
       {task.due_date && (
         <div className="mb-3">
-          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium ${isOverdue ? 'text-[#DC2626] bg-[#FEE2E2] dark:bg-rose-900/30' : 'text-[#666D7C] bg-[#F4F5F7] dark:bg-slate-800 dark:text-slate-300'}`}>
-            <Calendar size={11} className={isOverdue ? '' : 'text-[#949BA8]'} />
+          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium ${isOverdue ? 'text-[#B91C1C] bg-[#FEE2E2] dark:bg-rose-900/30' : 'text-[#666D7C] bg-[#F4F5F7] dark:bg-slate-800 dark:text-slate-300'}`}>
+            <Calendar size={11} className={isOverdue ? '' : 'text-[#667085]'} />
             <span>Due to: {format(parseISO(task.due_date), 'MMM d, yy')}</span>
           </span>
         </div>
       )}
 
       {/* Footer hairline: Assignee avatar left, comment count + attachments + date right */}
-      <div className="flex items-center justify-between text-[11px] text-[#949BA8] font-medium pt-2.5 border-t border-[#EAECEF] dark:border-slate-800/60">
+      <div className="flex items-center justify-between text-[11px] text-[#667085] font-medium pt-2.5 border-t border-[#EAECEF] dark:border-slate-800/60">
         <div className="flex items-center -space-x-1.5">
           <div className="w-5 h-5 rounded-full bg-[#E0E7FF] dark:bg-slate-800 overflow-hidden flex items-center justify-center border border-white dark:border-slate-900">
             {assignee ? (
@@ -833,11 +833,11 @@ const TaskCard = React.memo(function TaskCard({ task, isFinishedSection, onClick
                 <span className="text-[8px] font-bold text-[#7C6AF2]">{getInitials(assignee.full_name || assignee.email || 'U')}</span>
               )
             ) : (
-              <span className="text-[8px] font-bold text-[#949BA8]">—</span>
+              <span className="text-[8px] font-bold text-[#667085]">—</span>
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2.5 text-[#949BA8]">
+        <div className="flex items-center gap-2.5 text-[#667085]">
           <div className="flex items-center gap-1 font-medium">
             <MessageSquare size={11} />
             <span>{task.comments_count || 0}</span>
@@ -859,7 +859,7 @@ const TaskCard = React.memo(function TaskCard({ task, isFinishedSection, onClick
             </div>
           )}
           {task.due_date && (
-            <span className="text-[10.5px] text-[#949BA8] hidden sm:inline">
+            <span className="text-[10.5px] text-[#667085] hidden sm:inline">
               {format(parseISO(task.due_date), 'MMM d, yy')}
             </span>
           )}

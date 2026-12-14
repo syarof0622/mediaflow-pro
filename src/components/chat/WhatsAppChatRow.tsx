@@ -75,7 +75,7 @@ export function WhatsAppChatRow({
               className={`text-[11px] shrink-0 tabular-nums ${
                 hasUnreads
                   ? 'font-semibold text-[#7C6AF2] dark:text-indigo-300'
-                  : 'text-[#949BA8] dark:text-slate-400'
+                  : 'text-[#667085] dark:text-slate-400'
               }`}
             >
               {timestamp}
@@ -83,11 +83,11 @@ export function WhatsAppChatRow({
           )}
         </div>
         <div className="flex items-center justify-between gap-2 mt-0.5">
-          <span className="text-[12.5px] text-[#949BA8] dark:text-slate-400 truncate">
+          <span className="text-[12.5px] text-[#667085] dark:text-slate-400 truncate">
             {subtitle}
           </span>
           <div className="flex items-center gap-1.5 shrink-0">
-            {isPinned && <Pin size={12} className="text-[#949BA8]" />}
+            {isPinned && <Pin size={12} className="text-[#667085]" />}
             {hasUnreads && (
               <span className="min-w-[19px] h-[19px] px-1.5 rounded-full bg-[#7C6AF2] text-white text-[10.5px] font-bold flex items-center justify-center tabular-nums">
                 {chan.unreads}

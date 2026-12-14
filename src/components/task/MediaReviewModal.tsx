@@ -425,7 +425,7 @@ export function MediaReviewModal({ mediaLink, onClose }: MediaReviewModalProps) 
                   <div className="flex gap-2">
                     <div className="relative w-24 shrink-0">
                       <div className="absolute inset-y-0 left-3 flex items-center pointer-events-none">
-                        <Clock size={14} className="text-[#949BA8]" />
+                        <Clock size={14} className="text-[#667085]" />
                       </div>
                       <input
                       type="text"
@@ -445,7 +445,7 @@ export function MediaReviewModal({ mediaLink, onClose }: MediaReviewModalProps) 
                     />
                   </div>
                   <div className="flex justify-between items-center gap-3">
-                    <span className="text-[11px] text-[#949BA8]">Format: MM:SS or HH:MM:SS</span>
+                    <span className="text-[11px] text-[#667085]">Format: MM:SS or HH:MM:SS</span>
                     <button
                       type="submit"
                       disabled={isSubmitting || !newComment.trim()}

@@ -29,22 +29,22 @@ import { StatTile } from '../components/ui/StatTile';
 // Styles & Helpers
 // ============================================================================
 const capacityStyles: Record<string, { bg: string; text: string; barColor: string }> = {
-  Available:  { bg: 'bg-[#DCFCE7] dark:bg-emerald-950/30', text: 'text-[#16A34A] dark:text-emerald-400', barColor: 'bg-[#7C6AF2]' },
-  Balanced:   { bg: 'bg-[#FFEDD5] dark:bg-amber-950/30', text: 'text-[#EA580C] dark:text-amber-400', barColor: 'bg-[#F59E0B]' },
-  Overloaded: { bg: 'bg-[#FEE2E2] dark:bg-rose-950/30', text: 'text-[#DC2626] dark:text-rose-400', barColor: 'bg-[#DC2626]' },
+  Available:  { bg: 'bg-[#DCFCE7] dark:bg-emerald-950/30', text: 'text-[#15803D] dark:text-emerald-400', barColor: 'bg-[#7C6AF2]' },
+  Balanced:   { bg: 'bg-[#FFEDD5] dark:bg-amber-950/30', text: 'text-[#C2410C] dark:text-amber-400', barColor: 'bg-[#F59E0B]' },
+  Overloaded: { bg: 'bg-[#FEE2E2] dark:bg-rose-950/30', text: 'text-[#B91C1C] dark:text-rose-400', barColor: 'bg-[#DC2626]' },
 };
 
 const riskBadge: Record<string, string> = {
   None: '',
-  Low: 'bg-[#FFEDD5] text-[#EA580C]',
-  High: 'bg-[#FEE2E2] text-[#DC2626]',
+  Low: 'bg-[#FFEDD5] text-[#C2410C]',
+  High: 'bg-[#FEE2E2] text-[#B91C1C]',
 };
 
 const priorityStyle: Record<string, string> = {
-  Urgent: 'bg-[#FEE2E2] text-[#DC2626] dark:bg-rose-950/20 dark:text-rose-400',
-  High: 'bg-[#FEE2E2] text-[#DC2626] dark:bg-rose-950/20 dark:text-rose-400',
-  Medium: 'bg-[#FFEDD5] text-[#EA580C] dark:bg-amber-950/20 dark:text-amber-400',
-  Low: 'bg-[#DCFCE7] text-[#16A34A] dark:bg-emerald-950/20 dark:text-emerald-400',
+  Urgent: 'bg-[#FEE2E2] text-[#B91C1C] dark:bg-rose-950/20 dark:text-rose-400',
+  High: 'bg-[#FEE2E2] text-[#B91C1C] dark:bg-rose-950/20 dark:text-rose-400',
+  Medium: 'bg-[#FFEDD5] text-[#C2410C] dark:bg-amber-950/20 dark:text-amber-400',
+  Low: 'bg-[#DCFCE7] text-[#15803D] dark:bg-emerald-950/20 dark:text-emerald-400',
 };
 
 type TabType = 'capacity' | 'teams' | 'members' | 'invitations';
@@ -226,7 +226,7 @@ function TabButton({ active, onClick, icon, label }: { active: boolean; onClick:
           : 'text-[#666D7C] hover:text-[#14151A] dark:text-slate-400 dark:hover:text-slate-200 border border-transparent'
       }`}
     >
-      <span className={active ? 'text-[#7C6AF2]' : 'text-[#949BA8]'}>{icon}</span>
+      <span className={active ? 'text-[#7C6AF2]' : 'text-[#667085]'}>{icon}</span>
       {label}
     </button>
   );
@@ -273,8 +273,8 @@ function CapacityTab({ capacities, campaigns, allMembers, teams, teamMembersMapp
       {/* Clean Neutral .pen Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <MiniCard label="Total Members" value={summary.total_members} accent="text-[#14151A]" caption="Workspace team" icon={<Users size={14} />} />
-        <MiniCard label="Available" value={summary.available_members} accent="text-[#16A34A]" caption="Ready for assignments" icon={<CheckCircle2 size={14} />} />
-        <MiniCard label="Balanced / At Cap" value={summary.balanced_members + summary.overloaded_members} accent="text-[#EA580C]" caption={`${summary.overloaded_members} overloaded`} icon={<Activity size={14} />} />
+        <MiniCard label="Available" value={summary.available_members} accent="text-[#15803D]" caption="Ready for assignments" icon={<CheckCircle2 size={14} />} />
+        <MiniCard label="Balanced / At Cap" value={summary.balanced_members + summary.overloaded_members} accent="text-[#C2410C]" caption={`${summary.overloaded_members} overloaded`} icon={<Activity size={14} />} />
         <MiniCard label="Active Assignments" value={summary.total_active_assignments} accent="text-[#7C6AF2]" caption={`${summary.total_overdue_assignments} overdue`} icon={<BarChart3 size={14} />} />
       </div>
 
@@ -542,7 +542,7 @@ function TeamsTab({ teams, workspaceId, userId, allMembers, onRefresh }: { teams
 
       {teams.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl p-10 text-center">
-          <Users size={30} className="text-[#949BA8] mx-auto mb-3.5" />
+          <Users size={30} className="text-[#667085] mx-auto mb-3.5" />
           <h3 className="text-[15px] font-bold text-[#14151A] dark:text-white mb-1.5">No teams yet</h3>
           <p className="text-[#666D7C] text-[12.5px] max-w-sm mx-auto mb-5">Organize your workspace members into functional teams like Design, Copywriting, or Video.</p>
           <button type="button" onClick={handleOpenCreate} className="px-4 py-2 bg-[#18181B] hover:bg-[#27272A] text-white rounded-lg text-[12.5px] font-semibold transition-colors cursor-pointer">Create First Team</button>
@@ -556,8 +556,8 @@ function TeamsTab({ teams, workspaceId, userId, allMembers, onRefresh }: { teams
                 <div className="flex items-start justify-between mb-2">
                   <h4 className="font-bold text-[#14151A] dark:text-white text-[14.5px]">{team.name}</h4>
                   <div className="flex gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
-                    <button type="button" onClick={() => { setEditingTeam(team); setName(team.name); setDescription(team.description||''); setColor(team.color||''); setIsFormOpen(true); }} className="p-1.5 text-[#949BA8] hover:text-[#7C6AF2] rounded-md hover:bg-[#F4F5F7] cursor-pointer"><Edit2 size={14} /></button>
-                    <button type="button" onClick={() => handleDeleteClick(team.id)} className="p-1.5 text-[#949BA8] hover:text-[#DC2626] rounded-md hover:bg-[#FEE2E2]/50 cursor-pointer"><Trash2 size={14} /></button>
+                    <button type="button" onClick={() => { setEditingTeam(team); setName(team.name); setDescription(team.description||''); setColor(team.color||''); setIsFormOpen(true); }} className="p-1.5 text-[#667085] hover:text-[#7C6AF2] rounded-md hover:bg-[#F4F5F7] cursor-pointer"><Edit2 size={14} /></button>
+                    <button type="button" onClick={() => handleDeleteClick(team.id)} className="p-1.5 text-[#667085] hover:text-[#DC2626] rounded-md hover:bg-[#FEE2E2]/50 cursor-pointer"><Trash2 size={14} /></button>
                   </div>
                 </div>
                 {team.description && <p className="text-[12px] text-[#666D7C] dark:text-slate-400 mb-4 line-clamp-2">{team.description}</p>}
@@ -570,7 +570,7 @@ function TeamsTab({ teams, workspaceId, userId, allMembers, onRefresh }: { teams
                   Manage Members
                 </button>
                 <div className="mt-4 pt-3 border-t border-[#EAECEF] dark:border-slate-800 flex items-center justify-between">
-                  <span className="text-[11.5px] text-[#949BA8]">Team Lead</span>
+                  <span className="text-[11.5px] text-[#667085]">Team Lead</span>
                   <span className="text-[11.5px] font-semibold text-[#14151A] dark:text-slate-300">{team._lead?.full_name || 'Unassigned'}</span>
                 </div>
               </div>
@@ -701,13 +701,13 @@ function MembersTab({ allMembers, capacities }: { allMembers: UserProfile[], cap
           </span>
         </div>
         <div className="relative w-full sm:w-64">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#949BA8]" />
+          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#667085]" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filter members by name or role..."
-            className="w-full h-9 pl-8 pr-3 rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] text-[#14151A] dark:text-white placeholder:text-[#949BA8] outline-none"
+            className="w-full h-9 pl-8 pr-3 rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] text-[#14151A] dark:text-white placeholder:text-[#667085] outline-none"
           />
         </div>
       </div>
@@ -892,7 +892,7 @@ function InvitationsTab({ invites, workspaceId, teams, campaigns, onRefresh }: {
                 <div className="flex items-center gap-2 mb-1">
                   <span className="font-mono text-xs bg-[#F4F5F7] dark:bg-slate-800 px-2 py-0.5 rounded text-[#14151A] dark:text-slate-200">{inv.token.substring(0,8)}...</span>
                   <span className="text-[11px] font-bold uppercase tracking-wider text-[#7C6AF2]">{inv.invite_type}</span>
-                  {inv.disabled && <span className="text-[10px] font-bold bg-[#FEE2E2] text-[#DC2626] px-2 py-0.5 rounded-full">REVOKED</span>}
+                  {inv.disabled && <span className="text-[10px] font-bold bg-[#FEE2E2] text-[#B91C1C] px-2 py-0.5 rounded-full">REVOKED</span>}
                 </div>
                 <p className="text-xs text-[#666D7C]">
                   Role: <b className="text-[#14151A] dark:text-white">{inv.role}</b> • Uses: <b className="text-[#14151A] dark:text-white">{inv.use_count}</b>
@@ -903,7 +903,7 @@ function InvitationsTab({ invites, workspaceId, teams, campaigns, onRefresh }: {
               <div className="flex items-center gap-2">
                 <button type="button" onClick={() => { navigator.clipboard.writeText(`${getPublicAppOrigin()}/invite/${inv.token}`); showToast.success('Copied!'); }} className="px-3 py-1.5 bg-[#F4F5F7] hover:bg-[#EAECEF] text-xs font-semibold rounded-lg text-[#14151A] transition-colors cursor-pointer">Copy URL</button>
                 {!inv.disabled && (
-                  <button type="button" onClick={() => handleRevokeClick(inv.id)} className="px-3 py-1.5 bg-[#FEE2E2]/60 hover:bg-[#FEE2E2] text-xs font-semibold rounded-lg text-[#DC2626] transition-colors cursor-pointer">Revoke</button>
+                  <button type="button" onClick={() => handleRevokeClick(inv.id)} className="px-3 py-1.5 bg-[#FEE2E2]/60 hover:bg-[#FEE2E2] text-xs font-semibold rounded-lg text-[#B91C1C] transition-colors cursor-pointer">Revoke</button>
                 )}
                 <button type="button" onClick={() => handleDeleteClick(inv)} className="px-3 py-1.5 bg-white hover:bg-[#F8F9FB] border border-[#EAECEF] text-xs font-semibold rounded-lg text-[#666D7C] hover:text-[#14151A] transition-colors flex items-center gap-1.5 cursor-pointer">
                   <Trash2 size={13} />
@@ -923,7 +923,7 @@ function InvitationsTab({ invites, workspaceId, teams, campaigns, onRefresh }: {
             {generatedLink ? (
               <div className="space-y-4">
                 <div className="bg-[#DCFCE7]/50 border border-[#BBF7D0] p-4 rounded-xl text-center">
-                  <CheckCircle2 className="w-8 h-8 text-[#16A34A] mx-auto mb-2" />
+                  <CheckCircle2 className="w-8 h-8 text-[#15803D] mx-auto mb-2" />
                   <p className="text-sm font-bold text-[#14151A] mb-2">Link Generated!</p>
                   <input readOnly value={generatedLink} className="w-full text-xs font-mono p-2 rounded-lg border border-[#EAECEF] bg-white text-center outline-none" />
                 </div>

@@ -474,7 +474,7 @@ export function TemplatesPage() {
 
         {filteredTemplates.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 border border-dashed border-[#D4D6DC] rounded-2xl flex flex-col items-center justify-center p-12 text-center">
-            <LayoutTemplate size={40} className="text-[#949BA8] mb-3" />
+            <LayoutTemplate size={40} className="text-[#667085] mb-3" />
             <h3 className="text-base font-bold text-[#14151A] dark:text-white mb-1">No content templates match</h3>
             <p className="text-[#666D7C] text-xs mb-5 max-w-md">Create your first template or import our default templates to speed up media production.</p>
             {isAdminOrEditor && (
@@ -503,24 +503,24 @@ export function TemplatesPage() {
                       </span>
                       <div className="flex items-center gap-1 shrink-0">
                         <span className={`text-[10.5px] px-2 py-0.5 rounded-full font-semibold ${
-                          temp.is_shared ? 'bg-[#DCFCE7] text-[#16A34A]' : 'bg-[#F4F5F7] text-[#666D7C]'
+                          temp.is_shared ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#F4F5F7] text-[#666D7C]'
                         }`}>
                           {temp.is_shared ? 'Shared' : 'Private'}
                         </span>
-                        <button type="button" onClick={() => { setPreviewTemplate(temp); setIsPreviewOpen(true); }} className="p-1.5 text-[#949BA8] hover:text-[#7C6AF2] rounded-lg cursor-pointer" title="Preview">
+                        <button type="button" onClick={() => { setPreviewTemplate(temp); setIsPreviewOpen(true); }} className="p-1.5 text-[#667085] hover:text-[#7C6AF2] rounded-lg cursor-pointer" title="Preview">
                           <Eye size={14} />
                         </button>
                         {isAdminOrEditor && (
-                          <button type="button" onClick={() => handleDuplicate(temp.id)} className="p-1.5 text-[#949BA8] hover:text-[#14151A] rounded-lg cursor-pointer" title="Duplicate">
+                          <button type="button" onClick={() => handleDuplicate(temp.id)} className="p-1.5 text-[#667085] hover:text-[#14151A] rounded-lg cursor-pointer" title="Duplicate">
                             <Copy size={13} />
                           </button>
                         )}
                         {canEdit && (
                           <>
-                            <button type="button" onClick={() => handleOpenEdit(temp)} className="p-1.5 text-[#949BA8] hover:text-[#14151A] rounded-lg cursor-pointer" title="Edit">
+                            <button type="button" onClick={() => handleOpenEdit(temp)} className="p-1.5 text-[#667085] hover:text-[#14151A] rounded-lg cursor-pointer" title="Edit">
                               <Edit2 size={13} />
                             </button>
-                            <button type="button" onClick={() => handleDeleteClick(temp.id)} className="p-1.5 text-[#949BA8] hover:text-[#DC2626] rounded-lg cursor-pointer" title="Delete">
+                            <button type="button" onClick={() => handleDeleteClick(temp.id)} className="p-1.5 text-[#667085] hover:text-[#DC2626] rounded-lg cursor-pointer" title="Delete">
                               <Trash2 size={13} />
                             </button>
                           </>
@@ -531,7 +531,7 @@ export function TemplatesPage() {
                     <h3 className="text-[15.5px] font-bold text-[#14151A] dark:text-white mb-1 truncate" title={temp.name}>{temp.name}</h3>
                     <p className="text-[12.5px] text-[#666D7C] line-clamp-2 min-h-[36px] mb-4">{temp.description || 'Reusable campaign content structure and production brief.'}</p>
                     
-                    <div className="flex items-center justify-between text-[11px] text-[#949BA8] mb-4">
+                    <div className="flex items-center justify-between text-[11px] text-[#667085] mb-4">
                       <span>{temp.content_type || 'Deliverable'}</span>
                       <span className="truncate max-w-[140px]">By {creator ? creator.full_name : 'Workspace'}</span>
                     </div>
