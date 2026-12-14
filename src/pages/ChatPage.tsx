@@ -1066,6 +1066,11 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     }
     const previewUrl = URL.createObjectURL(file);
     setPendingFile({ file, previewUrl, type: isImage ? 'image' : 'pdf' });
+    // The file dialog hands focus back to the paperclip button, where Enter would open the dialog again.
+    // Put the cursor in the message box so Enter sends the file straight away (not on touch devices).
+    if (!window.matchMedia?.('(pointer: coarse)').matches) {
+      window.setTimeout(() => messageInputRef.current?.focus(), 0);
+    }
   };
 
   const handleClearChat = async () => {
