@@ -37,7 +37,7 @@ server {
         try_files $uri =404;
     }
 
-    location ~ ^/api/(ai-proxy|ai-job|brainstorm-share|invite-manage|social-sync|meta-oauth|web-collect)\.php$ {
+    location ~ ^/api/(ai-proxy|ai-job|brainstorm-share|invite-manage|social-sync|meta-oauth|web-collect|upload|delete)\.php$ {
         include snippets/media-security-headers.conf;
         include snippets/fastcgi-php.conf;
         fastcgi_pass unix:/run/php/php8.3-fpm.sock;
