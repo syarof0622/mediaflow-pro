@@ -1,5 +1,5 @@
 import React from 'react';
-import { Copy, CornerUpLeft, Edit2, EyeOff, Trash2, X } from 'lucide-react';
+import { CheckSquare, Copy, CornerUpLeft, Edit2, EyeOff, Forward, Info, Pin, PinOff, Star, Trash2, X } from 'lucide-react';
 import { ChatMessage } from '../../services/chatService';
 
 export interface MessageContextMenuState {
@@ -21,6 +21,13 @@ interface ChatMessageContextMenuProps {
   onRemoveAttachment: (msg: ChatMessage) => void;
   onDeleteForMe: (msg: ChatMessage) => void;
   onDeleteForEveryone: (messageId: string) => void;
+  isStarred: boolean;
+  isPinned: boolean;
+  onStar: (msg: ChatMessage) => void;
+  onPin: (msg: ChatMessage) => void;
+  onForward: (msg: ChatMessage) => void;
+  onInfo: (msg: ChatMessage) => void;
+  onSelect: (msg: ChatMessage) => void;
 }
 
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const;
@@ -35,7 +42,22 @@ export function ChatMessageContextMenu({
   onRemoveAttachment,
   onDeleteForMe,
   onDeleteForEveryone,
+  isStarred,
+  isPinned,
+  onStar,
+  onPin,
+  onForward,
+  onInfo,
+  onSelect,
 }: ChatMessageContextMenuProps) {
+  const row =
+    'w-full text-left px-3.5 py-2 text-[13px] font-medium text-[#14151A] dark:text-slate-200 hover:bg-[#F4F5F7] dark:hover:bg-slate-800 flex items-center gap-2.5 cursor-pointer';
+  const icon = 'text-[#666D7C] dark:text-slate-400';
+  const run = (fn: (m: ChatMessage) => void) => () => {
+    const target = menu.msg;
+    onClose();
+    fn(target);
+  };
   return (
     <div
       style={{ top: menu.y, left: menu.x }}
@@ -71,6 +93,21 @@ export function ChatMessageContextMenu({
         Reply
       </button>
 
+      <button type="button" onClick={run(onStar)} className={row}>
+        <Star size={15} className={isStarred ? 'text-amber-500 fill-amber-400' : icon} />
+        {isStarred ? 'Unstar' : 'Star'}
+      </button>
+
+      <button type="button" onClick={run(onPin)} className={row}>
+        {isPinned ? <PinOff size={15} className={icon} /> : <Pin size={15} className={icon} />}
+        {isPinned ? 'Unpin' : 'Pin'}
+      </button>
+
+      <button type="button" onClick={run(onForward)} className={row}>
+        <Forward size={15} className={icon} />
+        Forward
+      </button>
+
       {menu.msg.content && (
         <button
           type="button"
@@ -84,6 +121,11 @@ export function ChatMessageContextMenu({
           Copy
         </button>
       )}
+
+      <button type="button" onClick={run(onInfo)} className={row}>
+        <Info size={15} className={icon} />
+        Info
+      </button>
 
       {menu.isOwn && menu.canEdit && (
         <button
@@ -148,6 +190,13 @@ export function ChatMessageContextMenu({
           Delete for Everyone
         </button>
       )}
+
+      <div className="my-1 border-t border-[#EAECEF] dark:border-slate-800" />
+
+      <button type="button" onClick={run(onSelect)} className={row}>
+        <CheckSquare size={15} className={icon} />
+        Select messages
+      </button>
     </div>
   );
 }

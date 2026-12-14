@@ -829,3 +829,33 @@ select:not([multiple]):not([size]):not(.no-chevron) {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ── Chat: WhatsApp-style bubbles and wallpaper ─────────────────────────────── */
+.chat-wallpaper {
+  background-color: #efeae2;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180' fill='none' stroke='%23000' stroke-opacity='.055' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='28' cy='30' r='9'/%3E%3Cpath d='M64 22l5 10 11 1-8 8 2 11-10-5-10 5 2-11-8-8 11-1z'/%3E%3Crect x='112' y='16' width='24' height='18' rx='5'/%3E%3Cpath d='M118 34l-3 8 9-5'/%3E%3Cpath d='M150 24c0-8 14-8 14 0s-7 8-7 14'/%3E%3Cpath d='M20 82c6-8 16-8 22 0'/%3E%3Cpath d='M58 80h18M58 88h12'/%3E%3Ccircle cx='108' cy='84' r='7'/%3E%3Cpath d='M104 84h8M108 80v8'/%3E%3Cpath d='M140 76l16 8-16 8z'/%3E%3Cpath d='M22 128h22v16H22zM22 134h22'/%3E%3Cpath d='M70 124a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM70 129v6l4 3'/%3E%3Cpath d='M104 130c10-6 20 6 30 0'/%3E%3Cpath d='M150 124v22M142 134h16'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+.dark .chat-wallpaper {
+  background-color: #0b141a;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180' fill='none' stroke='%23fff' stroke-opacity='.045' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='28' cy='30' r='9'/%3E%3Cpath d='M64 22l5 10 11 1-8 8 2 11-10-5-10 5 2-11-8-8 11-1z'/%3E%3Crect x='112' y='16' width='24' height='18' rx='5'/%3E%3Cpath d='M118 34l-3 8 9-5'/%3E%3Cpath d='M150 24c0-8 14-8 14 0s-7 8-7 14'/%3E%3Cpath d='M20 82c6-8 16-8 22 0'/%3E%3Cpath d='M58 80h18M58 88h12'/%3E%3Ccircle cx='108' cy='84' r='7'/%3E%3Cpath d='M104 84h8M108 80v8'/%3E%3Cpath d='M140 76l16 8-16 8z'/%3E%3Cpath d='M22 128h22v16H22zM22 134h22'/%3E%3Cpath d='M70 124a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM70 129v6l4 3'/%3E%3Cpath d='M104 130c10-6 20 6 30 0'/%3E%3Cpath d='M150 124v22M142 134h16'/%3E%3C/svg%3E");
+}
+.chat-bubble {
+  box-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13);
+}
+.chat-bubble-tail::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 9px;
+  height: 13px;
+  background: inherit;
+}
+.chat-bubble-own.chat-bubble-tail::before {
+  right: -8px;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+.chat-bubble-other.chat-bubble-tail::before {
+  left: -8px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}

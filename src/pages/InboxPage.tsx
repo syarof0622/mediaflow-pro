@@ -22,6 +22,7 @@ import { invalidateQueryCachePrefix } from '../lib/queryCache';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useNavigate } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
+import { groupChatNotifications } from '../lib/notificationGrouping';
 
 type NotificationItem = {
   id: string;
@@ -33,6 +34,11 @@ type NotificationItem = {
   read_at?: string | null;
   created_at?: string;
   task?: Task | null;
+  /** Messages folded into this entry (chat conversations). */
+  count?: number;
+  /** Notification ids folded into this entry. */
+  groupedIds?: string[];
+  message_count?: number | null;
 };
 
 type InboxFilter = 'all' | 'unread' | 'reviews' | 'archived';
@@ -89,6 +95,7 @@ export function InboxPage() {
             entity_id: n.entity_id,
             read_at: n.read_at,
             created_at: n.created_at,
+            message_count: n.message_count,
             task: n.entity_type === 'task' && n.entity_id ? taskMap.get(String(n.entity_id)) || null : null,
           });
         }
@@ -131,7 +138,7 @@ export function InboxPage() {
         return new Date(b.created_at || '').getTime() - new Date(a.created_at || '').getTime();
       });
 
-      setItems(inboxItems);
+      setItems(groupChatNotifications(inboxItems));
     } catch (err) {
       console.error(err);
     } finally {
@@ -172,7 +179,7 @@ export function InboxPage() {
 
   const handleMarkRead = async (item: NotificationItem) => {
     if (isSupabaseConfigured && !item.id.startsWith('review_')) {
-      await notificationService.markAsRead(item.id);
+      await Promise.all((item.groupedIds?.length ? item.groupedIds : [item.id]).map((id) => notificationService.markAsRead(id)));
       document.dispatchEvent(new CustomEvent('notifications-updated'));
     }
     setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, read_at: new Date().toISOString() } : i)));
@@ -239,9 +246,10 @@ export function InboxPage() {
   };
 
   const handleMarkAllRead = async () => {
-    for (const item of items.filter((i) => !i.read_at && !i.id.startsWith('review_'))) {
-      await notificationService.markAsRead(item.id);
-    }
+    const ids = items
+      .filter((i) => !i.read_at && !i.id.startsWith('review_'))
+      .flatMap((i) => (i.groupedIds?.length ? i.groupedIds : [i.id]));
+    await Promise.all(ids.map((id) => notificationService.markAsRead(id)));
     setItems((prev) => prev.map((i) => ({ ...i, read_at: i.read_at || new Date().toISOString() })));
   };
 
@@ -536,9 +544,16 @@ export function InboxPage() {
                             </button>
                           </div>
                         )}
-                        <span className="text-[11.5px] text-[#949BA8] whitespace-nowrap min-w-[72px] text-right">
-                          {formatTimeLabel(item.created_at)}
-                        </span>
+                        <div className="flex flex-col items-end gap-1 min-w-[72px]">
+                          <span className={`text-[11.5px] whitespace-nowrap ${(item.count ?? 1) > 1 ? 'text-[#16A34A] font-medium' : 'text-[#949BA8]'}`}>
+                            {formatTimeLabel(item.created_at)}
+                          </span>
+                          {(item.count ?? 1) > 1 && (
+                            <span className="min-w-[22px] h-[20px] px-1.5 rounded-full bg-[#22A559] text-white text-[11px] font-bold flex items-center justify-center">
+                              {item.count}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -569,7 +584,14 @@ export function InboxPage() {
                             {style.label}
                           </span>
                         </div>
-                        <span className="text-[11px] text-[#949BA8] shrink-0">{formatTimeLabel(item.created_at)}</span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {(item.count ?? 1) > 1 && (
+                            <span className="min-w-[22px] h-[20px] px-1.5 rounded-full bg-[#22A559] text-white text-[11px] font-bold flex items-center justify-center">
+                              {item.count}
+                            </span>
+                          )}
+                          <span className="text-[11px] text-[#949BA8]">{formatTimeLabel(item.created_at)}</span>
+                        </div>
                       </div>
                       <div>
                         <h3 className="text-[13.5px] font-semibold text-[#14151A] dark:text-white leading-snug">
