@@ -3,6 +3,8 @@
 // It is a lexicon model with negation, intensifiers, emoji and spam detection: good for tracking trends and
 // finding complaints, but it cannot read sarcasm. The UI says so.
 
+import { EXTRA_PHRASES, EXTRA_WORDS } from './sentimentLexiconExtra';
+
 export type SentimentLabel = 'positive' | 'neutral' | 'negative' | 'question' | 'spam';
 
 export interface SentimentResult {
@@ -44,7 +46,7 @@ function expand(weight: number, list: string): Record<string, number> {
   return out;
 }
 
-const POSITIVE: Record<string, number> = {
+export const POSITIVE: Record<string, number> = {
   ...POSITIVE_BASE,
   ...expand(1, 'mantul sip asik asyik seru cakep cantik indah elok ganteng apik ciamik luhur terpuji terhormat hormat kagum takjub terkesan terpesona menginspirasi inspirasi memotivasi motivasi termotivasi menyemangati bersemangat antusias optimis optimistis bahagia gembira riang ceria lega tenang nyaman aman damai sejahtera makmur maju berkembang unggul unggulan berprestasi prestasi pemenang menang lulus berhasil tercapai terwujud bermutu berkualitas kualitas kompeten handal andal tangguh tanggap sigap responsif santun sopan bijak bijaksana adil jujur amanah transparan akuntabel kredibel terpercaya dipercaya tepat akurat relevan efektif efisien praktis simpel sederhana gampang lancar mulus jernih lugas ringkas komprehensif mendetail detail bernas edukatif mendidik bermakna bernilai berharga manfaat berguna penting dibutuhkan diperlukan ditunggu menarik memikat mengagumkan membanggakan menakjubkan memukau mempesona menyenangkan menghibur menggembirakan mengharukan menyentuh terharu haru apresiasi mengapresiasi dukung mendukung support dukungan setuju sepakat sependapat benar betul rekomendasi merekomendasikan layak pantas patut ditiru teladan panutan lanjutkan gaspol gaskeun jaya jayalah kompak solid guyub rukun bersatu sinergi kolaborasi kreatif inovatif orisinal unik segar fresh modern kekinian joss jozz markotop gokil dewa sultan subhanallah subhanalloh masyaalloh hamdalah alhamdulilah jazakallah jazakumullah barakallahu barokah karomah mubarak istiqomah istiqamah khusyuk sholeh saleh salih sholihah shalihah ikhlas tawadhu mendoakan doa rahmat rahmah ridho sae becik ayu mantep brilliant superb wonderful beautiful lovely impressive inspiring informative useful valuable congratulations kudos proud happy glad grateful appreciate appreciated thankful recommend enjoy enjoyed delightful clear clean smooth fast quick reliable friendly supportive genius legend'),
   ...expand(2, 'luar-biasa terbaik memukau istimewa spektakuler fenomenal megah gemilang cemerlang magnificent stunning phenomenal flawless exceptional remarkable'),
@@ -53,7 +55,7 @@ const POSITIVE: Record<string, number> = {
   ...expand(2, 'spektakuler fenomenal gemilang cemerlang magnificent stunning phenomenal flawless exceptional remarkable'),
 };
 
-const NEGATIVE: Record<string, number> = {
+export const NEGATIVE: Record<string, number> = {
   ...NEGATIVE_BASE,
   ...expand(1, 'lelet lamban lola ngelag lag hang ngadat galat crash glitch kendala hambatan gangguan trouble kacau berantakan semrawut amburadul ruwet njlimet rumit membingungkan membosankan monoton hambar garing basi usang ketinggalan kuno jadul mundur merosot menurun anjlok jeblok bobrok bangkrut rugi kerugian merugikan dirugikan mubazir percuma menyesal sesal penyesalan keberatan memberatkan menyulitkan mempersulit dipersulit menyusahkan repot merepotkan cape capek kesel jengkel dongkol geram murka emosi muak jijik ilfeel ilfil menjijikkan memuakkan menyebalkan menjengkelkan mengesalkan tercela curang kecurangan nepotisme kolusi suap gratifikasi korup manipulasi memanipulasi menyesatkan sesat fitnah memfitnah provokasi provokator kebohongan pembohong dusta berdusta palsu gadungan ilegal melanggar pelanggaran keliru kekeliruan kesalahan lebay norak murahan cemen lembek lemah loyo apatis cuek acuh abai mengabaikan diabaikan dicuekin dikacangin ghosting amatir asalasalan seenaknya arogan sombong angkuh congkak kasar biadab bejat zalim dzalim aniaya menindas penindasan bullying perundungan kekerasan ancaman mengancam teror bahaya berbahaya mengkhawatirkan memprihatinkan ironis tragis menyedihkan sedih duka frustrasi frustasi stres stress depresi trauma khawatir cemas resah gelisah panik curiga mencurigakan janggal ganjil absurd konyol sinting idiot dungu bego bloon pekok jancok jancuk asu kampret kampungan sialan sial keparat bajingan setan iblis laknat terkutuk munafik sotoy elek ngelu ripoff sucks stupid ridiculous pathetic horrible disgusting annoying frustrating waste lazy rude unfair corrupt liar lie lies cheat cheating fraud toxic mess chaos crash laggy'),
   ...expand(2, 'jahat kejam sadis keji bengis licik culas picik rakus serakah tamak zalim fasik'),
@@ -72,6 +74,24 @@ function buildDedupMap(map: Record<string, number>): Record<string, number> {
   }
   return out;
 }
+function parseEntries(packed: string): Array<[string, number]> {
+  const out: Array<[string, number]> = [];
+  for (const item of packed.split('|')) {
+    const i = item.lastIndexOf(':');
+    if (i <= 0) continue;
+    const w = Number(item.slice(i + 1));
+    if (Number.isFinite(w)) out.push([item.slice(0, i), w]);
+  }
+  return out;
+}
+
+// Words from the imported CSV lexicon (kamus_sentimen_indonesia_viral_2026): the hand-tuned entries above win on conflict.
+for (const [word, weight] of parseEntries(EXTRA_WORDS)) {
+  if (!weight || word in POSITIVE || word in NEGATIVE) continue;
+  if (weight > 0) POSITIVE[word] = weight;
+  else NEGATIVE[word] = -weight;
+}
+
 const POSITIVE_DEDUP = buildDedupMap(POSITIVE);
 const NEGATIVE_DEDUP = buildDedupMap(NEGATIVE);
 const lookup = (map: Record<string, number>, dedupMap: Record<string, number>, t: string): number =>
@@ -130,6 +150,32 @@ const POSITIVE_PHRASES = [
   'good work', 'great work', 'great content', 'great info', 'keep going', 'proud of', 'congratulations on',
 ];
 
+const phraseKey = (p: string) => p.toLowerCase().replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * Every phrase with its weight, longest first so "sangat tidak puas" is taken before "tidak puas". Hand-written phrases
+ * score ±2; CSV phrases carry their own weight (0 = neutral expression that is only removed from the text).
+ */
+const PHRASE_TABLE: Array<[string, number]> = (() => {
+  const table = new Map<string, number>();
+  for (const p of NEGATIVE_PHRASES) table.set(phraseKey(p), -2);
+  for (const p of POSITIVE_PHRASES) if (!table.has(phraseKey(p))) table.set(phraseKey(p), 2);
+  for (const [p, w] of parseEntries(EXTRA_PHRASES)) if (!table.has(phraseKey(p))) table.set(phraseKey(p), w);
+  return [...table.entries()].sort((a, b) => b[0].length - a[0].length);
+})();
+
+const isWordChar = (c: string | undefined) => !!c && /[a-z0-9']/.test(c);
+
+/** Index of `phrase` in `text` as a whole word/phrase (not inside another word), or -1. */
+function findPhrase(text: string, phrase: string): number {
+  let idx = text.indexOf(phrase);
+  while (idx !== -1) {
+    if (!isWordChar(text[idx - 1]) && !isWordChar(text[idx + phrase.length])) return idx;
+    idx = text.indexOf(phrase, idx + 1);
+  }
+  return -1;
+}
+
 const NEGATORS = new Set([
   'tidak', 'tak', 'bukan', 'nggak', 'ngga', 'gak', 'ga', 'belum', 'jangan', 'no', 'not', 'never', 'tanpa', 'enggak', 'engga',
   'ndak', 'nda', 'kagak', 'gk', 'tdk', 'tiada', 'bkn', 'ora', 'mboten', 'boten', 'dont', 'doesnt', 'isnt', 'wasnt', 'cant',
@@ -149,7 +195,7 @@ const NEGATIVE_EMOJI = ['😡', '😠', '👎', '🤬', '😤', '😞', '😒', 
 const QUESTION_START =
   /^(kapan|dimana|di mana|berapa|gimana|gmn|bagaimana|apakah|apa|siapa|kenapa|knp|mengapa|kok|bisa|boleh|ada|adakah|bolehkah|bisakah|permisi|numpang tanya|mau tanya|izin bertanya|ijin bertanya|where|when|how|what|why|who|can|is|are|do|does)\b/i;
 const QUESTION_ANY =
-  /\b(minta link|minta info|info(?:rmasi)? (?:dong|lebih|lanjut)|cara (?:daftar|mendaftar|ikut)|link (?:daftar|pendaftaran)|pendaftaran|syarat|jadwal|harga|biaya|kontak|nomor|alamat|lokasi|tolong info|mohon info|bisa minta|boleh minta|minta tolong|ada yang tahu|ada yang tau|min\b.*\b(?:dong|ya\?)|kak admin|admin|cara (?:mengisi|mengakses|login|masuk|mengajukan|mengurus|menghubungi|mendapatkan|mengunduh|download)|link (?:download|unduh|materi|zoom|youtube)|kapan (?:dibuka|ditutup|diumumkan|dimulai|selesai)|minta (?:file|materi|contoh|template|format|panduan|petunjuk)|juknis|petunjuk teknis)\b/i;
+  /\b(minta link|minta info|info(?:rmasi)? (?:dong|lebih|lanjut)|cara (?:daftar|mendaftar|ikut)|link (?:daftar|pendaftaran)|pendaftaran|syarat|jadwal|harga|biaya|kontak|nomor|alamat|lokasi|tolong info|mohon info|bisa minta|boleh minta|minta tolong|ada yang tahu|ada yang tau|min\b.*\b(?:dong|ya\?)|cara (?:mengisi|mengakses|login|masuk|mengajukan|mengurus|menghubungi|mendapatkan|mengunduh|download)|link (?:download|unduh|materi|zoom|youtube)|kapan (?:dibuka|ditutup|diumumkan|dimulai|selesai)|minta (?:file|materi|contoh|template|format|panduan|petunjuk)|juknis|petunjuk teknis)\b/i;
 
 const SPAM_PATTERNS = [
   /https?:\/\//i, /\bwww\./i, /\b(?:wa\.me|t\.me|bit\.ly|linktr\.ee)\b/i, /\b(?:cek|check|lihat|visit) (?:bio|profil|profile)\b/i,
@@ -178,7 +224,19 @@ function countEmoji(text: string, list: string[]): number {
   return n;
 }
 
+const analysisCache = new Map<string, SentimentResult>();
+
 export function analyzeSentiment(rawText: string): SentimentResult {
+  const key = rawText || '';
+  const cached = analysisCache.get(key);
+  if (cached) return cached;
+  const result = analyzeUncached(key);
+  if (analysisCache.size > 4000) analysisCache.clear();
+  analysisCache.set(key, result);
+  return result;
+}
+
+function analyzeUncached(rawText: string): SentimentResult {
   const text = (rawText || '').trim();
   if (!text) return { label: 'neutral', score: 0, positiveHits: [], negativeHits: [] };
 
@@ -191,18 +249,15 @@ export function analyzeSentiment(rawText: string): SentimentResult {
   const negativeHits: string[] = [];
   let sum = 0;
 
-  for (const phrase of NEGATIVE_PHRASES) {
-    while (work.includes(phrase)) {
-      sum -= 2;
-      negativeHits.push(phrase);
-      work = work.replace(phrase, ' ');
-    }
-  }
-  for (const phrase of POSITIVE_PHRASES) {
-    while (work.includes(phrase)) {
-      sum += 2;
-      positiveHits.push(phrase);
-      work = work.replace(phrase, ' ');
+  work = work.replace(/([a-z0-9])-(?=[a-z0-9])/g, '$1 ').replace(/[ \t]+/g, ' ');
+  for (const [phrase, weight] of PHRASE_TABLE) {
+    let idx = findPhrase(work, phrase);
+    while (idx !== -1) {
+      sum += weight;
+      if (weight > 0) positiveHits.push(phrase);
+      else if (weight < 0) negativeHits.push(phrase);
+      work = `${work.slice(0, idx)} ${work.slice(idx + phrase.length)}`;
+      idx = findPhrase(work, phrase);
     }
   }
 
@@ -234,7 +289,9 @@ export function analyzeSentiment(rawText: string): SentimentResult {
   sum -= countEmoji(text, NEGATIVE_EMOJI) * 0.75;
 
   const score = Math.max(-1, Math.min(1, sum / 3));
-  const isQuestion = text.includes('?') || QUESTION_START.test(text.trim()) || QUESTION_ANY.test(text);
+  const strongQuestion = text.includes('?') || QUESTION_START.test(text.trim());
+  // Topic keywords alone ("harga", "jadwal") only make a question when the comment is not clearly positive.
+  const isQuestion = strongQuestion || (QUESTION_ANY.test(text) && sum < 1);
 
   let label: SentimentLabel;
   if (sum <= -1) label = 'negative'; // a complaint stays a complaint even when phrased as a question

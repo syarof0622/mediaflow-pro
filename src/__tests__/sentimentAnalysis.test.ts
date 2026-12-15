@@ -137,3 +137,30 @@ describe('richer vocabulary', () => {
     expect(analyzeSentiment(text).label).toBe(label);
   });
 });
+
+describe('imported CSV lexicon', () => {
+  const cases: Array<[string, string]> = [
+    ['Gemes parah, konten ini green flag banget', 'positive'],
+    ['Mantul admin, sukses selalu OMI 2026', 'positive'],
+    ['Pelayanannya kapok, ngeselin dan bikin overthinking', 'negative'],
+    ['Barangnya kadaluarsa dan berkarat', 'negative'],
+    ['Cooked, acaranya ambyar', 'negative'],
+    ['Biasa saja sih', 'neutral'],
+  ];
+  it.each(cases)('%s → %s', async (text, label) => {
+    const { analyzeSentiment } = await import('../lib/sentimentAnalysis');
+    expect(analyzeSentiment(text).label).toBe(label);
+  });
+
+  it('keeps hand-tuned entries on conflict and never lists a word as both positive and negative', async () => {
+    const { POSITIVE, NEGATIVE } = await import('../lib/sentimentAnalysis');
+    expect(NEGATIVE.garing).toBeGreaterThan(0); // CSV says positive (crispy food); comments mean "unfunny"
+    expect(Object.keys(POSITIVE).filter((w) => w in NEGATIVE)).toEqual([]);
+    expect(Object.keys(POSITIVE).length + Object.keys(NEGATIVE).length).toBeGreaterThan(1500);
+  });
+
+  it('matches phrases only as whole words', async () => {
+    const { analyzeSentiment } = await import('../lib/sentimentAnalysis');
+    expect(analyzeSentiment('terlebih lagi tidak ada masalah').label).not.toBe('positive');
+  });
+});
