@@ -1,4 +1,4 @@
-import { analyzeSentiment, SENTIMENT_LABELS } from '../lib/sentimentAnalysis';
+import { netScoreLabel, SENTIMENT_LABELS, type SentimentLabel } from '../lib/sentimentAnalysis';
 import { jsPDF } from 'jspdf';
 import type { ComprehensiveMediaReportPackage } from '../lib/mediaReportBuilder';
 
@@ -914,9 +914,125 @@ export async function generateMediaReportPdfBlob(pkg: ComprehensiveMediaReportPa
     );
   }
 
-  // ── AUDIENCE MENTIONS ────────────────────────────────────────────────────────
+  // ── SENTIMENT ANALYSIS (same numbers as the Audience & Mentions panel) ───────
   if (pkg.includeSections.audienceMentions && pkg.mentions.length > 0) {
-    drawSectionTitle('Audience Mentions & Comments', `${pkg.mentions.length} mentions`);
+    const sa = pkg.sentimentAnalysis;
+    const order: SentimentLabel[] = ['positive', 'neutral', 'question', 'negative', 'spam'];
+    const pctOf = (n: number, d: number) => (d > 0 ? `${((n / d) * 100).toFixed(1)}%` : '0%');
+    drawSectionTitle(
+      'Sentiment Analysis',
+      `${sa.total} komentar • skor bersih ${sa.netScore > 0 ? '+' : ''}${sa.netScore} (${netScoreLabel(sa.netScore, sa.analyzed)})`
+    );
+    drawTable(
+      [
+        { label: 'Sentimen', width: 102 },
+        { label: 'Jumlah', width: 40, align: 'right' },
+        { label: '% komentar', width: 40, align: 'right' },
+      ],
+      order.map((k) => [SENTIMENT_LABELS[k], String(sa.counts[k]), pctOf(sa.counts[k], sa.total)]),
+      'Belum ada komentar.'
+    );
+
+    const kwRows = Math.max(sa.topPositive.length, sa.topNegative.length);
+    if (kwRows > 0) {
+      drawSectionTitle('Kata Kunci Pendorong Sentimen', 'Kata yang paling sering memicu skor positif / negatif', 18);
+      drawTable(
+        [
+          { label: 'Kata positif', width: 62 },
+          { label: 'Muncul', width: 29, align: 'right' },
+          { label: 'Kata keluhan / negatif', width: 62 },
+          { label: 'Muncul', width: 29, align: 'right' },
+        ],
+        Array.from({ length: kwRows }, (_, i) => [
+          sa.topPositive[i]?.word ?? '',
+          sa.topPositive[i] ? String(sa.topPositive[i].count) : '',
+          sa.topNegative[i]?.word ?? '',
+          sa.topNegative[i] ? String(sa.topNegative[i].count) : '',
+        ]),
+        ''
+      );
+    }
+
+    if (sa.byPost.length > 0) {
+      drawSectionTitle('Sentimen per Konten', 'Konten paling banyak dikomentari', 18);
+      drawTable(
+        [
+          { label: 'Konten', width: 78 },
+          { label: 'Komentar', width: 20, align: 'right' },
+          { label: 'Positif', width: 18, align: 'right' },
+          { label: 'Netral', width: 18, align: 'right' },
+          { label: 'Tanya', width: 18, align: 'right' },
+          { label: 'Negatif', width: 16, align: 'right' },
+          { label: 'Net', width: 14, align: 'right' },
+        ],
+        sa.byPost.map((p) => [
+          p.title,
+          String(p.total),
+          String(p.counts.positive),
+          String(p.counts.neutral),
+          String(p.counts.question),
+          String(p.counts.negative),
+          `${p.net > 0 ? '+' : ''}${p.net}`,
+        ]),
+        ''
+      );
+    }
+
+    if (sa.trend.length > 0) {
+      drawSectionTitle('Tren Komentar', sa.trendUnit === 'day' ? 'Per hari' : 'Per minggu (mulai Senin)', 18);
+      drawTable(
+        [
+          { label: 'Periode mulai', width: 46 },
+          { label: 'Komentar', width: 24, align: 'right' },
+          { label: 'Positif', width: 22, align: 'right' },
+          { label: 'Netral', width: 22, align: 'right' },
+          { label: 'Tanya', width: 22, align: 'right' },
+          { label: 'Negatif', width: 22, align: 'right' },
+          { label: 'Spam', width: 24, align: 'right' },
+        ],
+        sa.trend.map((b) => [
+          fmtShortDate(b.start),
+          String(b.total),
+          String(b.counts.positive),
+          String(b.counts.neutral),
+          String(b.counts.question),
+          String(b.counts.negative),
+          String(b.counts.spam),
+        ]),
+        ''
+      );
+    }
+
+    if (pkg.syncCoverage.length > 0) {
+      drawSectionTitle('Kelengkapan Data Sinkronisasi', 'Seluruh postingan, komentar & balasan dibaca bertahap', 18);
+      drawTable(
+        [
+          { label: 'Platform', width: 34 },
+          { label: 'Postingan', width: 26, align: 'right' },
+          { label: 'Di akun', width: 24, align: 'right' },
+          { label: 'Komentar', width: 28, align: 'right' },
+          { label: 'Menunggu', width: 26, align: 'right' },
+          { label: 'Status', width: 44 },
+        ],
+        pkg.syncCoverage.map((c) => [
+          c.label,
+          String(c.postsStored),
+          c.postsOnAccount === null ? '-' : String(c.postsOnAccount),
+          String(c.commentsStored),
+          String(c.commentsPending),
+          c.complete ? 'Lengkap' : 'Masih berjalan',
+        ]),
+        ''
+      );
+    }
+
+    const shown = Math.min(30, pkg.mentions.length);
+    drawSectionTitle(
+      'Audience Mentions & Comments',
+      pkg.mentions.length > shown
+        ? `Menampilkan ${shown} dari ${pkg.mentions.length} komentar (daftar lengkap ada di export Excel / JSON)`
+        : `${pkg.mentions.length} komentar`
+    );
     drawTable(
       [
         { label: 'Platform', width: 22 },
@@ -925,11 +1041,11 @@ export async function generateMediaReportPdfBlob(pkg: ComprehensiveMediaReportPa
         { label: 'Sentiment', width: 24 },
         { label: 'Date', width: 24, align: 'right' },
       ],
-      pkg.mentions.slice(0, 30).map((m) => [
+      pkg.mentions.slice(0, shown).map((m, i) => [
         m.platform,
         m.author_handle,
         m.comment_text,
-        SENTIMENT_LABELS[analyzeSentiment(m.comment_text).label],
+        SENTIMENT_LABELS[pkg.mentionAnalysis[i].label],
         fmtShortDate(m.commented_at),
       ]),
       'Belum ada komentar audiens.'

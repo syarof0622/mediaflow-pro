@@ -53,7 +53,7 @@ const SECTION_ITEMS: Array<{ key: keyof ReportIncludeSections; label: string; de
   { key: 'teamWorkload', label: 'Performa Tim / PIC', desc: 'Breakdown tugas & tingkat penyelesaian per user' },
   { key: 'campaigns', label: 'Campaign Breakdown', desc: 'Progress %, status, health & overdue per campaign' },
   { key: 'tasksDetail', label: 'Daftar Content Deliverables', desc: 'Tabel rincian seluruh item tugas & jadwal' },
-  { key: 'audienceMentions', label: 'Audience Mentions & Sentimen', desc: 'Ringkasan komentar positif, pertanyaan & action' },
+  { key: 'audienceMentions', label: 'Audience Mentions & Sentimen', desc: 'Skor bersih, distribusi, kata kunci, per konten, tren & semua komentar' },
 ];
 
 function fmtCompact(n: number): string {
@@ -529,6 +529,12 @@ export function ReportExportModal({
             {previewPackage.tasks.length} deliverables • {previewPackage.campaigns.length} campaigns •{' '}
             {previewPackage.socialPosts.length} post ({fmtCompact(previewPackage.engagementSummary.totalReach)} reach •{' '}
             {previewPackage.engagementSummary.weightedErPct.toFixed(2)}% ER) • {previewPackage.teamWorkload.length} PIC
+            {previewPackage.mentions.length > 0 && (
+              <>
+                {' '}• {previewPackage.mentions.length} komentar (skor sentimen {previewPackage.sentimentAnalysis.netScore > 0 ? '+' : ''}
+                {previewPackage.sentimentAnalysis.netScore})
+              </>
+            )}
           </div>
           <div className="flex items-center justify-end gap-2 shrink-0">
             <button

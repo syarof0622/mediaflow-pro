@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Activity, MessageSquare, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { netScoreLabel, SENTIMENT_LABELS, type SentimentLabel, type SentimentSummary } from '../../lib/sentimentAnalysis';
 
@@ -107,6 +107,7 @@ function Distribution({ summary, activeFilter, onFilter }: Pick<Props, 'summary'
   const C = 2 * Math.PI * R;
   let offset = 0;
   const total = summary.total;
+  const [hover, setHover] = useState<SentimentLabel | null>(null);
   return (
     <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
       <div className="relative h-32 w-32 shrink-0">
@@ -125,7 +126,10 @@ function Distribution({ summary, activeFilter, onFilter }: Pick<Props, 'summary'
                   r={R}
                   fill="none"
                   stroke={SENTIMENT_COLOR[k]}
-                  strokeWidth={activeFilter === k ? 14 : 11}
+                  strokeWidth={activeFilter === k || hover === k ? 14 : 11}
+                  opacity={hover && hover !== k ? 0.4 : 1}
+                  onMouseEnter={() => setHover(k)}
+                  onMouseLeave={() => setHover(null)}
                   strokeDasharray={`${Math.max(len - (total > n ? 1.2 : 0), 0.5)} ${C}`}
                   strokeDashoffset={-offset}
                   className="cursor-pointer transition-all"
@@ -139,8 +143,8 @@ function Distribution({ summary, activeFilter, onFilter }: Pick<Props, 'summary'
             })}
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-[22px] font-bold leading-none tabular-nums text-[#14151A] dark:text-white">{total}</span>
-          <span className="mt-1 text-[10.5px] text-[#667085]">komentar</span>
+          <span className="text-[22px] font-bold leading-none tabular-nums text-[#14151A] dark:text-white">{hover ? summary.counts[hover] : total}</span>
+          <span className="mt-1 text-[10.5px] text-[#667085]">{hover ? `${SENTIMENT_LABELS[hover]} · ${pct(summary.counts[hover], total)}%` : 'komentar'}</span>
         </div>
       </div>
 
@@ -153,6 +157,10 @@ function Distribution({ summary, activeFilter, onFilter }: Pick<Props, 'summary'
               <button
                 type="button"
                 onClick={() => onFilter(active ? 'all' : k)}
+                onMouseEnter={() => setHover(k)}
+                onMouseLeave={() => setHover(null)}
+                onFocus={() => setHover(k)}
+                onBlur={() => setHover(null)}
                 aria-pressed={active}
                 className={`flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[12px] transition-colors ${
                   active ? 'bg-[#F4F1FE] dark:bg-slate-800' : 'hover:bg-[#F8F9FB] dark:hover:bg-slate-800/60'
@@ -176,12 +184,37 @@ function formatBucket(start: string) {
   return `${d.getDate()}/${d.getMonth() + 1}`;
 }
 
-/** Stacked columns of comments per period, drawn over light gridlines. */
-function Trend({ summary }: { summary: SentimentSummary }) {
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+function longDate(start: string, days = 0) {
+  const d = new Date(`${start}T12:00:00`);
+  d.setDate(d.getDate() + days);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : ''}`;
+}
+
+/** Stacked columns of comments per period, drawn over light gridlines. Hover/tap a column for the breakdown. */
+function Trend({ summary, onFilter }: { summary: SentimentSummary; onFilter: (id: string) => void }) {
   const max = useMemo(() => Math.max(1, ...summary.trend.map((b) => b.total)), [summary.trend]);
+  const [hover, setHover] = useState<number | null>(null);
+  const plotRef = useRef<HTMLDivElement>(null);
   if (summary.trend.length === 0) {
     return <p className="py-6 text-center text-[11.5px] text-[#667085]">Tanggal komentar belum tersedia.</p>;
   }
+  const n = summary.trend.length;
+  const active = hover !== null ? summary.trend[hover] : null;
+  const label = (b: SentimentSummary['trend'][number]) =>
+    summary.trendUnit === 'week' ? `${longDate(b.start)} – ${longDate(b.start, 6)}` : longDate(b.start);
+  // Place the tooltip beside the column (so it never hides it) when there is room, else above it.
+  const tip = (() => {
+    if (hover === null || !active) return { style: {}, above: true };
+    const W = plotRef.current?.clientWidth ?? 0;
+    const x = ((hover + 0.5) / n) * W;
+    const half = Math.min(18, W / n / 2);
+    if (x + half + 204 <= W) return { style: { top: 0, left: x + half + 8 }, above: false };
+    if (x - half - 204 >= 0) return { style: { top: 0, right: W - x + half + 8 }, above: false };
+    // Narrow screens: keep it inside the plot, on the side with more room (it may cover neighbouring columns).
+    const left = Math.max(0, Math.min(W - 196, x < W / 2 ? x + half + 6 : x - half - 6 - 196));
+    return { style: { top: 0, left }, above: false };
+  })();
   return (
     <div>
       <div className="flex gap-2">
@@ -190,25 +223,65 @@ function Trend({ summary }: { summary: SentimentSummary }) {
           <span>{Math.round(max / 2)}</span>
           <span>0</span>
         </div>
-        <div className="relative h-36 min-w-0 flex-1">
+        <div ref={plotRef} className="relative h-36 min-w-0 flex-1" onMouseLeave={() => setHover(null)}>
           {[0, 50, 100].map((p) => (
             <div key={p} className="absolute inset-x-0 border-t border-dashed border-[#EAECEF] dark:border-slate-800" style={{ top: `${p}%` }} />
           ))}
-          <div className="relative flex h-full items-end justify-center gap-1 sm:gap-1.5" role="img" aria-label="Tren sentimen komentar per periode">
-            {summary.trend.map((b) => (
-              <div
+          {active && (
+            <div
+              className="pointer-events-none absolute z-20 w-[196px] max-w-full rounded-lg border border-white/10 bg-[#18181B] px-3 py-2 text-white shadow-lg dark:bg-slate-800"
+              style={tip.style}
+              role="tooltip"
+            >
+              <div className="text-[11px] font-semibold">{label(active)}</div>
+              <div className="mb-1.5 text-[10.5px] text-white/60">{active.total} komentar</div>
+              <ul className="space-y-0.5">
+                {ORDER.filter((k) => active.counts[k] > 0).map((k) => (
+                  <li key={k} className="flex items-center gap-1.5 text-[11px]">
+                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: SENTIMENT_COLOR[k] }} />
+                    <span className="truncate">{SENTIMENT_LABELS[k]}</span>
+                    <span className="ml-auto font-semibold tabular-nums">{active.counts[k]}</span>
+                    <span className="w-8 text-right tabular-nums text-white/60">{pct(active.counts[k], active.total)}%</span>
+                  </li>
+                ))}
+                {active.total === 0 && <li className="text-[11px] text-white/60">Tidak ada komentar</li>}
+              </ul>
+            </div>
+          )}
+          <div className="relative flex h-full items-end justify-center gap-1 sm:gap-1.5" role="group" aria-label="Tren sentimen komentar per periode">
+            {summary.trend.map((b, i) => (
+              <button
+                type="button"
                 key={b.start}
-                className="flex h-full min-w-0 max-w-[36px] flex-1 flex-col justify-end"
-                title={`${formatBucket(b.start)}${summary.trendUnit === 'week' ? ' (minggu)' : ''}: ${b.total} komentar`}
+                aria-label={`${label(b)}: ${b.total} komentar`}
+                onMouseEnter={() => setHover(i)}
+                onFocus={() => setHover(i)}
+                onBlur={() => setHover(null)}
+                onClick={() => setHover(hover === i ? null : i)}
+                className={`flex h-full min-w-0 max-w-[36px] flex-1 cursor-pointer flex-col justify-end rounded-t-[4px] outline-none transition-opacity ${
+                  hover !== null && hover !== i ? 'opacity-45' : ''
+                } ${hover === i ? 'bg-[#F4F1FE] dark:bg-slate-800' : ''}`}
               >
                 {b.total > 0 && (
                   <div className="flex flex-col-reverse gap-px overflow-hidden rounded-t-[4px]" style={{ height: `${(b.total / max) * 100}%` }}>
                     {ORDER.map((k) =>
-                      b.counts[k] > 0 ? <div key={k} style={{ height: `${(b.counts[k] / b.total) * 100}%`, backgroundColor: SENTIMENT_COLOR[k] }} /> : null,
+                      b.counts[k] > 0 ? (
+                        <div
+                          key={k}
+                          role="presentation"
+                          onClick={(e) => {
+                            if (hover === i) {
+                              e.stopPropagation();
+                              onFilter(k);
+                            }
+                          }}
+                          style={{ height: `${(b.counts[k] / b.total) * 100}%`, backgroundColor: SENTIMENT_COLOR[k] }}
+                        />
+                      ) : null,
                     )}
                   </div>
                 )}
-              </div>
+              </button>
             ))}
           </div>
         </div>
@@ -217,12 +290,13 @@ function Trend({ summary }: { summary: SentimentSummary }) {
         <div className="w-6 shrink-0" />
         <div className="flex min-w-0 flex-1 justify-center gap-1 sm:gap-1.5">
           {summary.trend.map((b, i) => (
-            <div key={b.start} className={`min-w-0 max-w-[36px] flex-1 truncate text-center ${i % 2 === 1 ? 'hidden sm:block' : ''}`}>
+            <div key={b.start} className={`min-w-0 max-w-[36px] flex-1 truncate text-center ${hover === i ? 'font-semibold text-[#14151A] dark:text-white' : ''} ${i % 2 === 1 ? 'hidden sm:block' : ''}`}>
               {formatBucket(b.start)}
             </div>
           ))}
         </div>
       </div>
+      <p className="mt-2 text-[10.5px] text-[#667085]">Arahkan kursor (atau ketuk) kolom untuk rincian; ketuk warna pada kolom terpilih untuk memfilter komentar.</p>
     </div>
   );
 }
@@ -257,7 +331,8 @@ function Keywords({ words, tone, onKeyword }: { words: Array<{ word: string; cou
   );
 }
 
-function ByPost({ summary }: { summary: SentimentSummary }) {
+function ByPost({ summary, onFilter }: { summary: SentimentSummary; onFilter: (id: string) => void }) {
+  const [hover, setHover] = useState<{ title: string; k: SentimentLabel } | null>(null);
   if (summary.byPost.length === 0) return <p className="text-[11.5px] text-[#667085]">Belum ada komentar per konten.</p>;
   return (
     <ul className="divide-y divide-[#EAECEF] dark:divide-slate-800">
@@ -272,14 +347,32 @@ function ByPost({ summary }: { summary: SentimentSummary }) {
               </span>
             </div>
             <div className="mt-2 flex items-center gap-2">
-              <div className="flex h-1.5 min-w-0 flex-1 gap-px overflow-hidden rounded-full bg-[#F0F1F4] dark:bg-slate-800">
+              <div className="flex h-2 min-w-0 flex-1 gap-px overflow-hidden rounded-full bg-[#F0F1F4] dark:bg-slate-800" onMouseLeave={() => setHover(null)}>
                 {ORDER.filter((k) => k !== 'spam').map((k) =>
                   p.counts[k] > 0 ? (
-                    <div key={k} style={{ width: `${(p.counts[k] / p.total) * 100}%`, backgroundColor: SENTIMENT_COLOR[k] }} title={`${SENTIMENT_LABELS[k]} ${p.counts[k]}`} />
+                    <button
+                      type="button"
+                      key={k}
+                      aria-label={`${SENTIMENT_LABELS[k]} ${p.counts[k]} dari ${p.total}`}
+                      onMouseEnter={() => setHover({ title: p.title, k })}
+                      onFocus={() => setHover({ title: p.title, k })}
+                      onBlur={() => setHover(null)}
+                      onClick={() => onFilter(k)}
+                      className={`h-full cursor-pointer outline-none transition-opacity ${hover && hover.title === p.title && hover.k !== k ? 'opacity-40' : ''}`}
+                      style={{ width: `${(p.counts[k] / p.total) * 100}%`, backgroundColor: SENTIMENT_COLOR[k] }}
+                    />
                   ) : null,
                 )}
               </div>
-              <span className="shrink-0 text-[10.5px] tabular-nums text-[#667085]">{p.total} komentar</span>
+              <span className="shrink-0 text-[10.5px] tabular-nums text-[#667085]">
+                {hover && hover.title === p.title ? (
+                  <span className="font-semibold text-[#14151A] dark:text-white">
+                    {SENTIMENT_LABELS[hover.k]} {p.counts[hover.k]} ({pct(p.counts[hover.k], p.total)}%)
+                  </span>
+                ) : (
+                  `${p.total} komentar`
+                )}
+              </span>
             </div>
           </li>
         );
@@ -346,7 +439,7 @@ export function SentimentOverview({ summary, activeFilter, onFilter, onKeyword }
           title="Tren komentar"
           right={<span className="shrink-0 rounded-full bg-[#F4F5F7] px-2 py-0.5 text-[10.5px] font-semibold text-[#666D7C] dark:bg-slate-800 dark:text-slate-300">{summary.trendUnit === 'day' ? 'Per hari' : 'Per minggu'}</span>}
         >
-          <Trend summary={summary} />
+          <Trend summary={summary} onFilter={onFilter} />
         </Card>
       </div>
 
@@ -364,7 +457,7 @@ export function SentimentOverview({ summary, activeFilter, onFilter, onKeyword }
           </div>
         </Card>
         <Card title="Sentimen per konten" hint="Konten paling banyak dikomentari">
-          <ByPost summary={summary} />
+          <ByPost summary={summary} onFilter={onFilter} />
         </Card>
       </div>
 

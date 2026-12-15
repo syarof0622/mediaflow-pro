@@ -1,4 +1,4 @@
-import { analyzeSentiment, SENTIMENT_LABELS } from '../lib/sentimentAnalysis';
+import { netScoreLabel, SENTIMENT_LABELS, type SentimentLabel } from '../lib/sentimentAnalysis';
 import ExcelJS from 'exceljs';
 import type { ComprehensiveMediaReportPackage } from '../lib/mediaReportBuilder';
 
@@ -498,34 +498,105 @@ export async function generateMediaReportExcelBlob(pkg: ComprehensiveMediaReport
     autoFitColumns(taskSheet);
   }
 
-  // ── SHEET 7: AUDIENCE MENTIONS ───────────────────────────────────────────────
+  // ── SHEET 7: SENTIMENT ANALYSIS (same numbers as the Audience & Mentions panel) ──
+  if (pkg.includeSections.audienceMentions && pkg.mentions.length > 0) {
+    const sa = pkg.sentimentAnalysis;
+    const order: SentimentLabel[] = ['positive', 'neutral', 'question', 'negative', 'spam'];
+    const sentSheet = wb.addWorksheet('Analisis Sentimen');
+    addSheetTitleBanner(
+      sentSheet,
+      'Analisis Sentimen Audiens',
+      `${sa.total} komentar pada periode ${pkg.periodLabel} • skor bersih ${sa.netScore > 0 ? '+' : ''}${sa.netScore} (${netScoreLabel(sa.netScore, sa.analyzed)})`,
+      9
+    );
+    const section = (title: string) => {
+      sentSheet.addRow([]);
+      const t = sentSheet.addRow([title]);
+      t.getCell(1).font = { bold: true, size: 12, color: { argb: 'FF14151A' }, name: 'Calibri' };
+    };
+
+    section('Distribusi sentimen');
+    styleHeaderRow(sentSheet.addRow(['Sentimen', 'Jumlah', '% dari komentar']), 3);
+    order.forEach((k, i) => {
+      const r = sentSheet.addRow([SENTIMENT_LABELS[k], sa.counts[k], sa.total > 0 ? Number(((sa.counts[k] / sa.total) * 100).toFixed(1)) : 0]);
+      styleDataRow(r, 3, i % 2 === 1, [2], [3]);
+      applyBadgeColor(r.getCell(1), k);
+    });
+    const net = sentSheet.addRow(['Skor bersih (positif − negatif) ÷ dianalisis', sa.netScore, netScoreLabel(sa.netScore, sa.analyzed)]);
+    styleTotalRow(net, 3, [2]);
+
+    section('Kata kunci pendorong sentimen');
+    styleHeaderRow(sentSheet.addRow(['Kata positif', 'Muncul', '', 'Kata keluhan / negatif', 'Muncul']), 5);
+    const kwRows = Math.max(sa.topPositive.length, sa.topNegative.length);
+    for (let i = 0; i < kwRows; i++) {
+      const r = sentSheet.addRow([
+        sa.topPositive[i]?.word ?? '', sa.topPositive[i]?.count ?? '', '',
+        sa.topNegative[i]?.word ?? '', sa.topNegative[i]?.count ?? '',
+      ]);
+      styleDataRow(r, 5, i % 2 === 1, [2, 5]);
+    }
+
+    section('Sentimen per konten');
+    styleHeaderRow(sentSheet.addRow(['Konten', 'Komentar', 'Positif', 'Netral', 'Pertanyaan', 'Negatif', 'Spam', 'Skor bersih']), 8);
+    sa.byPost.forEach((p, i) => {
+      const r = sentSheet.addRow([safeText(p.title), p.total, p.counts.positive, p.counts.neutral, p.counts.question, p.counts.negative, p.counts.spam, p.net]);
+      styleDataRow(r, 8, i % 2 === 1, [2, 3, 4, 5, 6, 7, 8]);
+    });
+
+    section(`Tren komentar (${sa.trendUnit === 'day' ? 'per hari' : 'per minggu, mulai Senin'})`);
+    styleHeaderRow(sentSheet.addRow(['Periode mulai', 'Komentar', 'Positif', 'Netral', 'Pertanyaan', 'Negatif', 'Spam']), 7);
+    sa.trend.forEach((b, i) => {
+      const r = sentSheet.addRow([fmtDateStr(b.start), b.total, b.counts.positive, b.counts.neutral, b.counts.question, b.counts.negative, b.counts.spam]);
+      styleDataRow(r, 7, i % 2 === 1, [2, 3, 4, 5, 6, 7]);
+    });
+
+    if (pkg.syncCoverage.length > 0) {
+      section('Kelengkapan data sinkronisasi');
+      styleHeaderRow(sentSheet.addRow(['Platform', 'Postingan tersimpan', 'Postingan di akun', 'Komentar tersimpan', 'Postingan menunggu komentar', 'Status', 'Sync terakhir']), 7);
+      pkg.syncCoverage.forEach((c, i) => {
+        const r = sentSheet.addRow([
+          c.label, c.postsStored, c.postsOnAccount ?? '-', c.commentsStored, c.commentsPending,
+          c.complete ? 'Lengkap' : 'Masih berjalan', fmtDateStr(c.lastSyncedAt),
+        ]);
+        styleDataRow(r, 7, i % 2 === 1, [2, 3, 4, 5]);
+      });
+    }
+    sentSheet.getColumn(1).width = 46;
+    for (let c = 2; c <= 9; c++) sentSheet.getColumn(c).width = 16;
+    sentSheet.getColumn(4).width = 22;
+  }
+
+  // ── SHEET 8: AUDIENCE MENTIONS (every comment and reply of the period) ──────
   if (pkg.includeSections.audienceMentions && pkg.mentions.length > 0) {
     const mentionSheet = wb.addWorksheet('Audience Mentions');
     addSheetTitleBanner(
       mentionSheet,
       'Audience Mentions & Comments Sentiment',
-      `${pkg.mentions.length} komentar audiens pada periode ${pkg.periodLabel}`,
-      6
+      `${pkg.mentions.length} komentar audiens pada periode ${pkg.periodLabel} (semua komentar & balasan)`,
+      9
     );
 
-    const mHead = mentionSheet.addRow(['No', 'Platform', 'Author Handle', 'Post Title', 'Comment', 'Sentiment', 'Date']);
-    styleHeaderRow(mHead, 7);
+    const mHead = mentionSheet.addRow(['No', 'Platform', 'Author Handle', 'Post Title', 'Comment', 'Sentiment', 'Skor', 'Kata pemicu', 'Date']);
+    styleHeaderRow(mHead, 9);
 
     pkg.mentions.forEach((m, idx) => {
+      const res = pkg.mentionAnalysis[idx];
       const r = mentionSheet.addRow([
         idx + 1,
         safeText(m.platform),
         safeText(m.author_handle),
         safeText(m.post_title || '-'),
         safeText(m.comment_text),
-        SENTIMENT_LABELS[analyzeSentiment(m.comment_text).label],
+        SENTIMENT_LABELS[res.label],
+        Number(res.score.toFixed(2)),
+        [...res.positiveHits, ...res.negativeHits].join(', '),
         fmtDateStr(m.commented_at),
       ]);
-      styleDataRow(r, 7, idx % 2 === 1, [1]);
-      applyBadgeColor(r.getCell(6), analyzeSentiment(m.comment_text).label);
+      styleDataRow(r, 9, idx % 2 === 1, [1]);
+      applyBadgeColor(r.getCell(6), res.label);
     });
 
-    mentionSheet.autoFilter = { from: 'A4', to: `G${4 + pkg.mentions.length}` };
+    mentionSheet.autoFilter = { from: 'A4', to: `I${4 + pkg.mentions.length}` };
     mentionSheet.views = [{ state: 'frozen', ySplit: 4 }];
     autoFitColumns(mentionSheet);
   }
