@@ -1,9 +1,9 @@
-import React from 'react';
-import { Loader2, MessageSquare, Plus } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ExternalLink, Loader2, MessageSquare, Plus, X } from 'lucide-react';
 import { PageSizeOption, PaginationBar } from '../ui/PaginationBar';
-import { formatRelativeTime, PLATFORM_META } from './socialMeta';
+import { formatRelativeTime, getSafeExternalUrl, PLATFORM_META } from './socialMeta';
 import type { SocialMention } from '../../types/socialMonitoring';
-import { netScoreLabel, SENTIMENT_LABELS, type SentimentLabel, type SentimentSummary } from '../../lib/sentimentAnalysis';
+import { analyzeSentiment, netScoreLabel, SENTIMENT_LABELS, type SentimentLabel, type SentimentSummary } from '../../lib/sentimentAnalysis';
 
 const SENTIMENT_STYLE: Record<SentimentLabel, { badge: string; bar: string }> = {
   positive: { badge: 'bg-[#DCFCE7] text-[#15803D]', bar: 'bg-[#16A34A]' },
@@ -45,6 +45,19 @@ export const SocialMentionsTab = React.memo(function SocialMentionsTab({
   onPageChange,
   onPageSizeChange,
 }: SocialMentionsTabProps) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = useMemo(() => displayedMentions.find((m) => m.id === selectedId) ?? null, [displayedMentions, selectedId]);
+  const selectedAnalysis = useMemo(() => (selected ? analyzeSentiment(selected.comment_text) : null), [selected]);
+
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedId(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected]);
+
   return (
     <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-[14px] p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -173,7 +186,16 @@ export const SocialMentionsTab = React.memo(function SocialMentionsTab({
             return (
               <div
                 key={m.id}
-                className="rounded-xl bg-[#F8F9FB] dark:bg-slate-800/50 border border-[#EAECEF] dark:border-slate-700 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                role="button"
+                tabIndex={0}
+                onClick={() => setSelectedId(m.id)}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    setSelectedId(m.id);
+                  }
+                }}
+                className="rounded-xl bg-[#F8F9FB] dark:bg-slate-800/50 border border-[#EAECEF] dark:border-slate-700 hover:border-[#7C6AF2]/50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer transition-colors"
               >
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -192,7 +214,7 @@ export const SocialMentionsTab = React.memo(function SocialMentionsTab({
                   )}
                 </div>
 
-                <div className="shrink-0 flex items-center gap-2">
+                <div className="shrink-0 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                   {m.linked_task_id ? (
                     <button
                       type="button"
@@ -227,6 +249,128 @@ export const SocialMentionsTab = React.memo(function SocialMentionsTab({
           />
         </div>
       )}
+
+      {selected && selectedAnalysis && (() => {
+        const meta = PLATFORM_META[selected.platform] || PLATFORM_META.instagram;
+        const postUrl = getSafeExternalUrl(selected.post_url);
+        const style = SENTIMENT_STYLE[selectedAnalysis.label];
+        const when = new Date(selected.commented_at);
+        const whenText = Number.isNaN(when.getTime())
+          ? '-'
+          : when.toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' });
+        return (
+          <div
+            className="fixed inset-0 z-[110] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+            onClick={() => setSelectedId(null)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Detail komentar"
+              className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 border-b border-[#EAECEF] dark:border-slate-800 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-bold text-[#14151A] dark:text-white truncate">{selected.author_handle}</h3>
+                    <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${meta.badgeBg} ${meta.badgeFg}`}>{meta.label}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${style.badge}`}>{SENTIMENT_LABELS[selectedAnalysis.label]}</span>
+                  </div>
+                  <p className="text-xs text-[#666D7C] dark:text-slate-400 mt-0.5">{whenText}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(null)}
+                  aria-label="Tutup"
+                  className="p-1.5 rounded-lg text-[#666D7C] hover:bg-[#F4F5F7] dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-[#667085] mb-1">Komentar</div>
+                  <p className="text-sm text-[#14151A] dark:text-slate-100 whitespace-pre-wrap break-words">{selected.comment_text}</p>
+                </div>
+
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-[#667085] mb-1">Hasil analisis</div>
+                  <div className="flex items-center gap-2">
+                    <div className="relative h-2 flex-1 rounded-full bg-[#E5E7EB] dark:bg-slate-700 overflow-hidden">
+                      <div className="absolute inset-y-0 left-1/2 w-px bg-white/80" />
+                      <div
+                        className={`absolute inset-y-0 ${selectedAnalysis.score >= 0 ? 'left-1/2' : 'right-1/2'} ${selectedAnalysis.score >= 0 ? 'bg-[#16A34A]' : 'bg-[#DC2626]'}`}
+                        style={{ width: `${Math.abs(selectedAnalysis.score) * 50}%` }}
+                      />
+                    </div>
+                    <span className="text-xs font-semibold tabular-nums text-[#14151A] dark:text-white w-12 text-right">
+                      {selectedAnalysis.score > 0 ? '+' : ''}{selectedAnalysis.score.toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {selectedAnalysis.positiveHits.map((w, i) => (
+                      <span key={`p${i}`} className="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[10.5px] font-semibold">{w}</span>
+                    ))}
+                    {selectedAnalysis.negativeHits.map((w, i) => (
+                      <span key={`n${i}`} className="px-2 py-0.5 rounded-full bg-[#FEE2E2] text-[#B91C1C] text-[10.5px] font-semibold">{w}</span>
+                    ))}
+                    {selectedAnalysis.positiveHits.length + selectedAnalysis.negativeHits.length === 0 && (
+                      <span className="text-[11px] text-[#667085]">
+                        {selectedAnalysis.label === 'spam' ? 'Terdeteksi sebagai spam / promosi.' : selectedAnalysis.label === 'question' ? 'Berupa pertanyaan.' : 'Tidak ada kata bernuansa emosi.'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-[#F8F9FB] dark:bg-slate-800/50 border border-[#EAECEF] dark:border-slate-700 p-3">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-[#667085] mb-0.5">Pada konten</div>
+                  <p className="text-xs text-[#14151A] dark:text-slate-200 break-words">{selected.post_title || 'Tanpa judul'}</p>
+                </div>
+              </div>
+
+              <div className="px-5 py-4 border-t border-[#EAECEF] dark:border-slate-800 flex flex-wrap items-center justify-end gap-2">
+                {postUrl && (
+                  <a
+                    href={postUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="h-9 px-3 rounded-lg border border-[#D5D9E2] dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-semibold text-[#14151A] dark:text-white inline-flex items-center gap-1.5 hover:border-[#7C6AF2]"
+                  >
+                    <ExternalLink size={13} /> Buka di {meta.label}
+                  </a>
+                )}
+                {selected.linked_task_id ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedId(null);
+                      onOpenTask(selected.linked_task_id!);
+                    }}
+                    className="h-9 px-3 rounded-lg bg-[#DCFCE7] text-[#15803D] text-xs font-semibold cursor-pointer"
+                  >
+                    Lihat Task
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedId(null);
+                      onCreateTaskFromMention(selected);
+                    }}
+                    disabled={creatingTaskId === selected.id}
+                    className="h-9 px-3 rounded-lg bg-[#18181B] dark:bg-[#7C6AF2] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {creatingTaskId === selected.id ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
+                    Create task
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 });

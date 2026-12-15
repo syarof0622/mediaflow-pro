@@ -244,6 +244,7 @@ foreach (array_keys($workspaceIds) as $workspaceId) {
                         'connection' => $syncOut['connection'],
                         'metrics' => $syncOut['metrics'],
                         'mentions' => $syncOut['mentions'],
+                        'reconcile' => $syncOut['reconcile'] ?? null,
                         'log_entry' => [
                             'platform' => $plat,
                             'status' => 'success',

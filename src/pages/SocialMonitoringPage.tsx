@@ -25,6 +25,9 @@ import { PageSizeOption, slicePaginated } from '../components/ui/PaginationBar';
 import { socialMonitoringService } from '../services/socialMonitoringService';
 import { campaignService } from '../services/campaignService';
 import { goalService } from '../services/goalService';
+import { workspaceService } from '../services/workspaceService';
+import { MentionTaskDialog, type CreatedMentionTask, type MentionTaskForm, type MentionTaskMember } from '../components/social/MentionTaskDialog';
+import { useNavigate } from 'react-router-dom';
 import { taskService } from '../services/taskService';
 import { KpiSparkCard, PlatformBarChart, SparkBarItem } from '../components/social/SocialMonitoringCharts';
 import { PostMetricsTable } from '../components/social/PostMetricsTable';
@@ -97,6 +100,9 @@ export function SocialMonitoringPage() {
 
   const [overview, setOverview] = useState<SocialMonitoringOverview>(initialCached || EMPTY_OVERVIEW);
   const [campaigns, setCampaigns] = useState<Project[]>([]);
+  const navigate = useNavigate();
+  const [taskDialog, setTaskDialog] = useState<{ mention: SocialMention; created: CreatedMentionTask | null } | null>(null);
+  const [taskMembers, setTaskMembers] = useState<MentionTaskMember[]>([]);
   const [goals, setGoals] = useState<PublicationGoal[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(!initialCached);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -520,9 +526,15 @@ export function SocialMonitoringPage() {
       .map(([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value);
 
-    const engagementGoal = goals.find((g) => g.goal_type === 'Engagement Target') || goals[0] || null;
-    const goalTarget = engagementGoal?.target_value || 500000;
-    const goalProgressPct = Math.min(100, Math.round((totalReach / Math.max(goalTarget, 1)) * 100));
+    // A reach goal is measured in reach; any other goal (e.g. "Content Output") is measured in published posts,
+    // never by comparing reach against a post-count target.
+    const reachGoal = goals.find((g) => g.goal_type === 'Engagement Target') || null;
+    const engagementGoal = reachGoal || goals[0] || null;
+    const goalIsReach = !engagementGoal || Boolean(reachGoal);
+    const goalTarget = engagementGoal?.target_value || (goalIsReach ? 500000 : 1);
+    const goalCurrent = goalIsReach ? totalReach : postCount;
+    const goalUnit = goalIsReach ? 'target reach' : (engagementGoal?.unit || 'konten terpublikasi');
+    const goalProgressPct = Math.min(100, Math.round((goalCurrent / Math.max(goalTarget, 1)) * 100));
 
     return {
       totalReach,
@@ -555,6 +567,8 @@ export function SocialMonitoringPage() {
       formatPie,
       engagementGoal,
       goalTarget,
+      goalCurrent,
+      goalUnit,
       goalProgressPct,
     };
   }, [filteredMetrics, overview.connections, goals, platformFilter]);
@@ -710,24 +724,46 @@ export function SocialMonitoringPage() {
     [activeWorkspace?.id],
   );
 
+  // "Create task" first opens a dialog that says where the task will land (campaign, board column, PIC);
+  // nothing is created until the user confirms.
   const handleCreateTaskFromMention = useCallback(
-    async (mention: SocialMention) => {
+    (mention: SocialMention) => {
       if (!activeWorkspace?.id || !profile?.id) return;
-      if (campaigns.length === 0) {
-        showToast.error('Buat minimal 1 campaign terlebih dahulu untuk menampung task.');
+      setTaskDialog({ mention, created: null });
+      workspaceService
+        .getWorkspaceMembers(activeWorkspace.id)
+        .then((rows: any[]) => {
+          const list = (rows || [])
+            .map((r) => ({ id: String(r?.profiles?.id || r?.user_id || ''), name: String(r?.profiles?.full_name || r?.profiles?.email || '') }))
+            .filter((m) => m.id && m.name);
+          if (!list.some((m) => m.id === profile.id)) list.unshift({ id: profile.id, name: profile.full_name || profile.email || 'Saya' });
+          setTaskMembers(list);
+        })
+        .catch(() => setTaskMembers([{ id: profile.id, name: profile.full_name || profile.email || 'Saya' }]));
+    },
+    [activeWorkspace?.id, profile?.id, profile?.full_name, profile?.email],
+  );
+
+  const handleSubmitMentionTask = useCallback(
+    async (form: MentionTaskForm) => {
+      if (!taskDialog || !activeWorkspace?.id || !profile?.id) return;
+      const mention = taskDialog.mention;
+      const campaign = campaigns.find((c) => c.id === form.campaignId);
+      if (!campaign) {
+        showToast.error('Pilih campaign untuk menyimpan task.');
         return;
       }
       setCreatingTaskId(mention.id);
       try {
-        const targetCampaign = campaigns[0];
         const created = await taskService.createTask({
           workspace_id: activeWorkspace.id,
-          project_id: targetCampaign.id,
+          project_id: campaign.id,
           creator_id: profile.id,
-          title: `Follow-up ${PLATFORM_META[mention.platform].label}: ${mention.author_handle}`,
-          description: `Komentar audiens pada "${mention.post_title || 'Social Post'}":\n\n"${mention.comment_text}"\n\n${mention.post_url || ''}`,
+          assignee_id: form.assigneeId || undefined,
+          title: form.title,
+          description: form.description,
           status: 'Idea',
-          priority: analyzeSentiment(mention.comment_text).label === 'negative' ? 'High' : 'Medium',
+          priority: form.priority,
           channel: PLATFORM_META[mention.platform].label,
           approval_status: 'Draft',
         });
@@ -736,14 +772,24 @@ export function SocialMonitoringPage() {
           ...prev,
           mentions: prev.mentions.map((m) => (m.id === mention.id ? { ...m, linked_task_id: created.id } : m)),
         }));
-        showToast.success('Task tindak lanjut dibuat dan ditautkan ke komentar.');
+        const assignee = taskMembers.find((m) => m.id === form.assigneeId);
+        setTaskDialog({
+          mention,
+          created: {
+            id: created.id,
+            title: form.title,
+            campaignId: campaign.id,
+            campaignName: campaign.name,
+            assigneeName: assignee ? (assignee.id === profile.id ? 'Anda' : assignee.name) : 'Belum ditentukan',
+          },
+        });
       } catch (err: any) {
         showToast.error(err?.message || 'Gagal membuat task dari komentar');
       } finally {
         setCreatingTaskId(null);
       }
     },
-    [activeWorkspace?.id, profile?.id, campaigns],
+    [taskDialog, activeWorkspace?.id, profile?.id, campaigns, taskMembers],
   );
 
   const handleCopySqlNotice = useCallback(async () => {
@@ -1167,6 +1213,18 @@ export function SocialMonitoringPage() {
                                   ? `${conn.handle || meta.label} • ${formatCompactNumber(conn.followers_count)}`
                                   : 'Klik untuk hubungkan'}
                             </div>
+                            {plat === 'instagram' && Number(conn?.config?.media_count) > 0 && (() => {
+                              const stored = overview.metrics.filter((m) => m.platform === 'instagram').length;
+                              const real = Number(conn?.config?.media_count);
+                              return (
+                                <div
+                                  className={`text-[10.5px] truncate ${stored >= real ? 'text-[#15803D] dark:text-emerald-300' : 'text-[#666D7C] dark:text-slate-400'}`}
+                                  title={`Akun Instagram punya ${real} postingan; ${stored} tersimpan di MediaFlow (sync membaca maksimal ${200} postingan terbaru). Postingan yang sudah dihapus di Instagram dibuang saat sync.`}
+                                >
+                                  {stored >= real ? `Sinkron: ${stored} postingan` : `Tersimpan ${stored} dari ${real} postingan di akun`}
+                                </div>
+                              );
+                            })()}
                             {plat === 'instagram' && conn?.config?.insights_error && (
                               <div className="text-[10.5px] text-[#B45309] dark:text-amber-300 truncate" title={String(conn.config.insights_error)}>
                                 Insights belum tersedia
@@ -1409,6 +1467,8 @@ export function SocialMonitoringPage() {
                 totalReach={stats.totalReach}
                 engagementGoal={stats.engagementGoal}
                 goalTarget={stats.goalTarget}
+                goalCurrent={stats.goalCurrent}
+                goalUnit={stats.goalUnit}
                 goalProgressPct={stats.goalProgressPct}
                 onOpenTask={handleOpenTask}
                 onOpenCsvModal={() => openCsvImport('tiktok')}
@@ -1477,6 +1537,30 @@ export function SocialMonitoringPage() {
             />
           )}
         </Suspense>
+      )}
+      {taskDialog && profile?.id && (
+        <MentionTaskDialog
+          mention={taskDialog.mention}
+          campaigns={campaigns}
+          members={taskMembers}
+          currentUserId={profile.id}
+          isSaving={creatingTaskId === taskDialog.mention.id}
+          created={taskDialog.created}
+          onSubmit={handleSubmitMentionTask}
+          onClose={() => setTaskDialog(null)}
+          onOpenTask={(id) => {
+            setTaskDialog(null);
+            handleOpenTask(id);
+          }}
+          onOpenCampaign={(id) => {
+            setTaskDialog(null);
+            navigate(`/projects/${id}`);
+          }}
+          onOpenMyTasks={() => {
+            setTaskDialog(null);
+            navigate('/my-tasks');
+          }}
+        />
       )}
     </div>
   );

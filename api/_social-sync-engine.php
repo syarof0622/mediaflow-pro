@@ -809,6 +809,133 @@ function mfp_social_ig_permission_note(array $perm): string {
     return $note;
 }
 
+/** What a complete API read tells us about the account, used to drop posts that no longer exist. */
+function mfp_social_build_reconcile(string $platform, array $metrics): ?array {
+    if ($metrics === []) return null; // an empty read is never proof that the account is empty
+    $oldest = null;
+    $ids = [];
+    $urls = [];
+    foreach ($metrics as $m) {
+        $ids[] = (string) ($m['external_post_id'] ?? '');
+        if (!empty($m['post_url'])) $urls[] = (string) $m['post_url'];
+        $ts = strtotime((string) ($m['published_at'] ?? ''));
+        if ($ts && ($oldest === null || $ts < $oldest)) $oldest = $ts;
+    }
+    return ['platform' => $platform, 'keep_ids' => $ids, 'api_urls' => $urls, 'since' => $oldest !== null ? gmdate('c', $oldest) : ''];
+}
+
+/** Stable identity of a post URL so an API row and a CSV row of the same post can be recognised as one. */
+function mfp_social_post_url_key(?string $url): string {
+    $url = trim((string) $url);
+    if ($url === '') return '';
+    if (preg_match('#instagram\.com/(?:[A-Za-z0-9._]+/)?(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)#i', $url, $m)) {
+        return 'ig:' . $m[1];
+    }
+    $parts = parse_url($url);
+    if (!is_array($parts) || empty($parts['host'])) return strtolower(rtrim($url, '/'));
+    $host = preg_replace('/^www\./', '', strtolower((string) $parts['host']));
+    return $host . rtrim((string) ($parts['path'] ?? ''), '/');
+}
+
+/**
+ * Keeps the stored posts equal to what really exists on the account:
+ *  - $keepIds !== null (a complete API read): API-sourced rows inside the read window that are no longer returned
+ *    (deleted / archived on the platform) are removed.
+ *  - CSV/manual rows that are the same post (same URL) as an API row are removed, so a post is never counted twice.
+ * A mass removal (more than half of the window) is treated as a suspicious read and skipped.
+ * Works on the local snapshot and, when ready, on the database. Returns counts and a short note for the sync log.
+ */
+function mfp_social_reconcile_posts(array $opts): array {
+    $platform = (string) ($opts['platform'] ?? '');
+    $keepIds = is_array($opts['keep_ids'] ?? null) ? array_map('strval', $opts['keep_ids']) : null;
+    $sinceTs = ($opts['since'] ?? '') !== '' ? (int) strtotime((string) $opts['since']) : 0;
+    $apiUrlKeys = [];
+    foreach ((array) ($opts['api_urls'] ?? []) as $u) {
+        $k = mfp_social_post_url_key((string) $u);
+        if ($k !== '') $apiUrlKeys[$k] = true;
+    }
+    $result = ['removed_missing' => 0, 'removed_duplicates' => 0, 'skipped' => false, 'note' => ''];
+    if ($platform === '') return $result;
+
+    $snapshotFile = (string) ($opts['snapshot_file'] ?? '');
+    $supabaseBase = (string) ($opts['supabase_base'] ?? '');
+    $headers = (array) ($opts['json_admin_headers'] ?? []);
+    $workspaceId = (string) ($opts['workspace_id'] ?? '');
+    $dbReady = (bool) ($opts['db_ready'] ?? false) && $supabaseBase !== '' && !empty($headers) && $workspaceId !== '';
+
+    // Rows to judge: the database is the source of truth when available, otherwise the local snapshot.
+    $rows = [];
+    if ($dbReady) {
+        $q = $supabaseBase . '/rest/v1/social_post_metrics?select=id,external_post_id,post_url,source,published_at&workspace_id=eq.'
+            . rawurlencode($workspaceId) . '&platform=eq.' . rawurlencode(mfp_social_to_db_platform($platform)) . '&limit=1000';
+        [$st, $res] = mfp_curl('GET', $q, $headers);
+        if ($st === 200 && is_array($res)) $rows = $res;
+        else $dbReady = false;
+    }
+    $snap = $snapshotFile !== '' ? mfp_social_read_json($snapshotFile, ['connections' => [], 'metrics' => [], 'mentions' => [], 'logs' => []]) : ['metrics' => []];
+    if (!$dbReady) {
+        foreach ($snap['metrics'] as $m) {
+            if (($m['platform'] ?? '') === $platform) $rows[] = $m;
+        }
+    }
+
+    foreach ($rows as $r) { // posts the API already tracks, as seen in storage
+        if ((string) ($r['source'] ?? '') === 'api') {
+            $k = mfp_social_post_url_key($r['post_url'] ?? '');
+            if ($k !== '') $apiUrlKeys[$k] = true;
+        }
+    }
+    $missing = [];
+    $dups = [];
+    $inWindow = 0;
+    $keepSet = $keepIds !== null ? array_flip($keepIds) : [];
+    foreach ($rows as $r) {
+        $ext = (string) ($r['external_post_id'] ?? '');
+        $source = (string) ($r['source'] ?? '');
+        $uk = mfp_social_post_url_key($r['post_url'] ?? '');
+        if (($source === 'csv' || $source === 'manual') && $uk !== '' && isset($apiUrlKeys[$uk])) {
+            $dups[] = $r;
+            continue;
+        }
+        if ($keepIds !== null && $source === 'api' && $sinceTs > 0 && (int) strtotime((string) ($r['published_at'] ?? '')) >= $sinceTs) {
+            $inWindow++;
+            if (!isset($keepSet[$ext])) $missing[] = $r;
+        }
+    }
+    if ($missing !== [] && count($missing) > max(5, (int) floor($inWindow / 2))) {
+        $result['skipped'] = true;
+        $result['note'] = 'rekonsiliasi ditunda: ' . count($missing) . ' dari ' . $inWindow . ' postingan tampak hilang sekaligus (dicek ulang di sync berikutnya)';
+        $missing = [];
+    }
+
+    $drop = array_merge($missing, $dups);
+    if ($drop === []) return $result;
+
+    if ($dbReady) {
+        $ids = array_values(array_filter(array_map(static fn($r) => (string) ($r['id'] ?? ''), $drop), static fn($id) => preg_match('/^[0-9a-f-]{36}$/i', $id) === 1));
+        foreach (array_chunk($ids, 50) as $chunk) {
+            mfp_curl('DELETE', $supabaseBase . '/rest/v1/social_post_metrics?workspace_id=eq.' . rawurlencode($workspaceId) . '&id=in.(' . implode(',', $chunk) . ')', $headers);
+        }
+    }
+    if ($snapshotFile !== '') {
+        $dropKeys = [];
+        foreach ($drop as $r) $dropKeys[$platform . '::' . (string) ($r['external_post_id'] ?? '')] = true;
+        $snap['metrics'] = array_values(array_filter(
+            $snap['metrics'],
+            static fn($m) => !isset($dropKeys[($m['platform'] ?? '') . '::' . ($m['external_post_id'] ?? '')]),
+        ));
+        mfp_social_write_json($snapshotFile, $snap);
+    }
+
+    $result['removed_missing'] = count($missing);
+    $result['removed_duplicates'] = count($dups);
+    $parts = [];
+    if ($missing !== []) $parts[] = count($missing) . ' postingan yang sudah tidak ada di akun dibuang';
+    if ($dups !== []) $parts[] = count($dups) . ' duplikat (CSV/manual) digabung';
+    $result['note'] = implode(', ', $parts);
+    return $result;
+}
+
 function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, array $serverDefaults = []): array {
     $token = trim((string) ($sec['access_token'] ?? ''));
     $cfg = is_array($conn['config'] ?? null) ? $conn['config'] : [];
@@ -1080,12 +1207,13 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
             'handle' => '@' . ltrim($username, '@'),
             'status' => 'connected',
             'followers_count' => $followers,
-            'config' => array_merge($cfg, ['ig_user_id' => $igUserId, 'mode' => 'graph', 'api' => $apiKind, 'insights_error' => $insightError]),
+            'config' => array_merge($cfg, ['ig_user_id' => $igUserId, 'mode' => 'graph', 'api' => $apiKind, 'insights_error' => $insightError, 'media_count' => (int) ($pRes['media_count'] ?? 0), 'posts_read' => count($metrics)]),
             'last_synced_at' => gmdate('c'),
             'last_error' => null,
         ],
         'metrics' => $metrics,
         'mentions' => $mentions,
+        'reconcile' => mfp_social_build_reconcile('instagram', $metrics),
         'summary' => "Synced " . count($metrics) . " Instagram posts (@" . ltrim($username, '@') . ")"
             . ($insightError !== null ? " • reach/views kosong: {$insightError}" : ''),
     ];
@@ -1430,6 +1558,20 @@ function mfp_social_persist_bundle(array $opts): array {
             mfp_curl('POST', $supabaseBase . '/rest/v1/social_mentions?on_conflict=workspace_id,platform,external_comment_id', $headers, json_encode($newDbMentions));
             $dbRowsSent += count($newDbMentions);
         }
+    }
+
+    $reconcileOpt = is_array($opts['reconcile'] ?? null) ? $opts['reconcile'] : null;
+    if ($reconcileOpt !== null) {
+        mfp_social_write_json($snapshotFile, $snap); // reconcile re-reads the snapshot
+        $rec = mfp_social_reconcile_posts($reconcileOpt + [
+            'db_ready' => $dbReady, 'supabase_base' => $supabaseBase, 'json_admin_headers' => $jsonAdminHeaders,
+            'workspace_id' => $workspaceId, 'snapshot_file' => $snapshotFile,
+        ]);
+        $snap = mfp_social_read_json($snapshotFile, ['connections' => [], 'metrics' => [], 'mentions' => [], 'logs' => []]);
+        if ($rec['note'] !== '' && $logEntry !== null) {
+            $logEntry['summary'] = (string) ($logEntry['summary'] ?? '') . ' • rapikan data: ' . $rec['note'];
+        }
+        $dbRowsSent += 0;
     }
 
     if ($logEntry !== null) {

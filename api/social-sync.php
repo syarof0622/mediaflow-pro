@@ -718,6 +718,7 @@ if ($action === 'test_connection' || $action === 'sync_platform' || $action === 
                     'connection' => $syncOut['connection'],
                     'metrics' => $syncOut['metrics'],
                     'mentions' => $syncOut['mentions'],
+                    'reconcile' => $syncOut['reconcile'] ?? null,
                     'log_entry' => [
                         'platform' => $plat,
                         'status' => 'success',
@@ -824,6 +825,13 @@ if ($action === 'import_csv') {
     }
 
     $persistMetrics($metrics);
+    // A CSV row for a post the API already tracks is the same post: keep the API row, drop the CSV copy.
+    $apiDup = mfp_social_reconcile_posts([
+        'platform' => $platform,
+        'keep_ids' => null,
+        'db_ready' => ($dbTablesReady && $hasAdminDb), 'supabase_base' => $supabaseBase, 'json_admin_headers' => $jsonAdminHeaders,
+        'workspace_id' => $workspaceId, 'snapshot_file' => $snapshotFile,
+    ]);
 
     $state = $loadSummaryState();
     $existingConn = null;
