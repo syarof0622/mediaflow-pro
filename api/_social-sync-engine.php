@@ -496,6 +496,146 @@ function mfp_social_extract_ig_username(string $raw): string {
     return ltrim($trimmed, '@');
 }
 
+/** Instagram API with Instagram Login tokens start with "IG" (IGAA..., IGQV...); Facebook-login tokens start with "EAA". */
+function mfp_social_ig_is_login_token(string $token): bool {
+    return (bool) preg_match('/^IG[A-Za-z]{1,3}[A-Za-z0-9_-]{20,}$/', trim($token));
+}
+
+/**
+ * Choose the Instagram Business/Creator account from a /me/accounts payload.
+ * Prefers the account whose @username matches $targetUsername, otherwise the first connected one.
+ */
+function mfp_social_ig_pick_account(array $pages, string $targetUsername = ''): ?array {
+    $found = [];
+    foreach ($pages as $page) {
+        $ig = is_array($page) ? ($page['instagram_business_account'] ?? null) : null;
+        if (!is_array($ig) || empty($ig['id'])) continue;
+        $found[] = [
+            'id' => (string) $ig['id'],
+            'username' => (string) ($ig['username'] ?? ''),
+            'name' => (string) ($ig['name'] ?? ''),
+            'followers_count' => (int) ($ig['followers_count'] ?? 0),
+            'media_count' => (int) ($ig['media_count'] ?? 0),
+            'page_token' => (string) ($page['access_token'] ?? ''),
+        ];
+    }
+    if ($found === []) return null;
+    if ($targetUsername !== '') {
+        foreach ($found as $f) {
+            if (strcasecmp($f['username'], ltrim($targetUsername, '@')) === 0) return $f;
+        }
+    }
+    return $found[0];
+}
+
+/**
+ * Turn any pasted Meta token into a usable Instagram account: the IG Business Account ID is looked up
+ * automatically, so the user only has to paste a token.
+ * Returns host, token to use, node (path segment for the account), ig_user_id and profile fields.
+ */
+function mfp_social_ig_resolve_account(string $token, string $targetUsername = ''): array {
+    $token = trim($token);
+
+    if (mfp_social_ig_is_login_token($token)) {
+        $url = 'https://graph.instagram.com/v21.0/me?fields=' . rawurlencode('user_id,username,name,followers_count,media_count')
+            . '&access_token=' . rawurlencode($token);
+        [$st, $res] = mfp_curl('GET', $url, []);
+        if ($st !== 200 || !is_array($res) || !empty($res['error'])) {
+            throw new RuntimeException((string) ($res['error']['message'] ?? 'Token Instagram tidak valid atau sudah kedaluwarsa. Buat token baru lalu tempel lagi.'));
+        }
+        return [
+            'host' => 'https://graph.instagram.com/v21.0',
+            'token' => $token,
+            'node' => 'me',
+            'ig_user_id' => (string) ($res['user_id'] ?? $res['id'] ?? ''),
+            'api' => 'instagram_login',
+            'profile' => $res,
+        ];
+    }
+
+    $fbHost = 'https://graph.facebook.com/v21.0';
+    $igFields = 'instagram_business_account{id,username,name,followers_count,media_count}';
+
+    $accountsUrl = $fbHost . '/me/accounts?fields=' . rawurlencode('id,name,access_token,' . $igFields)
+        . '&limit=100&access_token=' . rawurlencode($token);
+    [$aSt, $aRes] = mfp_curl('GET', $accountsUrl, []);
+    $apiError = (is_array($aRes) && !empty($aRes['error']['message'])) ? (string) $aRes['error']['message'] : '';
+    if ($aSt === 200 && is_array($aRes) && is_array($aRes['data'] ?? null)) {
+        $picked = mfp_social_ig_pick_account($aRes['data'], $targetUsername);
+        if ($picked !== null) {
+            return [
+                'host' => $fbHost,
+                'token' => $picked['page_token'] !== '' ? $picked['page_token'] : $token,
+                'node' => $picked['id'],
+                'ig_user_id' => $picked['id'],
+                'api' => 'facebook',
+                'profile' => $picked,
+            ];
+        }
+    }
+
+    // The pasted token may itself be a Facebook Page token: /me is then the Page.
+    $pageUrl = $fbHost . '/me?fields=' . rawurlencode('id,name,' . $igFields) . '&access_token=' . rawurlencode($token);
+    [$pSt, $pRes] = mfp_curl('GET', $pageUrl, []);
+    if ($pSt === 200 && is_array($pRes) && !empty($pRes['instagram_business_account']['id'])) {
+        $ig = $pRes['instagram_business_account'];
+        return [
+            'host' => $fbHost,
+            'token' => $token,
+            'node' => (string) $ig['id'],
+            'ig_user_id' => (string) $ig['id'],
+            'api' => 'facebook',
+            'profile' => $ig,
+        ];
+    }
+
+    if ($apiError !== '') {
+        throw new RuntimeException($apiError . ' — token mungkin salah atau kedaluwarsa. Buat token baru lalu tempel lagi.');
+    }
+    throw new RuntimeException(
+        'Tidak ada akun Instagram Business/Creator yang tertaut ke Facebook Page pada token ini. '
+        . 'Pastikan akun IG sudah berjenis Professional dan ditautkan ke Page, lalu buat token dengan izin instagram_basic, instagram_manage_insights & pages_show_list.'
+    );
+}
+
+/**
+ * Fetch per-post insights, stepping down to fewer metrics when Meta rejects a metric for a media type
+ * (e.g. "shares"/"views" are not offered for every format), so reach and saves still arrive.
+ *
+ * @param string[] $mediaIds
+ * @return array<string, array<string,int>> media id => metric name => value
+ */
+function mfp_social_ig_fetch_insights(string $host, string $token, array $mediaIds): array {
+    $out = [];
+    $pending = array_values(array_unique(array_filter($mediaIds, fn($m) => $m !== '')));
+    foreach (['reach,saved,shares,views', 'reach,saved,shares', 'reach,saved'] as $metricSet) {
+        if ($pending === []) break;
+        $reqs = [];
+        foreach ($pending as $mid) {
+            $reqs[$mid] = [
+                'url' => $host . '/' . rawurlencode($mid) . '/insights?metric=' . $metricSet . '&access_token=' . rawurlencode($token),
+                'timeout' => 8,
+            ];
+        }
+        $results = mfp_curl_multi($reqs);
+        $failed = [];
+        foreach ($pending as $mid) {
+            [$st, $res] = $results[$mid] ?? [0, null];
+            if ($st === 200 && is_array($res) && !empty($res['data']) && is_array($res['data'])) {
+                foreach ($res['data'] as $metric) {
+                    $name = (string) ($metric['name'] ?? '');
+                    if ($name === '') continue;
+                    $out[$mid][$name] = (int) ($metric['values'][0]['value'] ?? $metric['total_value']['value'] ?? 0);
+                }
+            } else {
+                $failed[] = $mid;
+            }
+        }
+        $pending = $failed;
+    }
+    return $out;
+}
+
 function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, array $serverDefaults = []): array {
     $token = trim((string) ($sec['access_token'] ?? ''));
     $cfg = is_array($conn['config'] ?? null) ? $conn['config'] : [];
@@ -505,20 +645,34 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
     $defaultToken = trim((string) ($serverDefaults['ig_token'] ?? ''));
     $defaultIgUserId = trim((string) ($serverDefaults['ig_user_id'] ?? ''));
 
-    // Mode 1: Direct Graph API (OAuth / workspace own IG Business Token + IG User ID)
+    // Mode 1: Direct Graph API — the workspace's own token. The IG Business Account ID is found automatically
+    //         from the token (Facebook-login token or Instagram-login token), so only a token is required.
     // Mode 2: Server Business Discovery (@username only using server token + default IG Business ID)
     $useDiscovery = false;
-    if ($token === '' || $igUserId === '') {
+    $host = 'https://graph.facebook.com/v21.0';
+    $nodeId = '';
+    $pRes = null;
+    $apiKind = 'facebook';
+    if ($token !== '' && ($igUserId === '' || mfp_social_ig_is_login_token($token))) {
+        $acct = mfp_social_ig_resolve_account($token, $targetUsername);
+        $token = $acct['token'];
+        $igUserId = $acct['ig_user_id'];
+        $host = $acct['host'];
+        $nodeId = $acct['node'];
+        $apiKind = $acct['api'];
+        $pRes = $acct['profile'];
+    } elseif ($token === '' || $igUserId === '') {
         if ($defaultToken !== '' && $defaultIgUserId !== '' && $targetUsername !== '') {
             $token = $defaultToken;
             $igUserId = $defaultIgUserId;
             $useDiscovery = true;
         } else {
             throw new RuntimeException(
-                'Masukkan @username (bila mode server aktif) atau gunakan Connect with Instagram / Token + IG Business ID.'
+                'Tempel Token Instagram/Meta (ID akun dicari otomatis), atau gunakan Connect with Instagram.'
             );
         }
     }
+    if ($nodeId === '') $nodeId = $igUserId;
 
     $linkByUrl = [];
     foreach ($taskLinks as $tl) {
@@ -527,16 +681,19 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
     }
 
     if (!$useDiscovery) {
-        $profileUrl = 'https://graph.facebook.com/v21.0/' . rawurlencode($igUserId)
-            . '?fields=username,name,followers_count,media_count&access_token=' . rawurlencode($token);
-        [$pSt, $pRes] = mfp_curl('GET', $profileUrl, []);
-        if ($pSt !== 200 || !is_array($pRes) || !empty($pRes['error'])) {
-            $errMsg = $pRes['error']['message'] ?? 'Gagal terhubung ke Meta Graph API.';
-            throw new RuntimeException((string) $errMsg);
+        if ($pRes === null) {
+            $profileUrl = $host . '/' . rawurlencode($nodeId)
+                . '?fields=username,name,followers_count,media_count&access_token=' . rawurlencode($token);
+            [$pSt, $pRes] = mfp_curl('GET', $profileUrl, []);
+            if ($pSt !== 200 || !is_array($pRes) || !empty($pRes['error'])) {
+                $errMsg = $pRes['error']['message'] ?? 'Gagal terhubung ke Meta Graph API.';
+                throw new RuntimeException((string) $errMsg);
+            }
         }
 
+        // A different @username on a Facebook-login token is read through Business Discovery.
         $ownUsername = strtolower((string) ($pRes['username'] ?? ''));
-        if ($targetUsername !== '' && $ownUsername !== '' && strtolower($targetUsername) !== $ownUsername) {
+        if ($apiKind === 'facebook' && $targetUsername !== '' && $ownUsername !== '' && strtolower($targetUsername) !== $ownUsername) {
             $useDiscovery = true;
         }
     }
@@ -619,38 +776,34 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
     $displayName = (string) ($pRes['name'] ?? ('@' . $username));
     $followers = (int) ($pRes['followers_count'] ?? $conn['followers_count'] ?? 0);
 
-    $mediaUrl = 'https://graph.facebook.com/v21.0/' . rawurlencode($igUserId)
+    $mediaUrl = $host . '/' . rawurlencode($nodeId)
         . '/media?fields=id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,thumbnail_url,media_url&limit=20&access_token=' . rawurlencode($token);
     [$mSt, $mRes] = mfp_curl('GET', $mediaUrl, []);
     if ($mSt !== 200 || !is_array($mRes)) {
-        throw new RuntimeException('Gagal membaca daftar media Instagram.');
+        throw new RuntimeException((string) ($mRes['error']['message'] ?? 'Gagal membaca daftar media Instagram.'));
     }
 
     $metrics = [];
     $mentions = [];
     $items = is_array($mRes['data'] ?? null) ? $mRes['data'] : [];
-    $insightReqs = [];
+    $insightIds = [];
     $commentReqs = [];
     foreach ($items as $idx => $item) {
         $mid = (string) ($item['id'] ?? '');
         if ($mid === '') continue;
         if ($idx < 12) {
-            $insightReqs[$mid] = [
-                'url' => 'https://graph.facebook.com/v21.0/' . rawurlencode($mid)
-                    . '/insights?metric=reach,saved,shares&access_token=' . rawurlencode($token),
-                'timeout' => 8,
-            ];
+            $insightIds[] = $mid;
         }
         if ($idx < 4 && (int) ($item['comments_count'] ?? 0) > 0) {
             $commentReqs[$mid] = [
-                'url' => 'https://graph.facebook.com/v21.0/' . rawurlencode($mid)
+                'url' => $host . '/' . rawurlencode($mid)
                     . '/comments?fields=id,text,timestamp,username&limit=4&access_token=' . rawurlencode($token),
                 'timeout' => 8,
             ];
         }
     }
 
-    $insightResults = !empty($insightReqs) ? mfp_curl_multi($insightReqs) : [];
+    $insightsByMid = mfp_social_ig_fetch_insights($host, $token, $insightIds);
     $commentResults = !empty($commentReqs) ? mfp_curl_multi($commentReqs) : [];
 
     foreach ($items as $item) {
@@ -662,20 +815,16 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
         $saves = 0;
         $shares = 0;
 
-        if (isset($insightResults[$mid])) {
-            [$iSt, $iRes] = $insightResults[$mid];
-            if ($iSt === 200 && !empty($iRes['data']) && is_array($iRes['data'])) {
-                foreach ($iRes['data'] as $metric) {
-                    $mName = (string) ($metric['name'] ?? '');
-                    $mVal = (int) ($metric['values'][0]['value'] ?? 0);
-                    if ($mName === 'reach') $reach = $mVal;
-                    if ($mName === 'saved') $saves = $mVal;
-                    if ($mName === 'shares') $shares = $mVal;
-                }
-            }
+        $viewsInsight = 0;
+        if (isset($insightsByMid[$mid])) {
+            $ins = $insightsByMid[$mid];
+            $reach = (int) ($ins['reach'] ?? 0);
+            $saves = (int) ($ins['saved'] ?? 0);
+            $shares = (int) ($ins['shares'] ?? 0);
+            $viewsInsight = (int) ($ins['views'] ?? 0);
         }
 
-        $views = $reach;
+        $views = $viewsInsight > 0 ? $viewsInsight : $reach;
         $denom = $reach > 0 ? $reach : $followers;
         $er = $denom > 0 ? round((($likes + $comments + $saves + $shares) / $denom) * 100, 2) : 0.0;
         $permalink = (string) ($item['permalink'] ?? '');
@@ -736,7 +885,7 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
             'handle' => '@' . ltrim($username, '@'),
             'status' => 'connected',
             'followers_count' => $followers,
-            'config' => array_merge($cfg, ['ig_user_id' => $igUserId, 'mode' => 'graph']),
+            'config' => array_merge($cfg, ['ig_user_id' => $igUserId, 'mode' => 'graph', 'api' => $apiKind]),
             'last_synced_at' => gmdate('c'),
             'last_error' => null,
         ],
