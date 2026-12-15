@@ -594,12 +594,13 @@ function mfp_social_ig_resolve_account(string $token, string $targetUsername = '
 
     // Instagram-only tokens (Instagram API "Login Terpadu" / Business Login): /me is the Instagram account itself,
     // with no Facebook Page involved. Try the Facebook host first, then the Instagram host.
-    $igOnlyFields = 'user_id,id,username,name,followers_count,media_count';
+    // `user_id` exists only on graph.instagram.com; asking for it on the Facebook host is a (#100) error.
+    $errors = [];
     foreach ([
-        ['host' => $fbHost, 'api' => 'facebook'],
-        ['host' => 'https://graph.instagram.com/' . MFP_META_GRAPH_VERSION, 'api' => 'instagram_login'],
+        ['host' => $fbHost, 'api' => 'facebook', 'fields' => 'id,username,name,followers_count,media_count'],
+        ['host' => 'https://graph.instagram.com/' . MFP_META_GRAPH_VERSION, 'api' => 'instagram_login', 'fields' => 'user_id,username,name,followers_count,media_count'],
     ] as $cand) {
-        $meUrl = $cand['host'] . '/me?fields=' . rawurlencode($igOnlyFields) . '&access_token=' . rawurlencode($token);
+        $meUrl = $cand['host'] . '/me?fields=' . rawurlencode($cand['fields']) . '&access_token=' . rawurlencode($token);
         [$mSt, $mRes] = mfp_curl('GET', $meUrl, []);
         if ($mSt === 200 && is_array($mRes) && empty($mRes['error']) && !empty($mRes['username'])) {
             $igId = (string) ($mRes['user_id'] ?? $mRes['id'] ?? '');
@@ -612,9 +613,12 @@ function mfp_social_ig_resolve_account(string $token, string $targetUsername = '
                 'profile' => $mRes,
             ];
         }
-        if ($apiError === '' && is_array($mRes) && !empty($mRes['error']['message'])) {
-            $apiError = (string) $mRes['error']['message'];
+        if (is_array($mRes) && !empty($mRes['error']['message'])) {
+            $errors[] = (string) $mRes['error']['message'];
         }
+    }
+    if ($apiError === '' && $errors !== []) {
+        $apiError = implode(' | ', array_unique($errors));
     }
 
     if ($apiError !== '') {

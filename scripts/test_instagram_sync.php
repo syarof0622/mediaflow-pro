@@ -1,0 +1,75 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * End-to-end test of the Instagram token-only connection against a fake Meta Graph server.
+ * Run with: php scripts/test_instagram_sync.php
+ * The production engine is copied with its two Graph hosts pointed at the fake server; production code is untouched.
+ */
+
+require __DIR__ . '/../api/_auth-helper.php';
+
+$failures = 0;
+$check = static function (string $name, $expected, $actual) use (&$failures): void {
+    if ($expected === $actual) { echo "ok   - {$name}\n"; return; }
+    $failures++;
+    echo "FAIL - {$name}\n       expected: " . var_export($expected, true) . "\n       actual:   " . var_export($actual, true) . "\n";
+};
+
+$port = random_int(20000, 40000);
+$proc = proc_open(
+    [PHP_BINARY, '-S', "127.0.0.1:{$port}", __DIR__ . '/fixtures/fake-meta-graph.php'],
+    [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+    $pipes
+);
+register_shutdown_function(static function () use ($proc): void { if (is_resource($proc)) proc_terminate($proc); });
+for ($i = 0; $i < 50; $i++) {
+    $sock = @fsockopen('127.0.0.1', $port, $errno, $errstr, 0.2);
+    if ($sock) { fclose($sock); break; }
+    usleep(100000);
+}
+
+$engine = file_get_contents(__DIR__ . '/../api/_social-sync-engine.php');
+$engine = str_replace(
+    ['https://graph.facebook.com/', 'https://graph.instagram.com/'],
+    ["http://127.0.0.1:{$port}/fb/", "http://127.0.0.1:{$port}/ig/"],
+    $engine
+);
+$tmp = tempnam(sys_get_temp_dir(), 'ig_engine_') . '.php';
+file_put_contents($tmp, $engine);
+register_shutdown_function(static function () use ($tmp): void { @unlink($tmp); });
+require $tmp;
+
+$sync = static function (string $token, array $config = [], string $handle = '') {
+    return mfp_social_sync_instagram(['platform' => 'instagram', 'handle' => $handle, 'config' => $config], ['access_token' => $token], []);
+};
+
+foreach ([
+    'Instagram-only token (EAAR…, no Facebook Page)' => ['EAAR_IGONLY', 'facebook'],
+    'Facebook user token with a linked Page (EAAG…)' => ['EAAG_PAGE', 'facebook'],
+    'Instagram Login token (IGAA…)' => ['IGAA_abcdefghijklmnopqrstuvwxyz0123', 'instagram_login'],
+] as $label => [$token, $api]) {
+    $out = $sync($token);
+    $conn = $out['connection'];
+    $check("{$label}: account found from the token alone", '@pendidikan_madrasah', $conn['handle']);
+    $check("{$label}: IG Business Account ID discovered", '17841405942643766', $conn['config']['ig_user_id']);
+    $check("{$label}: API route remembered", $api, $conn['config']['api']);
+    $check("{$label}: followers read", 4321, $conn['followers_count']);
+    $m = $out['metrics'][0] ?? [];
+    $check("{$label}: insights arrive even when 'views' is rejected", [120, 3, 1, 10], [$m['reach'] ?? null, $m['saves'] ?? null, $m['shares'] ?? null, $m['likes'] ?? null]);
+    $again = $sync($token, $conn['config'], $conn['handle']);
+    $check("{$label}: next Sync (saved config) still works", 1, count($again['metrics']));
+}
+
+try {
+    $sync('BAD');
+    $check('invalid token is rejected', 'exception', 'no exception');
+} catch (RuntimeException $e) {
+    $check('invalid token explains itself', true, str_contains($e->getMessage(), 'Invalid OAuth access token') && str_contains($e->getMessage(), 'Buat token baru'));
+}
+
+if ($failures > 0) {
+    echo "\n{$failures} Instagram sync test(s) failed.\n";
+    exit(1);
+}
+echo "\nAll Instagram sync tests passed.\n";
