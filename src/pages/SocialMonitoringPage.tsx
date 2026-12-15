@@ -1480,8 +1480,8 @@ export function SocialMonitoringPage() {
                 ) : (
                 <div className="grid grid-cols-[18px_1fr_1fr] grid-rows-[auto_1fr_1fr] gap-2">
                   <span />
-                  <span className="text-center text-[10.5px] font-semibold text-[#98A2B3]">Reach rendah</span>
-                  <span className="text-center text-[10.5px] font-semibold text-[#98A2B3]">Reach tinggi</span>
+                  <span className="text-center text-[10.5px] font-semibold text-[#667085]">Reach rendah</span>
+                  <span className="text-center text-[10.5px] font-semibold text-[#667085]">Reach tinggi</span>
                   {(
                     [
                       { axis: 'ER tinggi', keys: ['gems', 'stars'] },
@@ -1489,7 +1489,7 @@ export function SocialMonitoringPage() {
                     ] as const
                   ).map((row) => (
                     <React.Fragment key={row.axis}>
-                      <span className="flex items-center justify-center text-[10.5px] font-semibold text-[#98A2B3] [writing-mode:vertical-rl] rotate-180">
+                      <span className="flex items-center justify-center text-[10.5px] font-semibold text-[#667085] [writing-mode:vertical-rl] rotate-180">
                         {row.axis}
                       </span>
                       {row.keys.map((key) => {
@@ -1498,7 +1498,7 @@ export function SocialMonitoringPage() {
                           key === 'stars'
                             ? { box: 'bg-[#F0FDF4] dark:bg-emerald-950/20 border-[#BBF7D0]', badge: 'bg-[#DCFCE7] text-[#15803D]', bar: '#16A34A' }
                             : key === 'awareness'
-                              ? { box: 'bg-[#F7F5FF] dark:bg-indigo-950/20 border-[#E4DEFC]', badge: 'bg-[#EDE9FE] text-[#6D5AE6]', bar: '#7C6AF2' }
+                              ? { box: 'bg-[#F7F5FF] dark:bg-indigo-950/20 border-[#E4DEFC]', badge: 'bg-[#EDE9FE] text-[#5B49D6]', bar: '#7C6AF2' }
                               : key === 'gems'
                                 ? { box: 'bg-[#FFF7ED] dark:bg-amber-950/20 border-[#FED7AA]', badge: 'bg-[#FFEDD5] text-[#C2410C]', bar: '#F59E0B' }
                                 : { box: 'bg-[#F8F9FB] dark:bg-slate-800/50 border-[#EAECEF] dark:border-slate-700', badge: 'bg-[#F4F5F7] dark:bg-slate-700 text-[#666D7C] dark:text-slate-300', bar: '#98A2B3' };
