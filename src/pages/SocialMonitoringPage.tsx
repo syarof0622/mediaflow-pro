@@ -1013,6 +1013,13 @@ export function SocialMonitoringPage() {
                           Alasan dari Meta: {String(overview.connections.find((c) => c.platform === 'instagram')?.config?.insights_error)}
                         </p>
                       )}
+                      {/permission|\(#10\)|\(#200\)|insights/i.test(String(overview.connections.find((c) => c.platform === 'instagram')?.config?.insights_error || '')) && (
+                        <ol className="text-[11px] text-left text-[#666D7C] dark:text-slate-300 max-w-md list-decimal pl-4 space-y-0.5">
+                          <li>Meta App Dashboard → Facebook Login for Business → Konfigurasi → tambahkan izin <code>instagram_manage_insights</code> (serta <code>instagram_basic</code>, <code>pages_show_list</code>, <code>pages_read_engagement</code>) lalu Simpan.</li>
+                          <li>Use cases → Instagram API → klik &quot;Buat token&quot; lagi (izin tertanam di token, jadi token lama tidak ikut berubah).</li>
+                          <li>Tempel token baru lewat &quot;Atur koneksi&quot; lalu Simpan &amp; Sync.</li>
+                        </ol>
+                      )}
                       <div className="flex flex-wrap justify-center gap-2 mt-1">
                         <button
                           type="button"
