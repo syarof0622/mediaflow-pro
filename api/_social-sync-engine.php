@@ -1780,6 +1780,21 @@ function mfp_social_sync_website(
 }
 
 /**
+ * Keeps one metrics row inside the column limits of social_post_metrics (counters are int4, engagement_rate is numeric(6,2)):
+ * a post with tiny reach and many likes would otherwise abort the whole batch with "numeric field overflow".
+ */
+function mfp_social_clamp_metrics_row(array $row): array {
+    foreach (['views', 'reach', 'likes', 'comments', 'shares', 'saves', 'clicks'] as $k) {
+        if (isset($row[$k])) $row[$k] = (int) min(2147483647, max(0, (float) $row[$k]));
+    }
+    if (isset($row['engagement_rate'])) {
+        $er = (float) $row['engagement_rate'];
+        $row['engagement_rate'] = is_finite($er) ? round(min(9999.99, max(0.0, $er)), 2) : 0.0;
+    }
+    return $row;
+}
+
+/**
  * Persist connection, metrics & mentions to local snapshot AND only delta-changed rows to Supabase
  * with Prefer: return=minimal so background/manual syncs consume minimal Supabase egress.
  */
@@ -1859,6 +1874,7 @@ function mfp_social_persist_bundle(array $opts): array {
                 }
             }
             unset($row['_no_insights']);
+            $row = mfp_social_clamp_metrics_row($row);
 
             $isChanged = !$prev
                 || (int) ($prev['views'] ?? -1) !== (int) ($row['views'] ?? 0)

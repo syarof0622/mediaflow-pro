@@ -354,6 +354,7 @@ $persistMetrics = static function (array $rows) use ($dbTablesReady, $hasAdminDb
     foreach ($rows as $row) {
         $row['workspace_id'] = $workspaceId;
         $row['synced_at'] = gmdate('c');
+        $row = mfp_social_clamp_metrics_row($row);
         $normalized[] = $row;
         $dbRow = $row;
         $dbRow['platform'] = $toDbPlatform((string) ($row['platform'] ?? ''));
