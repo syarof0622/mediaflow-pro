@@ -12,6 +12,21 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') mfp_json(405, ['error' => 'Method not
 $request = json_decode((string) file_get_contents('php://input'), true);
 if (!is_array($request)) mfp_json(400, ['error' => 'Invalid JSON request']);
 
+// Thousands of comments are held in memory while syncing/serving: allow more, and never end in a blank 500
+// (a fatal error becomes a readable message for the UI and a line in cache/last_fatal.txt).
+@ini_set('memory_limit', '512M');
+register_shutdown_function(static function (): void {
+    $e = error_get_last();
+    if ($e === null || !in_array($e['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR], true)) return;
+    $msg = mfp_social_substr((string) $e['message'], 0, 220);
+    @file_put_contents(mfp_social_store_dir() . '/last_fatal.txt', gmdate('c') . ' ' . $msg . ' @' . basename((string) $e['file']) . ':' . (int) $e['line'] . "\n", FILE_APPEND);
+    if (!headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: application/json');
+        echo json_encode(['error' => 'Server error: ' . $msg]);
+    }
+});
+
 $user = mfp_authenticated_user($config);
 $workspaceId = trim((string) ($request['workspace_id'] ?? ''));
 if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $workspaceId)) {

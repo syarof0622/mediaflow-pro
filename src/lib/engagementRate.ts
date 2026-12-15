@@ -27,5 +27,6 @@ export function postEngagementRate(m: RateInput): number {
   if (m.platform === 'website') return stored;
   const inter = Math.max(0, Number(m.likes || 0)) + Math.max(0, Number(m.comments || 0)) + Math.max(0, Number(m.shares || 0)) + Math.max(0, Number(m.saves || 0));
   const base = engagementDenominator(inter, Math.max(0, Number(m.reach || 0)), Math.max(0, Number(m.views || 0)));
-  return base > 0 ? (inter / base) * 100 : stored;
+  // No credible denominator: a stored rate above 100% came from an unusable reach, so it is not shown.
+  return base > 0 ? (inter / base) * 100 : stored > 100 ? 0 : stored;
 }
