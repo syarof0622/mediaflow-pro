@@ -1227,12 +1227,17 @@ export function SocialMonitoringPage() {
                               return (
                                 <div
                                   className={`text-[10.5px] truncate ${stored >= real ? 'text-[#15803D] dark:text-emerald-300' : 'text-[#666D7C] dark:text-slate-400'}`}
-                                  title={`Akun Instagram punya ${real} postingan; ${stored} tersimpan di MediaFlow (sync membaca maksimal ${200} postingan terbaru). Postingan yang sudah dihapus di Instagram dibuang saat sync.`}
+                                  title={`Akun Instagram punya ${real} postingan; ${stored} tersimpan di MediaFlow (sync membaca semua postingan, komentar, dan balasan). Postingan yang sudah dihapus di Instagram dibuang saat sync.`}
                                 >
                                   {stored >= real ? `Sinkron: ${stored} postingan` : `Tersimpan ${stored} dari ${real} postingan di akun`}
                                 </div>
                               );
                             })()}
+                            {plat === 'instagram' && Number(conn?.config?.comments_pending) > 0 && (
+                              <div className="text-[10.5px] text-[#666D7C] dark:text-slate-400 truncate" title="Komentar dibaca bertahap agar tidak membebani server; sisanya dilanjutkan otomatis di sinkronisasi berikutnya.">
+                                Komentar {Number(conn?.config?.comments_pending)} postingan masih diproses
+                              </div>
+                            )}
                             {plat === 'instagram' && conn?.config?.insights_error && (
                               <div className="text-[10.5px] text-[#B45309] dark:text-amber-300 truncate" title={String(conn.config.insights_error)}>
                                 Insights belum tersedia

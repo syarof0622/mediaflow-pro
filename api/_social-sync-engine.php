@@ -496,12 +496,116 @@ function mfp_social_extract_ig_username(string $raw): string {
     return ltrim($trimmed, '@');
 }
 
-/** How many posts one sync reads (newest first), how many of them get per-post insights. */
-const MFP_IG_MAX_MEDIA = 200;
-const MFP_IG_MAX_MEDIA_PAGES = 5;
-const MFP_IG_INSIGHT_POSTS = 100;
-const MFP_IG_COMMENT_POSTS = 25;      // newest posts whose comments are pulled for sentiment analysis
-const MFP_IG_COMMENTS_PER_POST = 50;
+/**
+ * Instagram collection is exhaustive: every post is paged through and every comment (and reply) of every post is read.
+ * One request has a time budget (see mfp_social_sync_budget); whatever does not fit is finished by the next sync
+ * (comments already read completely are remembered per post and skipped until the post's comment count changes).
+ */
+const MFP_IG_MAX_MEDIA = 20000;            // safety ceiling only, far above any real account
+const MFP_IG_MAX_MEDIA_PAGES = 400;
+const MFP_IG_INSIGHT_HEAD = 60;            // newest posts whose insights are refreshed on every sync
+const MFP_IG_COMMENT_RECHECK = 10;         // newest posts whose comments are re-read even if the count did not change
+const MFP_IG_COMMENTS_PAGE = 100;
+const MFP_IG_COMMENT_BATCH = 12;           // parallel Graph requests per round
+const MFP_IG_COMMENT_MAX_CHARS = 1000;
+
+/** Local cache file (next to the workspace snapshot) for a list that is expensive to read from Supabase. */
+function mfp_social_cache_path(string $snapshotFile, string $kind): string {
+    return dirname($snapshotFile) . '/cache_' . $kind . '_' . preg_replace('/^data_/', '', basename($snapshotFile));
+}
+
+/**
+ * Supabase egress guard. Mentions/metrics are served from a local cache file; Supabase is asked only for
+ * what changed since the cache was last filled (rows created/updated after it), and for a complete re-read at most
+ * once per $fullTtl seconds as a safety net (e.g. rows deleted directly in the database).
+ * A request with nothing new costs a few bytes; an unchanged cache younger than $minGap seconds costs nothing.
+ *
+ * @param string[] $deltaColumns timestamp columns that move when a row is created or changed
+ * @param callable|null $fetch fn(string $url): array{0:int,1:mixed} - injectable for tests
+ * @return array<int,array<string,mixed>>
+ */
+function mfp_social_cached_rows(string $cacheFile, string $table, string $select, string $workspaceId, string $order, array $deltaColumns, array $headers, string $supabaseBase, ?callable $fetch = null, int $fullTtl = 21600, int $minGap = 45, int $pageSize = 1000, int $maxRows = 50000, ?int $now = null): array {
+    $now = $now ?? time();
+    $fetch = $fetch ?? static fn(string $url): array => mfp_curl('GET', $url, $headers, null, 25);
+    $base = $supabaseBase . '/rest/v1/' . $table . '?select=' . $select . '&workspace_id=eq.' . rawurlencode($workspaceId);
+    $cache = mfp_social_read_json($cacheFile, []);
+    $rows = is_array($cache['rows'] ?? null) ? $cache['rows'] : null;
+    $fullAt = (int) ($cache['full_at'] ?? 0);
+    $sortKey = $table === 'social_mentions' ? 'commented_at' : 'published_at';
+    $sorter = static function (array $list) use ($sortKey): array {
+        usort($list, static fn($a, $b) => strcmp((string) ($b[$sortKey] ?? ''), (string) ($a[$sortKey] ?? '')));
+        return $list;
+    };
+
+    if ($rows !== null && $fullAt > 0 && ($now - $fullAt) < $fullTtl) {
+        if (($now - (int) ($cache['at'] ?? 0)) < $minGap) return $rows;
+        $since = gmdate('Y-m-d\TH:i:s\Z', max(0, (int) ($cache['at'] ?? 0) - 120));
+        $conds = implode(',', array_map(static fn($c) => $c . '.gt.' . $since, $deltaColumns));
+        $byId = [];
+        foreach ($rows as $r) $byId[(string) ($r['id'] ?? '')] = $r;
+        $fresh = 0;
+        $offset = 0;
+        while ($offset < $maxRows) {
+            [$st, $page] = $fetch($base . '&or=(' . $conds . ')&order=' . $order . '&limit=' . $pageSize . '&offset=' . $offset);
+            if ($st !== 200 || !is_array($page)) return $rows; // keep serving the cache; try again later
+            foreach ($page as $r) { $byId[(string) ($r['id'] ?? '')] = $r; $fresh++; }
+            if (count($page) < $pageSize) break;
+            $offset += $pageSize;
+        }
+        $rows = $sorter(array_values($byId));
+        mfp_social_write_json($cacheFile, ['at' => $now, 'full_at' => $fullAt, 'rows' => $rows]);
+        return $rows;
+    }
+
+    // Complete read (first time, or the safety-net interval passed).
+    $all = [];
+    $offset = 0;
+    while ($offset < $maxRows) {
+        [$st, $page] = $fetch($base . '&order=' . $order . '&limit=' . $pageSize . '&offset=' . $offset);
+        if ($st !== 200 || !is_array($page)) {
+            return $rows ?? $all; // an error must not wipe a usable cache
+        }
+        foreach ($page as $r) $all[] = $r;
+        if (count($page) < $pageSize) break;
+        $offset += $pageSize;
+    }
+    mfp_social_write_json($cacheFile, ['at' => $now, 'full_at' => $now, 'rows' => $all]);
+    return $all;
+}
+
+/** Patch one cached row in place (e.g. a mention linked to a task) so the cache never needs a re-read for it. */
+function mfp_social_cache_patch_row(string $cacheFile, string $id, array $patch): void {
+    $cache = mfp_social_read_json($cacheFile, []);
+    if (!is_array($cache['rows'] ?? null)) return;
+    foreach ($cache['rows'] as $i => $r) {
+        if ((string) ($r['id'] ?? '') === $id) $cache['rows'][$i] = array_merge($r, $patch);
+    }
+    mfp_social_write_json($cacheFile, $cache);
+}
+
+/** Seconds one sync call may spend talking to Meta; callers raise it for the background (CLI) sync. */
+function mfp_social_sync_budget(): float {
+    $b = $GLOBALS['MFP_SYNC_BUDGET'] ?? 45;
+    return max(15.0, (float) $b);
+}
+
+/**
+ * Read every remaining page of a PostgREST list so nothing is cut off at the 1000-row server limit.
+ *
+ * @param array<int,mixed> $firstRows rows of the first request (made with limit=$pageSize)
+ */
+function mfp_social_page_rest_rows(string $url, array $headers, array $firstRows, int $pageSize = 1000, int $maxRows = 100000): array {
+    $rows = $firstRows;
+    if (count($firstRows) < $pageSize) return $rows;
+    $base = preg_replace('/([?&])limit=\d+/', '$1limit=' . $pageSize, $url) ?? $url;
+    while (count($rows) < $maxRows) {
+        [$st, $page] = mfp_curl('GET', $base . '&offset=' . count($rows), $headers, null, 20);
+        if ($st !== 200 || !is_array($page) || $page === []) break;
+        foreach ($page as $r) $rows[] = $r;
+        if (count($page) < $pageSize) break;
+    }
+    return $rows;
+}
 
 /** Meta Graph API version used for every Instagram call (older versions expire after about two years). */
 const MFP_META_GRAPH_VERSION = 'v25.0';
@@ -740,6 +844,103 @@ function mfp_social_ig_resolve_account(string $token, string $targetUsername = '
 }
 
 /**
+ * Read every comment and reply of the given media, following every "next" page, until $deadline.
+ *
+ * @param string[] $mediaIds newest first
+ * @param string[] $completeIds out: media whose comments were read to the very end
+ * @param int $pendingCount out: media still waiting (not read, or read only partly)
+ * @return array<string, array<int, array<string,mixed>>> media id => comments (top-level and replies)
+ */
+function mfp_social_ig_read_comments(string $host, string $token, array $mediaIds, float $deadline, ?array &$completeIds = null, ?int &$pendingCount = null): array {
+    $fields = 'id,text,timestamp,username,replies.limit(' . MFP_IG_COMMENTS_PAGE . '){id,text,timestamp,username}';
+    $replyFields = 'id,text,timestamp,username';
+    $jobs = [];
+    foreach ($mediaIds as $mid) {
+        $jobs[] = ['mid' => $mid, 'url' => $host . '/' . rawurlencode($mid) . '/comments?fields=' . rawurlencode($fields) . '&limit=' . MFP_IG_COMMENTS_PAGE . '&access_token=' . rawurlencode($token)];
+    }
+    $out = [];
+    $started = [];
+    $open = [];   // media id => number of jobs not finished yet
+    $failed = [];
+    $retried = [];
+    while ($jobs !== [] && microtime(true) < $deadline) {
+        $batch = array_splice($jobs, 0, MFP_IG_COMMENT_BATCH);
+        $reqs = [];
+        foreach ($batch as $i => $job) {
+            $started[$job['mid']] = true;
+            $open[$job['mid']] = ($open[$job['mid']] ?? 0) + 1;
+            $reqs['j' . $i] = ['url' => $job['url'], 'timeout' => 15];
+        }
+        $results = mfp_curl_multi($reqs);
+        $follow = [];
+        foreach ($batch as $i => $job) {
+            $mid = $job['mid'];
+            $open[$mid]--;
+            [$st, $res] = $results['j' . $i] ?? [0, null];
+            if ($st !== 200 || !is_array($res)) {
+                // One retry for transient failures (timeouts, rate hiccups); a media whose comments are switched off or restricted stays "failed".
+                $key = md5($job['url']);
+                if (empty($retried[$key]) && ($st === 0 || $st === 429 || $st >= 500)) {
+                    $retried[$key] = true;
+                    $follow[] = $job;
+                    continue;
+                }
+                $failed[$mid] = true;
+                continue;
+            }
+            foreach ((is_array($res['data'] ?? null) ? $res['data'] : []) as $cm) {
+                if (!is_array($cm)) continue;
+                $out[$mid][] = $cm;
+                $rp = $cm['replies'] ?? null;
+                if (is_array($rp)) {
+                    foreach ((is_array($rp['data'] ?? null) ? $rp['data'] : []) as $rep) {
+                        if (is_array($rep)) $out[$mid][] = $rep;
+                    }
+                    $rAfter = (string) ($rp['paging']['cursors']['after'] ?? '');
+                    if (!empty($rp['paging']['next']) && $rAfter !== '' && !empty($cm['id'])) {
+                        $follow[] = ['mid' => $mid, 'url' => $host . '/' . rawurlencode((string) $cm['id']) . '/replies?fields=' . rawurlencode($replyFields)
+                            . '&limit=' . MFP_IG_COMMENTS_PAGE . '&after=' . rawurlencode($rAfter) . '&access_token=' . rawurlencode($token)];
+                    }
+                }
+            }
+            $after = (string) ($res['paging']['cursors']['after'] ?? '');
+            if (!empty($res['paging']['next']) && $after !== '') {
+                $base = preg_replace('/([?&])after=[^&]*/', '', $job['url']) ?? $job['url'];
+                $follow[] = ['mid' => $mid, 'url' => $base . '&after=' . rawurlencode($after)];
+            }
+        }
+        // Next pages go to the front so one post is finished before the queue moves on.
+        $jobs = array_merge($follow, $jobs);
+    }
+
+    $completeIds = [];
+    $pendingCount = 0;
+    foreach ($mediaIds as $mid) {
+        $unfinished = !isset($started[$mid]) || ($open[$mid] ?? 0) > 0 || !empty($failed[$mid]);
+        // Jobs still queued for this media also mean it is not finished.
+        if (!$unfinished) {
+            foreach ($jobs as $j) {
+                if ($j['mid'] === $mid) { $unfinished = true; break; }
+            }
+        }
+        if ($unfinished) { $pendingCount++; } else { $completeIds[] = $mid; }
+    }
+    // Deduplicate by comment id (a reply can appear both nested and in a replies page).
+    foreach ($out as $mid => $list) {
+        $seen = [];
+        $uniq = [];
+        foreach ($list as $c) {
+            $id = (string) ($c['id'] ?? '');
+            if ($id === '' || isset($seen[$id])) continue;
+            $seen[$id] = true;
+            $uniq[] = $c;
+        }
+        $out[$mid] = $uniq;
+    }
+    return $out;
+}
+
+/**
  * Fetch per-post insights, stepping down to fewer metrics when Meta rejects a metric for a media type
  * (e.g. "shares"/"views" are not offered for every format), so reach and saves still arrive.
  *
@@ -916,6 +1117,7 @@ function mfp_social_reconcile_posts(array $opts): array {
         foreach (array_chunk($ids, 50) as $chunk) {
             mfp_curl('DELETE', $supabaseBase . '/rest/v1/social_post_metrics?workspace_id=eq.' . rawurlencode($workspaceId) . '&id=in.(' . implode(',', $chunk) . ')', $headers);
         }
+        if ($snapshotFile !== '') @unlink(mfp_social_cache_path($snapshotFile, 'metrics'));
     }
     if ($snapshotFile !== '') {
         $dropKeys = [];
@@ -1074,13 +1276,15 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
     $displayName = (string) ($pRes['name'] ?? ('@' . $username));
     $followers = (int) ($pRes['followers_count'] ?? $conn['followers_count'] ?? 0);
 
-    // Page through the account's media (newest first) instead of only the latest 20.
+    // Page through ALL of the account's media (newest first), not only the latest few.
     $mediaFields = 'id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,thumbnail_url,media_url';
     $items = [];
     $after = '';
     $mediaPages = 0;
+    $mediaComplete = true;
     $syncStartedAt = microtime(true);
-    while ($mediaPages < MFP_IG_MAX_MEDIA_PAGES && count($items) < MFP_IG_MAX_MEDIA) {
+    $budget = mfp_social_sync_budget();
+    while (true) {
         $mediaUrl = $host . '/' . rawurlencode($nodeId) . '/media?fields=' . $mediaFields . '&limit=50'
             . ($after !== '' ? '&after=' . rawurlencode($after) : '')
             . '&access_token=' . rawurlencode($token);
@@ -1089,6 +1293,7 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
             if ($mediaPages === 0) {
                 throw new RuntimeException((string) ($mRes['error']['message'] ?? 'Gagal membaca daftar media Instagram.'));
             }
+            $mediaComplete = false;
             break; // keep what we already have rather than failing the whole sync
         }
         foreach ((is_array($mRes['data'] ?? null) ? $mRes['data'] : []) as $mediaItem) {
@@ -1096,37 +1301,67 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
         }
         $mediaPages++;
         $after = (string) ($mRes['paging']['cursors']['after'] ?? '');
-        if (empty($mRes['paging']['next']) || $after === '' || (microtime(true) - $syncStartedAt) > 30) break;
+        if (empty($mRes['paging']['next']) || $after === '') break; // reached the oldest post
+        if ($mediaPages >= MFP_IG_MAX_MEDIA_PAGES || count($items) >= MFP_IG_MAX_MEDIA || (microtime(true) - $syncStartedAt) > $budget * 0.4) {
+            $mediaComplete = false;
+            break;
+        }
     }
 
     $metrics = [];
     $mentions = [];
-    $insightIds = [];
-    $commentReqs = [];
+    $allIds = [];
+    $commentTargets = [];
+    // Per-post bookkeeping lives in a local file, not in the connection row, so it is never re-downloaded from Supabase.
+    $stateFile = (string) ($serverDefaults['state_file'] ?? '');
+    $igState = $stateFile !== '' ? mfp_social_read_json($stateFile, []) : [];
+    $syncedCounts = is_array($igState['comment_sync'] ?? null) ? $igState['comment_sync'] : [];
     foreach ($items as $idx => $item) {
         $mid = (string) ($item['id'] ?? '');
         if ($mid === '') continue;
-        if ($idx < MFP_IG_INSIGHT_POSTS) {
-            $insightIds[] = $mid;
-        }
-        if ($idx < MFP_IG_COMMENT_POSTS && (int) ($item['comments_count'] ?? 0) > 0) {
-            $commentReqs[$mid] = [
-                'url' => $host . '/' . rawurlencode($mid)
-                    . '/comments?fields=id,text,timestamp,username&limit=' . MFP_IG_COMMENTS_PER_POST . '&access_token=' . rawurlencode($token),
-                'timeout' => 8,
-            ];
+        $allIds[] = $mid;
+        $cnt = (int) ($item['comments_count'] ?? 0);
+        // Re-read a post's comments when its count moved (or it is among the newest); otherwise what we have is complete.
+        if ($cnt > 0 && ($idx < MFP_IG_COMMENT_RECHECK || !isset($syncedCounts[$mid]) || (int) $syncedCounts[$mid] !== $cnt)) {
+            $commentTargets[$mid] = ['count' => $cnt, 'title' => '', 'permalink' => (string) ($item['permalink'] ?? '')];
         }
     }
 
+    // Insights: the newest posts every time, the rest in a rotating window so older posts are refreshed over time.
+    $insightIds = array_slice($allIds, 0, MFP_IG_INSIGHT_HEAD);
+    $rest = array_slice($allIds, MFP_IG_INSIGHT_HEAD);
+    $restCount = count($rest);
+    $insightOffset = $restCount > 0 ? ((int) ($igState['insight_offset'] ?? 0)) % $restCount : 0;
+    $rotated = $restCount > 0 ? array_merge(array_slice($rest, $insightOffset), array_slice($rest, 0, $insightOffset)) : [];
+    $insightsByMid = [];
     $insightFailure = null;
-    $insightsByMid = mfp_social_ig_fetch_insights($host, $token, $insightIds, $insightFailure);
+    $insightDeadline = $syncStartedAt + $budget * 0.55;
+    $insightQueue = array_merge($insightIds, $rotated);
+    $insightsDone = 0;
+    foreach (array_chunk($insightQueue, 100) as $ci => $slice) {
+        if ($ci > 0 && microtime(true) > $insightDeadline) break;
+        $part = mfp_social_ig_fetch_insights($host, $token, $slice, $insightFailure);
+        $insightsByMid += $part;
+        $insightsDone += count($slice);
+    }
+    $nextInsightOffset = $restCount > 0 ? ($insightOffset + max(0, $insightsDone - count($insightIds))) % $restCount : 0;
     // Reach/views need insights permission; say why when none came back instead of silently showing zeros.
     $insightError = null;
-    if ($insightIds !== [] && $insightsByMid === []) {
+    if ($insightQueue !== [] && $insightsByMid === []) {
         $insightError = mfp_social_substr((string) ($insightFailure ?? 'Meta tidak mengembalikan data insights'), 0, 220);
         $insightError .= mfp_social_substr(mfp_social_ig_permission_note(mfp_social_ig_token_permissions($host, $token)), 0, 260);
     }
-    $commentResults = !empty($commentReqs) ? mfp_curl_multi($commentReqs) : [];
+
+    // Comments + replies of every post that needs it, paged to the end, until the time budget is spent.
+    $commentDeadline = $syncStartedAt + $budget;
+    $commentsByMid = mfp_social_ig_read_comments($host, $token, array_keys($commentTargets), $commentDeadline, $commentsOk, $commentsPending);
+    foreach ($commentsOk as $okMid) {
+        $syncedCounts[$okMid] = $commentTargets[$okMid]['count'];
+    }
+    // Forget posts that no longer exist so the map cannot grow without bound.
+    if ($mediaComplete) {
+        $syncedCounts = array_intersect_key($syncedCounts, array_flip($allIds));
+    }
 
     foreach ($items as $item) {
         $mid = (string) ($item['id'] ?? '');
@@ -1177,26 +1412,25 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
             'media_link_id' => $linked['id'] ?? null,
             'source' => 'api',
         ];
+        if (!isset($insightsByMid[$mid])) {
+            // No fresh insights this round (outside the time window): the saver keeps the earlier reach/views/saves/shares.
+            $metrics[count($metrics) - 1]['_no_insights'] = true;
+        }
 
-        if (isset($commentResults[$mid])) {
-            [$cSt, $cRes] = $commentResults[$mid];
-            if ($cSt === 200 && !empty($cRes['data']) && is_array($cRes['data'])) {
-                foreach ($cRes['data'] as $cm) {
-                    $cid = (string) ($cm['id'] ?? '');
-                    $cTxt = trim((string) ($cm['text'] ?? ''));
-                    if ($cid === '' || $cTxt === '') continue;
-                    $mentions[] = [
-                        'platform' => 'instagram',
-                        'external_comment_id' => $cid,
-                        'author_handle' => '@' . ltrim((string) ($cm['username'] ?? 'user'), '@'),
-                        'post_title' => $title,
-                        'post_url' => $permalink,
-                        'comment_text' => mfp_social_substr($cTxt, 0, 280),
-                        'sentiment' => mfp_social_classify_sentiment($cTxt),
-                        'commented_at' => (string) ($cm['timestamp'] ?? gmdate('c')),
-                    ];
-                }
-            }
+        foreach ($commentsByMid[$mid] ?? [] as $cm) {
+            $cid = (string) ($cm['id'] ?? '');
+            $cTxt = trim((string) ($cm['text'] ?? ''));
+            if ($cid === '' || $cTxt === '') continue;
+            $mentions[] = [
+                'platform' => 'instagram',
+                'external_comment_id' => $cid,
+                'author_handle' => '@' . ltrim((string) ($cm['username'] ?? 'user'), '@'),
+                'post_title' => $title,
+                'post_url' => $permalink,
+                'comment_text' => mfp_social_substr($cTxt, 0, MFP_IG_COMMENT_MAX_CHARS),
+                'sentiment' => mfp_social_classify_sentiment($cTxt),
+                'commented_at' => (string) ($cm['timestamp'] ?? gmdate('c')),
+            ];
         }
     }
 
@@ -1207,14 +1441,23 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
             'handle' => '@' . ltrim($username, '@'),
             'status' => 'connected',
             'followers_count' => $followers,
-            'config' => array_merge($cfg, ['ig_user_id' => $igUserId, 'mode' => 'graph', 'api' => $apiKind, 'insights_error' => $insightError, 'media_count' => (int) ($pRes['media_count'] ?? 0), 'posts_read' => count($metrics)]),
+            'config' => array_merge($cfg, [
+                'ig_user_id' => $igUserId, 'mode' => 'graph', 'api' => $apiKind, 'insights_error' => $insightError,
+                'media_count' => (int) ($pRes['media_count'] ?? 0), 'posts_read' => count($metrics),
+                'media_complete' => $mediaComplete, 'comments_pending' => $commentsPending, 'comments_read' => count($mentions),
+            ]),
             'last_synced_at' => gmdate('c'),
             'last_error' => null,
         ],
         'metrics' => $metrics,
         'mentions' => $mentions,
-        'reconcile' => mfp_social_build_reconcile('instagram', $metrics),
-        'summary' => "Synced " . count($metrics) . " Instagram posts (@" . ltrim($username, '@') . ")"
+        // Written only after the rows were saved, so a failed save is simply retried by the next sync.
+        'post_persist' => $stateFile !== '' ? ['file' => $stateFile, 'data' => ['comment_sync' => $syncedCounts, 'insight_offset' => $nextInsightOffset]] : null,
+        // Never judge "missing" posts from a list that was cut short by the time budget.
+        'reconcile' => $mediaComplete ? mfp_social_build_reconcile('instagram', $metrics) : null,
+        'summary' => "Synced " . count($metrics) . " Instagram posts, " . count($mentions) . " komentar (@" . ltrim($username, '@') . ")"
+            . ($mediaComplete ? '' : ' • daftar postingan belum selesai dibaca, dilanjutkan di sinkronisasi berikutnya')
+            . ($commentsPending > 0 ? " • {$commentsPending} postingan masih menunggu pembacaan komentar (dilanjutkan otomatis)" : '')
             . ($insightError !== null ? " • reach/views kosong: {$insightError}" : ''),
     ];
 }
@@ -1491,6 +1734,14 @@ function mfp_social_persist_bundle(array $opts): array {
             $key = ($row['platform'] ?? '') . '::' . ($row['external_post_id'] ?? '');
             $prev = $byKey[$key] ?? null;
             $row['id'] = $prev['id'] ?? bin2hex(random_bytes(8));
+            if (!empty($row['_no_insights'])) {
+                if ($prev) {
+                    foreach (['views', 'reach', 'shares', 'saves', 'engagement_rate'] as $keep) {
+                        if (isset($prev[$keep])) $row[$keep] = $prev[$keep];
+                    }
+                }
+            }
+            unset($row['_no_insights']);
 
             $isChanged = !$prev
                 || (int) ($prev['views'] ?? -1) !== (int) ($row['views'] ?? 0)
@@ -1514,7 +1765,7 @@ function mfp_social_persist_bundle(array $opts): array {
 
         $list = array_values($byKey);
         usort($list, static fn($a, $b) => strcmp((string) ($b['published_at'] ?? ''), (string) ($a['published_at'] ?? '')));
-        $snap['metrics'] = array_slice($list, 0, 1000);
+        $snap['metrics'] = array_slice($list, 0, 5000);
 
         if ($dbReady && !empty($changedDbRows) && $supabaseBase !== '' && !empty($jsonAdminHeaders)) {
             $headers = array_merge($jsonAdminHeaders, ['Prefer: resolution=merge-duplicates,return=minimal']);
@@ -1551,12 +1802,18 @@ function mfp_social_persist_bundle(array $opts): array {
         }
         $list = array_values($byKey);
         usort($list, static fn($a, $b) => strcmp((string) ($b['commented_at'] ?? ''), (string) ($a['commented_at'] ?? '')));
-        $snap['mentions'] = array_slice($list, 0, 500);
+        $snap['mentions'] = array_slice($list, 0, 20000);
 
         if ($dbReady && !empty($newDbMentions) && $supabaseBase !== '' && !empty($jsonAdminHeaders)) {
             $headers = array_merge($jsonAdminHeaders, ['Prefer: resolution=merge-duplicates,return=minimal']);
-            mfp_curl('POST', $supabaseBase . '/rest/v1/social_mentions?on_conflict=workspace_id,platform,external_comment_id', $headers, json_encode($newDbMentions));
-            $dbRowsSent += count($newDbMentions);
+            foreach (array_chunk($newDbMentions, 200) as $mBatch) {
+                [$mSt, $mRes] = mfp_curl('POST', $supabaseBase . '/rest/v1/social_mentions?on_conflict=workspace_id,platform,external_comment_id', $headers, json_encode($mBatch));
+                if ($mSt >= 400) {
+                    $mMsg = is_array($mRes) ? ($mRes['message'] ?? json_encode($mRes)) : 'HTTP ' . $mSt;
+                    throw new RuntimeException('Gagal menyimpan komentar ke Supabase: ' . $mMsg);
+                }
+                $dbRowsSent += count($mBatch);
+            }
         }
     }
 
@@ -1591,5 +1848,9 @@ function mfp_social_persist_bundle(array $opts): array {
     }
 
     mfp_social_write_json($snapshotFile, $snap);
+    $post = is_array($opts['post_persist'] ?? null) ? $opts['post_persist'] : null;
+    if ($post !== null && !empty($post['file']) && is_array($post['data'] ?? null)) {
+        mfp_social_write_json((string) $post['file'], $post['data']);
+    }
     return ['db_rows_sent' => $dbRowsSent];
 }
