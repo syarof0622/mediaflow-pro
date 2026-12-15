@@ -89,6 +89,7 @@ try {
 $noIns = $sync('EAARM_IGUSER_NOINS');
 $check('no insights permission: posts and likes still synced', [1, 10, 0], [count($noIns['metrics']), $noIns['metrics'][0]['likes'] ?? null, $noIns['metrics'][0]['reach'] ?? null]);
 $check('no insights permission: Meta reason is stored for the UI', true, str_contains((string) ($noIns['connection']['config']['insights_error'] ?? ''), '(#10)'));
+$check('no insights permission: token permissions listed with what is missing', true, str_contains((string) ($noIns['connection']['config']['insights_error'] ?? ''), 'izin token: instagram_basic') && str_contains((string) ($noIns['connection']['config']['insights_error'] ?? ''), 'belum ada: pages_read_engagement'));
 $check('no insights permission: reason shows in the sync summary', true, str_contains($noIns['summary'], 'reach/views kosong'));
 $withIns = $sync('EAARM_IGUSER');
 $check('insights available: error is cleared', [true, null], [array_key_exists('insights_error', $withIns['connection']['config']), $withIns['connection']['config']['insights_error']]);

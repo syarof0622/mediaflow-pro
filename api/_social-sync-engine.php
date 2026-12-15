@@ -782,6 +782,31 @@ function mfp_social_ig_fetch_insights(string $host, string $token, array $mediaI
     return $out;
 }
 
+/** Permissions this token really carries (ground truth for "(#10) no permission" errors). Never throws. */
+function mfp_social_ig_token_permissions(string $host, string $token): array {
+    $res = mfp_curl_multi(['p' => ['url' => $host . '/me/permissions?access_token=' . rawurlencode($token), 'timeout' => 8]]);
+    [$st, $body] = $res['p'] ?? [0, null];
+    $granted = [];
+    $declined = [];
+    if ($st === 200 && is_array($body) && is_array($body['data'] ?? null)) {
+        foreach ($body['data'] as $row) {
+            $name = (string) ($row['permission'] ?? '');
+            if ($name === '') continue;
+            if (($row['status'] ?? '') === 'granted') $granted[] = $name; else $declined[] = $name;
+        }
+    }
+    return ['ok' => ($st === 200 && $granted !== []), 'granted' => $granted, 'declined' => $declined];
+}
+
+function mfp_social_ig_permission_note(array $perm): string {
+    if (empty($perm['ok'])) return '';
+    $needed = ['instagram_basic', 'instagram_manage_insights', 'pages_read_engagement', 'pages_show_list'];
+    $missing = array_values(array_diff($needed, $perm['granted']));
+    $note = ' • izin token: ' . implode(', ', $perm['granted']);
+    if ($missing !== []) $note .= ' • belum ada: ' . implode(', ', $missing);
+    return $note;
+}
+
 function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, array $serverDefaults = []): array {
     $token = trim((string) ($sec['access_token'] ?? ''));
     $cfg = is_array($conn['config'] ?? null) ? $conn['config'] : [];
@@ -967,7 +992,11 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
     $insightFailure = null;
     $insightsByMid = mfp_social_ig_fetch_insights($host, $token, $insightIds, $insightFailure);
     // Reach/views need insights permission; say why when none came back instead of silently showing zeros.
-    $insightError = ($insightIds !== [] && $insightsByMid === []) ? mfp_social_substr((string) ($insightFailure ?? 'Meta tidak mengembalikan data insights'), 0, 220) : null;
+    $insightError = null;
+    if ($insightIds !== [] && $insightsByMid === []) {
+        $insightError = mfp_social_substr((string) ($insightFailure ?? 'Meta tidak mengembalikan data insights'), 0, 220);
+        $insightError .= mfp_social_substr(mfp_social_ig_permission_note(mfp_social_ig_token_permissions($host, $token)), 0, 260);
+    }
     $commentResults = !empty($commentReqs) ? mfp_curl_multi($commentReqs) : [];
 
     foreach ($items as $item) {
