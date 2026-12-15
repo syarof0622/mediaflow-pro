@@ -55,9 +55,7 @@ export const PostMetricsTable = React.memo(function PostMetricsTable({
                 <tr key={r.id} className="hover:bg-[#F8F9FB] dark:hover:bg-slate-800/40">
                   <td className="py-2.5 px-3 max-w-[230px] lg:max-w-[270px]">
                     <div className="font-semibold text-[#14151A] dark:text-white truncate">{r.title}</div>
-                    <div className="text-[11px] text-[#667085] truncate">
-                      {camp ? `Campaign: ${camp.name}` : `Format: ${r.format} • ${r.source.toUpperCase()}`}
-                    </div>
+                    <div className="text-[11px] text-[#667085] truncate">{camp ? camp.name : r.format}</div>
                   </td>
                   <td className="py-2.5 px-3 whitespace-nowrap">
                     <span className={`inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold ${meta.badgeBg} ${meta.badgeFg}`}>

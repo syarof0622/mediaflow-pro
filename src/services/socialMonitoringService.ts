@@ -402,15 +402,22 @@ export function parseSocialAnalyticsCsv(csvText: string): CsvImportRow[] {
 const OVERVIEW_CACHE_TTL_MS = 45_000;
 const overviewCache = new Map<string, { data: SocialMonitoringOverview; ts: number }>();
 
+/** 0 = everything. A cached answer for a longer period also serves a shorter one. */
+function coversPeriod(loadedDays: number | undefined, wantedDays: number): boolean {
+  const loaded = loadedDays ?? 0;
+  if (loaded === 0) return true;
+  return wantedDays !== 0 && loaded >= wantedDays;
+}
+
 function writeOverviewCache(workspaceId: string, data: SocialMonitoringOverview): void {
   overviewCache.set(workspaceId, { data, ts: Date.now() });
 }
 
 export const socialMonitoringService = {
-  getCachedOverview(workspaceId: string): SocialMonitoringOverview | null {
+  getCachedOverview(workspaceId: string, periodDays = 0): SocialMonitoringOverview | null {
     if (!isSupabaseConfigured) return DEMO_OVERVIEW;
     const hit = overviewCache.get(workspaceId);
-    return hit ? hit.data : null;
+    return hit && coversPeriod(hit.data.period_days, periodDays) ? hit.data : null;
   },
 
   invalidateOverviewCache(workspaceId?: string): void {
@@ -453,15 +460,20 @@ export const socialMonitoringService = {
     return { rows: (res.rows || []) as SocialPostMetric[], total: Number(res.total) || 0 };
   },
 
-  async getOverview(workspaceId: string, opts?: { force?: boolean }): Promise<SocialMonitoringOverview> {
+  /**
+   * `periodDays` limits posts and comments to that many recent days (the server keeps older rows back and sends
+   * counters instead); 0 / omitted = everything, which reports and the AI context need.
+   */
+  async getOverview(workspaceId: string, opts?: { force?: boolean; periodDays?: number }): Promise<SocialMonitoringOverview> {
     if (!isSupabaseConfigured) return DEMO_OVERVIEW;
+    const periodDays = Math.max(0, opts?.periodDays ?? 0);
     if (!opts?.force) {
       const hit = overviewCache.get(workspaceId);
-      if (hit && Date.now() - hit.ts < OVERVIEW_CACHE_TTL_MS) {
+      if (hit && Date.now() - hit.ts < OVERVIEW_CACHE_TTL_MS && coversPeriod(hit.data.period_days, periodDays)) {
         return hit.data;
       }
     }
-    const res = await callSocialEndpoint({ action: 'overview', workspace_id: workspaceId });
+    const res = await callSocialEndpoint({ action: 'overview', workspace_id: workspaceId, period_days: periodDays });
     const result: SocialMonitoringOverview = {
       db_ready: Boolean(res.db_ready),
       can_edit: Boolean(res.can_edit),
@@ -470,6 +482,8 @@ export const socialMonitoringService = {
       metrics: (res.metrics || []) as SocialPostMetric[],
       mentions: (res.mentions || []) as SocialMention[],
       logs: (res.logs || []) as SocialSyncLog[],
+      period_days: Number(res.period_days) || 0,
+      totals: res.totals || undefined,
     };
     writeOverviewCache(workspaceId, result);
     return result;
@@ -529,11 +543,13 @@ export const socialMonitoringService = {
   async syncPlatform(
     workspaceId: string,
     platform?: 'youtube' | 'instagram' | 'tiktok' | 'website',
+    periodDays = 0,
   ): Promise<SocialMonitoringOverview> {
     if (!isSupabaseConfigured) return DEMO_OVERVIEW;
     const res = await callSocialEndpoint({
       action: platform ? 'sync_platform' : 'sync_all',
       workspace_id: workspaceId,
+      period_days: Math.max(0, periodDays),
       ...(platform ? { platform } : {}),
     });
 
@@ -556,6 +572,8 @@ export const socialMonitoringService = {
       metrics: (res.metrics || []) as SocialPostMetric[],
       mentions: (res.mentions || []) as SocialMention[],
       logs: (res.logs || []) as SocialSyncLog[],
+      period_days: Number(res.period_days) || 0,
+      totals: res.totals || undefined,
     };
     writeOverviewCache(workspaceId, overviewResult);
     return overviewResult;

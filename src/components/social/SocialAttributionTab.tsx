@@ -78,7 +78,6 @@ export const SocialAttributionTab = React.memo(function SocialAttributionTab({
             </span>
           </div>
           <div className="text-2xl font-bold text-[#14151A] dark:text-white">{filteredCount} posts</div>
-          <p className="text-[11px] text-[#667085]">Terhubung otomatis dengan tautan pada task campaign</p>
         </div>
 
         <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-[14px] p-4 flex flex-col justify-between gap-2">
@@ -93,7 +92,6 @@ export const SocialAttributionTab = React.memo(function SocialAttributionTab({
           <div className="text-2xl font-bold text-[#14151A] dark:text-white">
             {formatPie[0] ? formatCompactNumber(formatPie[0].value) : '0'} reach
           </div>
-          <p className="text-[11px] text-[#667085]">Format konten dengan kontribusi reach tertinggi</p>
         </div>
 
         <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-[14px] p-4 flex flex-col justify-between gap-2">
@@ -219,9 +217,6 @@ export const SocialAttributionTab = React.memo(function SocialAttributionTab({
               <FileSpreadsheet size={16} className="text-[#7C6AF2]" />
               <h3 className="text-sm font-bold text-[#14151A] dark:text-white">Import Meta / TikTok CSV</h3>
             </div>
-            <p className="text-xs text-[#666D7C] dark:text-slate-400">
-              Unggah file export CSV resmi dari Meta Business Suite atau TikTok Studio tanpa menunggu App Review OAuth.
-            </p>
             <button
               type="button"
               onClick={onOpenCsvModal}

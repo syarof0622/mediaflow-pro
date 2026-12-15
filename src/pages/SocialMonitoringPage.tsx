@@ -66,6 +66,16 @@ const SocialConnectionsTab = React.lazy(() =>
   import('../components/social/SocialConnectionsTab').then((m) => ({ default: m.SocialConnectionsTab })),
 );
 
+/** Days of history a period option needs from the server (0 = everything). */
+function rangeToDays(range: DateRangeFilter): number {
+  return range === '7d' ? 7 : range === '30d' ? 30 : range === '90d' ? 90 : 0;
+}
+/** Whether data loaded for `loadedDays` already contains everything `wantedDays` needs. */
+function periodCovered(loadedDays: number | undefined, wantedDays: number): boolean {
+  const loaded = loadedDays ?? 0;
+  return loaded === 0 || (wantedDays !== 0 && loaded >= wantedDays);
+}
+
 const EMPTY_OVERVIEW: SocialMonitoringOverview = {
   db_ready: true,
   can_edit: true,
@@ -97,8 +107,12 @@ export function SocialMonitoringPage() {
   const [logsPage, setLogsPage] = useState<number>(1);
   const [logsPageSize, setLogsPageSize] = useState<PageSizeOption>(8);
 
+  const neededDays = rangeToDays(dateRange);
+  const neededDaysRef = useRef(neededDays);
+  neededDaysRef.current = neededDays;
+
   const initialCached = activeWorkspace?.id
-    ? socialMonitoringService.getCachedOverview(activeWorkspace.id)
+    ? socialMonitoringService.getCachedOverview(activeWorkspace.id, neededDays)
     : null;
 
   const [overview, setOverview] = useState<SocialMonitoringOverview>(initialCached || EMPTY_OVERVIEW);
@@ -109,6 +123,7 @@ export function SocialMonitoringPage() {
   const [goals, setGoals] = useState<PublicationGoal[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(!initialCached);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isRangeLoading, setIsRangeLoading] = useState(false);
   const [creatingTaskId, setCreatingTaskId] = useState<string | null>(null);
 
   const [connectorModal, setConnectorModal] = useState<{
@@ -126,7 +141,8 @@ export function SocialMonitoringPage() {
         return;
       }
 
-      const cached = !force ? socialMonitoringService.getCachedOverview(wsId) : null;
+      const periodDays = neededDaysRef.current;
+      const cached = !force ? socialMonitoringService.getCachedOverview(wsId, periodDays) : null;
       if (cached) {
         setOverview(cached);
         setIsLoading(false);
@@ -139,7 +155,7 @@ export function SocialMonitoringPage() {
       goalService.listGoals(wsId).then(setGoals).catch(() => {});
 
       try {
-        const ov = await socialMonitoringService.getOverview(wsId, { force });
+        const ov = await socialMonitoringService.getOverview(wsId, { force, periodDays });
         setOverview(ov);
       } catch (err: any) {
         console.error('Social monitoring load failed:', err);
@@ -154,6 +170,31 @@ export function SocialMonitoringPage() {
   useEffect(() => {
     loadAll(false);
   }, [loadAll]);
+
+  // The server only sends the period on screen. Choosing a longer period fetches the missing history once
+  // (a shorter one is served from what is already loaded).
+  const loadedPeriodDays = overview.period_days;
+  useEffect(() => {
+    const wsId = activeWorkspace?.id;
+    if (!wsId || isLoading || periodCovered(loadedPeriodDays, neededDays)) return;
+    let cancelled = false;
+    setIsRangeLoading(true);
+    socialMonitoringService
+      .getOverview(wsId, { periodDays: neededDays })
+      .then((ov) => {
+        if (!cancelled) setOverview(ov);
+      })
+      .catch((err: any) => {
+        if (!cancelled) showToast.error(err?.message || 'Gagal memuat data periode ini');
+      })
+      .finally(() => {
+        if (!cancelled) setIsRangeLoading(false);
+      });
+    return () => {
+      cancelled = true;
+      setIsRangeLoading(false);
+    };
+  }, [activeWorkspace?.id, neededDays, loadedPeriodDays, isLoading]);
 
   const hasWebsiteTracker = useMemo(
     () =>
@@ -173,7 +214,15 @@ export function SocialMonitoringPage() {
         .getLiveWebsiteStatus(wsId)
         .then((live) => {
           if (!live?.web_stats) return;
-          setOverview((prev) => ({
+          setOverview((prev) => {
+            const web = prev.connections.find((c) => c.platform === 'website');
+            const probe = live.probe ?? web?.config?.probe;
+            const same =
+              !web ||
+              (JSON.stringify(web.web_stats ?? null) === JSON.stringify(live.web_stats) &&
+                JSON.stringify(web.config?.probe ?? null) === JSON.stringify(probe ?? null));
+            if (same) return prev; // nothing changed: no re-render of the whole page
+            return {
             ...prev,
             connections: prev.connections.map((conn) => {
               if (conn.platform !== 'website') return conn;
@@ -190,7 +239,8 @@ export function SocialMonitoringPage() {
                 },
               };
             }),
-          }));
+            };
+          });
         })
         .catch(() => {});
     }, 30_000);
@@ -232,7 +282,12 @@ export function SocialMonitoringPage() {
     let totalComments = 0;
     let totalSharesSaves = 0;
     let totalClicks = 0;
+    // Website pages only have visits (no likes/comments), so they stay out of every engagement-rate figure.
     let unweightedErSum = 0;
+    let erPostCount = 0;
+    let erReach = 0;
+    let erInteractions = 0;
+    const erValues: number[] = [];
 
     type PlatformAgg = {
       reach: number;
@@ -277,7 +332,13 @@ export function SocialMonitoringPage() {
       totalComments += commentsVal;
       totalSharesSaves += ssVal;
       totalClicks += clicksVal;
-      unweightedErSum += postEr;
+      if (m.platform !== 'website') {
+        unweightedErSum += postEr;
+        erPostCount += 1;
+        erReach += reachVal;
+        erInteractions += interVal;
+        erValues.push(postEr);
+      }
 
       const curr = byPlatform.get(m.platform) || {
         reach: 0,
@@ -310,8 +371,8 @@ export function SocialMonitoringPage() {
         ? overview.connections
         : overview.connections.filter((c) => c.platform === platformFilter);
 
-    const unweightedAvgEr = postCount > 0 ? unweightedErSum / postCount : 0;
-    const weightedEr = totalReach > 0 ? (totalInteractions / totalReach) * 100 : unweightedAvgEr;
+    const unweightedAvgEr = erPostCount > 0 ? unweightedErSum / erPostCount : 0;
+    const weightedEr = erReach > 0 ? (erInteractions / erReach) * 100 : unweightedAvgEr;
     const totalFollowers = scopedConnections.reduce((sum, c) => sum + (c.followers_count || 0), 0);
     const avgReachPerPost = postCount > 0 ? Math.round(totalReach / postCount) : 0;
 
@@ -322,7 +383,7 @@ export function SocialMonitoringPage() {
       return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
     };
     const reachThreshold = medianOf(postReaches);
-    const erThreshold = Math.max(medianOf(postErs), 0.1);
+    const erThreshold = Math.max(medianOf(erValues), 0.1);
 
     const quadrants = {
       stars: { key: 'stars' as const, label: 'Stars (High Reach • High ER)', desc: 'Konten viral dengan interaksi kuat', count: 0, reach: 0, topTitle: '' },
@@ -350,7 +411,7 @@ export function SocialMonitoringPage() {
     let topPlatform: SocialPlatform | null = null;
     let topPlatformEr = 0;
     byPlatform.forEach((v, k) => {
-      if (v.reach <= 0 && v.engagements <= 0) return;
+      if (k === 'website' || (v.reach <= 0 && v.engagements <= 0)) return;
       const wEr = v.reach > 0 ? (v.engagements / v.reach) * 100 : v.count > 0 ? v.erSum / v.count : 0;
       if (topPlatform === null || wEr >= topPlatformEr) {
         topPlatformEr = wEr;
@@ -439,11 +500,13 @@ export function SocialMonitoringPage() {
       const rawVals = groups.map((g) => {
         let rSum = 0;
         let iSum = 0;
+        let erR = 0;
         for (const idx of g) {
           rSum += postReaches[idx];
           iSum += postInteractions[idx];
+          if (filteredMetrics[idx].platform !== 'website') erR += postReaches[idx];
         }
-        const erVal = rSum > 0 ? (iSum / rSum) * 100 : 0;
+        const erVal = erR > 0 ? (iSum / erR) * 100 : 0;
         const first = filteredMetrics[g[0]];
         const last = filteredMetrics[g[g.length - 1]];
         const label =
@@ -496,15 +559,13 @@ export function SocialMonitoringPage() {
     const topChannelIndices = Array.from({ length: postCount }, (_, i) => i)
       .filter((i) => !topPlatform || filteredMetrics[i].platform === topPlatform)
       .sort((a, b) => {
-        const erA = Number(filteredMetrics[a].engagement_rate || 0);
-        const erB = Number(filteredMetrics[b].engagement_rate || 0);
-        return erB - erA || postReaches[b] - postReaches[a];
+        return postErs[b] - postErs[a] || postReaches[b] - postReaches[a];
       })
       .slice(0, 12)
       .reverse();
 
     const maxTopEr = Math.max(
-      ...topChannelIndices.map((i) => Number(filteredMetrics[i].engagement_rate || 0)),
+      ...topChannelIndices.map((i) => postErs[i]),
       0.01,
     );
     const topChannelBars: SparkBarItem[] =
@@ -516,7 +577,7 @@ export function SocialMonitoringPage() {
           }))
         : topChannelIndices.map((i) => {
             const m = filteredMetrics[i];
-            const erVal = Number(m.engagement_rate || 0);
+            const erVal = postErs[i];
             return {
               pct: erVal <= 0 ? 18 : Math.max(24, Math.round(Math.sqrt(erVal / maxTopEr) * 100)),
               title: m.title.slice(0, 28) + (m.title.length > 28 ? '…' : ''),
@@ -590,6 +651,13 @@ export function SocialMonitoringPage() {
       return !Number.isFinite(ts) || ts >= cutoff;
     });
   }, [mentionsOfPlatform, dateRange]);
+  // Older comments may be left on the server (see period_days): the stored total comes from its counters.
+  const storedMentionsCount = (() => {
+    const t = overview.totals;
+    if (!t) return mentionsOfPlatform.length;
+    const n = platformFilter === 'all' ? t.mentions : (t.mentions_by_platform?.[platformFilter] ?? 0);
+    return Math.max(n, mentionsOfPlatform.length);
+  })();
   const mentionRangeLabel =
     dateRange === '7d' ? '7 hari terakhir' : dateRange === '30d' ? '30 hari terakhir' : dateRange === '90d' ? '90 hari terakhir' : 'semua waktu';
   const mentionTerms = useMemo(() => parseSearchTerms(mentionQuery), [mentionQuery]);
@@ -598,12 +666,17 @@ export function SocialMonitoringPage() {
     () => (mentionTerms.length === 0 ? platformMentions : platformMentions.filter((m) => matchesSearchTerms(m, mentionTerms))),
     [platformMentions, mentionTerms],
   );
+  // Reading every comment for sentiment is the heaviest step on this page: do it only while the comments tab is open.
+  const mentionsTabOpen = activeTab === 'mentions';
   const mentionLabels = useMemo(() => {
     const map = new Map<string, SentimentLabel>();
-    searchedMentions.forEach((m) => map.set(m.id, analyzeSentiment(m.comment_text).label));
+    if (mentionsTabOpen) searchedMentions.forEach((m) => map.set(m.id, analyzeSentiment(m.comment_text).label));
     return map;
-  }, [searchedMentions]);
-  const sentimentSummary = useMemo(() => summarizeSentiment(searchedMentions), [searchedMentions]);
+  }, [searchedMentions, mentionsTabOpen]);
+  const sentimentSummary = useMemo(
+    () => summarizeSentiment(mentionsTabOpen ? searchedMentions : []),
+    [searchedMentions, mentionsTabOpen],
+  );
   const filteredMentions = useMemo(
     () => searchedMentions.filter((m) => sentimentFilter === 'all' || mentionLabels.get(m.id) === sentimentFilter),
     [searchedMentions, mentionLabels, sentimentFilter],
@@ -642,6 +715,13 @@ export function SocialMonitoringPage() {
   const [serverPosts, setServerPosts] = useState<{ rows: SocialPostMetric[]; total: number } | null>(null);
   const [isPostsLoading, setIsPostsLoading] = useState(false);
   const postsRequestId = useRef(0);
+  // Campaigns whose name matches the search; a string so the page is not fetched again when the list reloads unchanged.
+  const campaignIdsKey = useMemo(() => {
+    const q = postSearch.trim().toLowerCase();
+    return q
+      ? campaigns.filter((c) => c.name.toLowerCase().includes(q)).slice(0, 25).map((c) => c.id).join(',')
+      : '';
+  }, [postSearch, campaigns]);
   const useServerPaging =
     Boolean(activeWorkspace?.id) && activeTab === 'attribution' && matrixFilter === 'all' && postPageSize !== 'all';
 
@@ -656,9 +736,7 @@ export function SocialMonitoringPage() {
     const requestId = ++postsRequestId.current;
     const days = dateRange === '7d' ? 7 : dateRange === '30d' ? 30 : dateRange === '90d' ? 90 : 0;
     const q = postSearch.trim();
-    const campaignIds = q
-      ? campaigns.filter((c) => c.name.toLowerCase().includes(q.toLowerCase())).slice(0, 25).map((c) => c.id)
-      : [];
+    const campaignIds = campaignIdsKey ? campaignIdsKey.split(',') : [];
     const timer = window.setTimeout(
       () => {
         setIsPostsLoading(true);
@@ -695,7 +773,7 @@ export function SocialMonitoringPage() {
     formatFilter,
     dateRange,
     postSearch,
-    campaigns,
+    campaignIdsKey,
     overview.metrics,
   ]);
 
@@ -733,7 +811,7 @@ export function SocialMonitoringPage() {
       if (!activeWorkspace?.id) return;
       setIsSyncing(true);
       try {
-        const updated = await socialMonitoringService.syncPlatform(activeWorkspace.id, platform);
+        const updated = await socialMonitoringService.syncPlatform(activeWorkspace.id, platform, neededDaysRef.current);
         setOverview(updated);
         showToast.success(platform ? `${PLATFORM_META[platform].label} berhasil disinkronkan.` : 'Semua channel tersinkron.');
       } catch (err: any) {
@@ -862,8 +940,6 @@ export function SocialMonitoringPage() {
       <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-7 pt-4 sm:pt-5 pb-28 sm:pb-10 space-y-3.5">
         <PageHeader
           title="Social Media Monitoring"
-          subtitle="Track reach, engagement rate, and follower growth across connected channels and campaign links."
-          subtitleClassName="max-w-[560px]"
           breakpoint="xl"
           actions={
             <div className="mobile-filter-strip flex flex-wrap items-center gap-2 max-sm:-mx-4 max-sm:px-4 max-sm:w-[calc(100%+2rem)]">
@@ -898,6 +974,11 @@ export function SocialMonitoringPage() {
                   <option value="all">All time</option>
                 </CustomSelect>
               </div>
+              {isRangeLoading && (
+                <span role="status" className="text-[11px] font-medium text-[#666D7C] dark:text-slate-400 animate-pulse">
+                  Memuat periode…
+                </span>
+              )}
             </div>
           }
         />
@@ -1059,9 +1140,6 @@ export function SocialMonitoringPage() {
                     <h2 className="text-[15px] font-bold text-[#14151A] dark:text-white">
                       Channel Reach vs. Engagement Comparison
                     </h2>
-                    <p className="text-xs text-[#666D7C] dark:text-slate-400 mt-0.5">
-                      Normalized performance across connected platforms over the selected range
-                    </p>
                   </div>
                   <div className="flex items-center gap-3.5 text-[11.5px] font-medium text-[#666D7C]">
                     <span className="flex items-center gap-1.5">
@@ -1235,7 +1313,7 @@ export function SocialMonitoringPage() {
                                   : 'Klik untuk hubungkan'}
                             </div>
                             {plat === 'instagram' && Number(conn?.config?.media_count) > 0 && (() => {
-                              const stored = overview.metrics.filter((m) => m.platform === 'instagram').length;
+                              const stored = overview.totals?.metrics_by_platform?.instagram ?? overview.metrics.filter((m) => m.platform === 'instagram').length;
                               const real = Number(conn?.config?.media_count);
                               return (
                                 <div
@@ -1290,9 +1368,6 @@ export function SocialMonitoringPage() {
                     <h2 className="text-[14.5px] font-bold text-[#14151A] dark:text-white">
                       Channel Performance Matrix
                     </h2>
-                    <p className="text-[11.5px] text-[#666D7C] dark:text-slate-400">
-                      Matriks komparasi reach share, rata-rata views/post &amp; weighted engagement rate per platform
-                    </p>
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#F4F1FE] text-[#7C6AF2]">
                     {stats.channelMatrix.length} active
@@ -1377,8 +1452,8 @@ export function SocialMonitoringPage() {
                     </h2>
                     <p className="text-[11.5px] text-[#666D7C] dark:text-slate-400">
                       {stats.reachMissing
-                        ? 'Kuadran butuh data reach dari Meta'
-                        : `Kuadran performa konten (median: ${formatCompactNumber(stats.reachThreshold)} reach • ${stats.erThreshold.toFixed(2)}% ER)`}
+                        ? 'Butuh data reach'
+                        : `Median ${formatCompactNumber(stats.reachThreshold)} reach • ${stats.erThreshold.toFixed(2)}% ER`}
                     </p>
                   </div>
                 </div>
@@ -1389,8 +1464,7 @@ export function SocialMonitoringPage() {
                       Kuadran belum bisa dihitung
                     </p>
                     <p className="text-[11.5px] text-[#666D7C] dark:text-slate-300 leading-snug">
-                      Reach semua {stats.postCount} postingan masih 0, jadi tidak ada yang bisa disebut "Hidden Gems" atau "Needs Optimization".
-                      Kuadran muncul otomatis setelah insights Instagram tersambung (lihat panel di sebelah kiri).
+                      Reach {stats.postCount} postingan masih 0.
                     </p>
                     <button
                       type="button"
@@ -1433,7 +1507,6 @@ export function SocialMonitoringPage() {
                             {q.count}
                           </span>
                         </div>
-                        <p className="text-[11px] text-[#666D7C] dark:text-slate-300 leading-snug">{q.desc}</p>
                         <div className="text-[10.5px] font-semibold text-[#14151A] dark:text-slate-200 tabular-nums">
                           {formatCompactNumber(q.reach)} reach ({reachShare}%)
                         </div>
@@ -1508,7 +1581,7 @@ export function SocialMonitoringPage() {
                 searchTerms={mentionTerms}
                 totalMentionsCount={platformMentions.length}
                 rangeLabel={mentionRangeLabel}
-                outsideRangeCount={mentionsOfPlatform.length - platformMentions.length}
+                outsideRangeCount={Math.max(0, storedMentionsCount - platformMentions.length)}
                 onShowAllTime={() => setDateRange('all')}
                 sentimentSummary={sentimentSummary}
                 mentionLabels={mentionLabels}

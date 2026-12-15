@@ -230,6 +230,48 @@ $loadState = static function () use ($dbTablesReady, $hasAdminDb, $supabaseBase,
     ]));
 };
 
+/**
+ * Optional `period_days`: the page only needs the period on screen (30 days by default), so older posts and
+ * comments stay on the server. Counters for everything stored travel along in `totals`.
+ * 0 / missing = everything (reports and AI context ask for that).
+ */
+$periodDays = max(0, min(3650, (int) ($request['period_days'] ?? 0)));
+$scopeListsToPeriod = static function (array $state) use ($periodDays): array {
+    $metrics = is_array($state['metrics'] ?? null) ? $state['metrics'] : [];
+    $mentions = is_array($state['mentions'] ?? null) ? $state['mentions'] : [];
+    $byPlatform = static function (array $rows): array {
+        $out = [];
+        foreach ($rows as $row) {
+            $p = (string) ($row['platform'] ?? '');
+            $out[$p] = ($out[$p] ?? 0) + 1;
+        }
+        return $out;
+    };
+    $state['totals'] = [
+        'metrics' => count($metrics),
+        'mentions' => count($mentions),
+        'metrics_by_platform' => (object) $byPlatform($metrics),
+        'mentions_by_platform' => (object) $byPlatform($mentions),
+    ];
+    $state['period_days'] = $periodDays;
+    if ($periodDays > 0) {
+        // One hour of slack: the browser applies the exact cut-off itself.
+        $cutoff = time() - $periodDays * 86400 - 3600;
+        $keep = static function (array $rows, string $field) use ($cutoff): array {
+            $out = [];
+            foreach ($rows as $row) {
+                $raw = $row[$field] ?? null;
+                $ts = is_string($raw) && $raw !== '' ? strtotime($raw) : false;
+                if ($ts === false || $ts >= $cutoff) $out[] = $row;
+            }
+            return $out;
+        };
+        $state['metrics'] = $keep($metrics, 'published_at');
+        $state['mentions'] = $keep($mentions, 'commented_at');
+    }
+    return $state;
+};
+
 $loadSummaryState = static function () use (&$prefetchedOverviewState, $dbTablesReady, $hasAdminDb, $supabaseBase, $adminHeaders, $workspaceId, $snapshotFile, $readJsonFile, $normalizeStatePlatforms): array {
     if (is_array($prefetchedOverviewState)) {
         $cached = $prefetchedOverviewState;
@@ -280,7 +322,7 @@ $persistConnection = static function (array $conn) use ($dbTablesReady, $hasAdmi
         $dbConn['platform'] = $toDbPlatform((string) ($conn['platform'] ?? ''));
         $dbConn['updated_at'] = gmdate('c');
         $headers = array_merge($jsonAdminHeaders, ['Prefer: resolution=merge-duplicates,return=minimal']);
-        [$dbSt, $dbRes] = mfp_curl('POST', $supabaseBase . '/rest/v1/social_connections?on_conflict=workspace_id,platform', $headers, json_encode($dbConn));
+        [$dbSt, $dbRes] = mfp_curl('POST', $supabaseBase . '/rest/v1/social_connections?on_conflict=workspace_id,platform', $headers, mfp_social_json($dbConn));
         if ($dbSt >= 400) {
             $dbMsg = is_array($dbRes) ? ($dbRes['message'] ?? json_encode($dbRes)) : 'HTTP ' . $dbSt;
             throw new RuntimeException('Gagal menyimpan koneksi ke Supabase: ' . $dbMsg);
@@ -321,7 +363,7 @@ $persistMetrics = static function (array $rows) use ($dbTablesReady, $hasAdminDb
     if ($dbTablesReady && $hasAdminDb) {
         $headers = array_merge($jsonAdminHeaders, ['Prefer: resolution=merge-duplicates,return=minimal']);
         foreach (array_chunk($dbRows, 100) as $batch) {
-            [$dbSt, $dbRes] = mfp_curl('POST', $supabaseBase . '/rest/v1/social_post_metrics?on_conflict=workspace_id,platform,external_post_id', $headers, json_encode($batch));
+            [$dbSt, $dbRes] = mfp_curl('POST', $supabaseBase . '/rest/v1/social_post_metrics?on_conflict=workspace_id,platform,external_post_id', $headers, mfp_social_json($batch));
             if ($dbSt >= 400) {
                 $dbMsg = is_array($dbRes) ? ($dbRes['message'] ?? json_encode($dbRes)) : 'HTTP ' . $dbSt;
                 throw new RuntimeException('Gagal menyimpan metrik ke Supabase: ' . $dbMsg);
@@ -360,7 +402,7 @@ $persistMentions = static function (array $rows) use ($dbTablesReady, $hasAdminD
 
     if ($dbTablesReady && $hasAdminDb) {
         $headers = array_merge($jsonAdminHeaders, ['Prefer: resolution=merge-duplicates,return=minimal']);
-        mfp_curl('POST', $supabaseBase . '/rest/v1/social_mentions?on_conflict=workspace_id,platform,external_comment_id', $headers, json_encode($dbRows));
+        mfp_curl('POST', $supabaseBase . '/rest/v1/social_mentions?on_conflict=workspace_id,platform,external_comment_id', $headers, mfp_social_json($dbRows));
     }
 
     $snap = $readJsonFile($snapshotFile, ['connections' => [], 'metrics' => [], 'mentions' => [], 'logs' => []]);
@@ -394,7 +436,7 @@ $appendLog = static function (string $platform, string $status, string $summary,
         $dbEntry = $entry;
         $dbEntry['platform'] = $toDbPlatform($platform);
         $headers = array_merge($jsonAdminHeaders, ['Prefer: return=minimal']);
-        mfp_curl('POST', $supabaseBase . '/rest/v1/social_sync_logs', $headers, json_encode($dbEntry));
+        mfp_curl('POST', $supabaseBase . '/rest/v1/social_sync_logs', $headers, mfp_social_json($dbEntry));
     }
     $snap = $readJsonFile($snapshotFile, ['connections' => [], 'metrics' => [], 'mentions' => [], 'logs' => []]);
     $entry['id'] = bin2hex(random_bytes(8));
@@ -465,7 +507,7 @@ $decorateConnections = static function (array $connections) use ($secretsFile, $
 };
 
 if ($action === 'overview') {
-    $state = $loadState();
+    $state = $scopeListsToPeriod($loadState());
     mfp_json(200, [
         'success' => true,
         'db_ready' => $dbTablesReady,
@@ -479,6 +521,8 @@ if ($action === 'overview') {
         'metrics' => $state['metrics'],
         'mentions' => $state['mentions'],
         'logs' => $state['logs'],
+        'period_days' => $state['period_days'],
+        'totals' => $state['totals'],
     ]);
 }
 
@@ -745,7 +789,7 @@ if ($action === 'test_connection' || $action === 'sync_platform' || $action === 
         }
     }
 
-    $freshState = $loadState();
+    $freshState = $scopeListsToPeriod($loadState());
     if (isset($syncLockHandle) && is_resource($syncLockHandle)) {
         flock($syncLockHandle, LOCK_UN);
         fclose($syncLockHandle);
@@ -757,6 +801,8 @@ if ($action === 'test_connection' || $action === 'sync_platform' || $action === 
         'metrics' => $freshState['metrics'],
         'mentions' => $freshState['mentions'],
         'logs' => $freshState['logs'],
+        'period_days' => $freshState['period_days'],
+        'totals' => $freshState['totals'],
     ]);
 }
 
@@ -827,6 +873,7 @@ if ($action === 'import_csv') {
 
     $persistMetrics($metrics);
     @unlink(mfp_social_cache_path($snapshotFile, 'metrics')); // CSV rows may overwrite existing rows: re-read once
+    @unlink(dirname($snapshotFile) . '/reconcile_' . basename($snapshotFile)); // let the next sync tidy duplicates
     // A CSV row for a post the API already tracks is the same post: keep the API row, drop the CSV copy.
     $apiDup = mfp_social_reconcile_posts([
         'platform' => $platform,
@@ -867,7 +914,6 @@ if ($action === 'import_csv') {
         'success' => true,
         'imported' => count($metrics),
         'connections' => $decorateConnections($freshState['connections']),
-        'metrics' => $freshState['metrics'],
         'logs' => $freshState['logs'],
     ]);
 }

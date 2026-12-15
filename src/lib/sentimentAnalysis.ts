@@ -231,7 +231,7 @@ export function analyzeSentiment(rawText: string): SentimentResult {
   const cached = analysisCache.get(key);
   if (cached) return cached;
   const result = analyzeUncached(key);
-  if (analysisCache.size > 4000) analysisCache.clear();
+  if (analysisCache.size > 30000) analysisCache.clear();
   analysisCache.set(key, result);
   return result;
 }

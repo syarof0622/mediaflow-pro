@@ -110,9 +110,6 @@ export const SocialMentionsTab = React.memo(function SocialMentionsTab({
           <h2 className="text-[15px] font-bold text-[#14151A] dark:text-white">
             Recent Audience Comments &amp; Brand Mentions
           </h2>
-          <p className="text-xs text-[#666D7C]">
-            Komentar dari YouTube Data API &amp; Meta Graph API bisa langsung diubah menjadi Task tindak lanjut.
-          </p>
         </div>
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 pb-0.5 lg:flex-wrap lg:overflow-visible lg:mx-0 lg:px-0">
           {[{ id: 'all', label: 'Semua', count: sentimentSummary.total }, ...SENTIMENT_ORDER.map((k) => ({ id: k, label: SENTIMENT_LABELS[k], count: sentimentSummary.counts[k] }))].map((s) => (
@@ -145,7 +142,7 @@ export const SocialMentionsTab = React.memo(function SocialMentionsTab({
                 applyNow(draft);
               }
             }}
-            placeholder='Cari komentar: kata kunci, @akun, atau judul konten. Contoh: link daftar "uji keterbacaan"'
+            placeholder='Cari komentar, @akun, atau judul konten'
             aria-label="Cari komentar berdasarkan kata kunci"
             className="w-full h-10 pl-9 pr-9 rounded-xl border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-[13px] text-[#14151A] dark:text-white placeholder:text-[#98A2B3] focus:outline-none focus:border-[#7C6AF2] focus:ring-2 focus:ring-[#7C6AF2]/20 [&::-webkit-search-cancel-button]:hidden"
           />
