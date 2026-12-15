@@ -72,3 +72,54 @@ describe('summarizeSentiment', () => {
     expect(s.netScore).toBe(0);
   });
 });
+
+describe('summarizeSentiment trend and per-post breakdown', () => {
+  const at = (day: number) => new Date(2026, 0, day, 12).toISOString();
+
+  it('buckets by day for short ranges, fills gaps, and keeps per-post label counts', async () => {
+    const { summarizeSentiment } = await import('../lib/sentimentAnalysis');
+    const s = summarizeSentiment([
+      { comment_text: 'bagus sekali, keren', post_title: 'A', commented_at: at(1) },
+      { comment_text: 'jelek parah', post_title: 'A', commented_at: at(3) },
+      { comment_text: 'kapan mulai?', post_title: 'B', commented_at: at(3) },
+    ]);
+    expect(s.trendUnit).toBe('day');
+    expect(s.trend.map((b) => b.total)).toEqual([1, 0, 2]);
+    expect(s.byPost.find((p) => p.title === 'A')?.counts.positive).toBe(1);
+    expect(s.byPost.find((p) => p.title === 'A')?.counts.negative).toBe(1);
+  });
+
+  it('buckets by week for long ranges and caps at 12 periods', async () => {
+    const { summarizeSentiment } = await import('../lib/sentimentAnalysis');
+    const items = Array.from({ length: 30 }, (_, i) => ({ comment_text: 'bagus', commented_at: new Date(2026, 0, 1 + i * 7, 12).toISOString() }));
+    const s = summarizeSentiment(items);
+    expect(s.trendUnit).toBe('week');
+    expect(s.trend).toHaveLength(12);
+  });
+
+  it('returns an empty trend when no comment has a valid date', async () => {
+    const { summarizeSentiment } = await import('../lib/sentimentAnalysis');
+    expect(summarizeSentiment([{ comment_text: 'bagus', commented_at: 'bukan tanggal' }]).trend).toEqual([]);
+  });
+});
+
+describe('richer vocabulary', () => {
+  const cases: Array<[string, string]> = [
+    ['Subhanallah, program yang sangat menginspirasi dan bermanfaat', 'positive'],
+    ['Matur nuwun, acaranya apik tenan', 'positive'],
+    ['Hatur nuhun pisan, semoga berkah', 'positive'],
+    ['Kereeen bangeet kontennya 🔥', 'positive'],
+    ['Alhamdulilah lancar dan mudah diakses', 'positive'],
+    ['Pelayanannya lelet, ribet, dan menyulitkan', 'negative'],
+    ['Sayang sekali, informasinya tidak transparan', 'negative'],
+    ['Enggak bagus, mengecewakan', 'negative'],
+    ['Link mati terus, percuma saja', 'negative'],
+    ['Kapan jadwal pendaftarannya dibuka?', 'question'],
+    ['Numpang tanya, syaratnya apa saja', 'question'],
+    ['Pengumuman hari ini jam 10', 'neutral'],
+  ];
+  it.each(cases)('%s → %s', async (text, label) => {
+    const { analyzeSentiment } = await import('../lib/sentimentAnalysis');
+    expect(analyzeSentiment(text).label).toBe(label);
+  });
+});
