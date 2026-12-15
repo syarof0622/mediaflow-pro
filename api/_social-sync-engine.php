@@ -592,12 +592,37 @@ function mfp_social_ig_resolve_account(string $token, string $targetUsername = '
         ];
     }
 
+    // Instagram-only tokens (Instagram API "Login Terpadu" / Business Login): /me is the Instagram account itself,
+    // with no Facebook Page involved. Try the Facebook host first, then the Instagram host.
+    $igOnlyFields = 'user_id,id,username,name,followers_count,media_count';
+    foreach ([
+        ['host' => $fbHost, 'api' => 'facebook'],
+        ['host' => 'https://graph.instagram.com/' . MFP_META_GRAPH_VERSION, 'api' => 'instagram_login'],
+    ] as $cand) {
+        $meUrl = $cand['host'] . '/me?fields=' . rawurlencode($igOnlyFields) . '&access_token=' . rawurlencode($token);
+        [$mSt, $mRes] = mfp_curl('GET', $meUrl, []);
+        if ($mSt === 200 && is_array($mRes) && empty($mRes['error']) && !empty($mRes['username'])) {
+            $igId = (string) ($mRes['user_id'] ?? $mRes['id'] ?? '');
+            return [
+                'host' => $cand['host'],
+                'token' => $token,
+                'node' => $cand['api'] === 'instagram_login' ? 'me' : (string) ($mRes['id'] ?? $igId),
+                'ig_user_id' => $igId,
+                'api' => $cand['api'],
+                'profile' => $mRes,
+            ];
+        }
+        if ($apiError === '' && is_array($mRes) && !empty($mRes['error']['message'])) {
+            $apiError = (string) $mRes['error']['message'];
+        }
+    }
+
     if ($apiError !== '') {
         throw new RuntimeException($apiError . ' — token mungkin salah atau kedaluwarsa. Buat token baru lalu tempel lagi.');
     }
     throw new RuntimeException(
-        'Tidak ada akun Instagram Business/Creator yang tertaut ke Facebook Page pada token ini. '
-        . 'Pastikan akun IG sudah berjenis Professional dan ditautkan ke Page, lalu buat token dengan izin instagram_basic, instagram_manage_insights & pages_show_list.'
+        'Token ini tidak mengarah ke akun Instagram Business/Creator. '
+        . 'Pastikan akun IG berjenis Professional, sudah ditambahkan di app (peran Penguji Instagram), lalu buat token baru lewat "Buat token" di Instagram API.'
     );
 }
 
@@ -656,7 +681,7 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
     $nodeId = '';
     $pRes = null;
     $apiKind = 'facebook';
-    if ($token !== '' && ($igUserId === '' || mfp_social_ig_is_login_token($token))) {
+    if ($token !== '' && ($igUserId === '' || mfp_social_ig_is_login_token($token) || (string) ($cfg['api'] ?? '') === 'instagram_login')) {
         $acct = mfp_social_ig_resolve_account($token, $targetUsername);
         $token = $acct['token'];
         $igUserId = $acct['ig_user_id'];

@@ -50,13 +50,13 @@ export const SOCIAL_PLATFORM_GUIDES: Record<'youtube' | 'instagram' | 'tiktok' |
     steps: [
       'Buka Meta App Dashboard → aplikasi Anda → Use cases → Instagram API → "API setup with Instagram login".',
       'Di bagian "Generate access tokens", tambahkan akun Instagram Anda lalu klik "Generate token" (tanpa Facebook Login, tanpa Graph API Explorer).',
-      'Salin token (IGAA…) dan tempel di bawah — ID akun & @username terdeteksi otomatis, lalu klik Simpan & Sync.',
+      'Salin token (awalan IGAA, EAAR, atau EAAG) dan tempel di bawah — ID akun & @username terdeteksi otomatis, lalu klik Simpan & Sync.',
     ],
     configFields: [
       { key: 'ig_user_id', label: 'Instagram Business Account ID', placeholder: '17841400000000000', required: false },
     ],
     secretFields: [
-      { key: 'access_token', label: 'Token Instagram / Meta', placeholder: 'Tempel token di sini (IGAA… atau EAAG…)', hint: 'Token Instagram Login (IGAA…) butuh izin instagram_business_basic & instagram_business_manage_insights. Token Facebook (EAAG…) juga bisa. ID akun tidak perlu diisi.' },
+      { key: 'access_token', label: 'Token Instagram / Meta', placeholder: 'Tempel token dari "Buat token" (IGAA… / EAAR… / EAAG…)', hint: 'Semua jenis token dari tombol "Buat token" didukung. Izin: instagram_business_basic & instagram_business_manage_insights. ID akun tidak perlu diisi.' },
     ],
   },
   tiktok: {
