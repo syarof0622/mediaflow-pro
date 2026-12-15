@@ -1,3 +1,4 @@
+import { analyzeSentiment, summarizeSentiment, type SentimentLabel } from '../lib/sentimentAnalysis';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Radio,
@@ -558,13 +559,20 @@ export function SocialMonitoringPage() {
     };
   }, [filteredMetrics, overview.connections, goals, platformFilter]);
 
-  const filteredMentions = useMemo(() => {
-    return overview.mentions.filter((m) => {
-      if (platformFilter !== 'all' && m.platform !== platformFilter) return false;
-      if (sentimentFilter !== 'all' && m.sentiment !== sentimentFilter) return false;
-      return true;
-    });
-  }, [overview.mentions, platformFilter, sentimentFilter]);
+  const platformMentions = useMemo(
+    () => overview.mentions.filter((m) => platformFilter === 'all' || m.platform === platformFilter),
+    [overview.mentions, platformFilter],
+  );
+  const mentionLabels = useMemo(() => {
+    const map = new Map<string, SentimentLabel>();
+    platformMentions.forEach((m) => map.set(m.id, analyzeSentiment(m.comment_text).label));
+    return map;
+  }, [platformMentions]);
+  const sentimentSummary = useMemo(() => summarizeSentiment(platformMentions), [platformMentions]);
+  const filteredMentions = useMemo(
+    () => platformMentions.filter((m) => sentimentFilter === 'all' || mentionLabels.get(m.id) === sentimentFilter),
+    [platformMentions, mentionLabels, sentimentFilter],
+  );
 
   const uniqueFormats = useMemo(() => {
     const set = new Set<string>();
@@ -719,7 +727,7 @@ export function SocialMonitoringPage() {
           title: `Follow-up ${PLATFORM_META[mention.platform].label}: ${mention.author_handle}`,
           description: `Komentar audiens pada "${mention.post_title || 'Social Post'}":\n\n"${mention.comment_text}"\n\n${mention.post_url || ''}`,
           status: 'Idea',
-          priority: mention.sentiment === 'needs_action' ? 'High' : 'Medium',
+          priority: analyzeSentiment(mention.comment_text).label === 'negative' ? 'High' : 'Medium',
           channel: PLATFORM_META[mention.platform].label,
           approval_status: 'Draft',
         });
@@ -1409,6 +1417,8 @@ export function SocialMonitoringPage() {
               <SocialMentionsTab
                 sentimentFilter={sentimentFilter}
                 onChangeSentiment={setSentimentFilter}
+                sentimentSummary={sentimentSummary}
+                mentionLabels={mentionLabels}
                 filteredMentionsCount={filteredMentions.length}
                 displayedMentions={displayedMentions}
                 creatingTaskId={creatingTaskId}

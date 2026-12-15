@@ -500,6 +500,8 @@ function mfp_social_extract_ig_username(string $raw): string {
 const MFP_IG_MAX_MEDIA = 200;
 const MFP_IG_MAX_MEDIA_PAGES = 5;
 const MFP_IG_INSIGHT_POSTS = 100;
+const MFP_IG_COMMENT_POSTS = 25;      // newest posts whose comments are pulled for sentiment analysis
+const MFP_IG_COMMENTS_PER_POST = 50;
 
 /** Meta Graph API version used for every Instagram call (older versions expire after about two years). */
 const MFP_META_GRAPH_VERSION = 'v25.0';
@@ -980,10 +982,10 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
         if ($idx < MFP_IG_INSIGHT_POSTS) {
             $insightIds[] = $mid;
         }
-        if ($idx < 4 && (int) ($item['comments_count'] ?? 0) > 0) {
+        if ($idx < MFP_IG_COMMENT_POSTS && (int) ($item['comments_count'] ?? 0) > 0) {
             $commentReqs[$mid] = [
                 'url' => $host . '/' . rawurlencode($mid)
-                    . '/comments?fields=id,text,timestamp,username&limit=4&access_token=' . rawurlencode($token),
+                    . '/comments?fields=id,text,timestamp,username&limit=' . MFP_IG_COMMENTS_PER_POST . '&access_token=' . rawurlencode($token),
                 'timeout' => 8,
             ];
         }
@@ -1421,7 +1423,7 @@ function mfp_social_persist_bundle(array $opts): array {
         }
         $list = array_values($byKey);
         usort($list, static fn($a, $b) => strcmp((string) ($b['commented_at'] ?? ''), (string) ($a['commented_at'] ?? '')));
-        $snap['mentions'] = array_slice($list, 0, 80);
+        $snap['mentions'] = array_slice($list, 0, 500);
 
         if ($dbReady && !empty($newDbMentions) && $supabaseBase !== '' && !empty($jsonAdminHeaders)) {
             $headers = array_merge($jsonAdminHeaders, ['Prefer: resolution=merge-duplicates,return=minimal']);

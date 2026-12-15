@@ -1,3 +1,4 @@
+import { analyzeSentiment } from '../lib/sentimentAnalysis';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { campaignService } from './campaignService';
 import { mediaProgramService } from './mediaProgramService';
@@ -758,7 +759,7 @@ export const aiWorkspaceContextService = {
         tier2.push('Recent Mentions/Comments:');
         ov.mentions.slice(0, 8).forEach((mn) => {
           tier2.push(
-            `- [${mn.sentiment}|${mn.platform}] ${cleanStr(mn.author_handle, 24)}: "${cleanStr(mn.comment_text, 95)}"`,
+            `- [${analyzeSentiment(mn.comment_text).label}|${mn.platform}] ${cleanStr(mn.author_handle, 24)}: "${cleanStr(mn.comment_text, 95)}"`,
           );
         });
       }

@@ -1,3 +1,4 @@
+import { analyzeSentiment, SENTIMENT_LABELS } from '../lib/sentimentAnalysis';
 import { jsPDF } from 'jspdf';
 import type { ComprehensiveMediaReportPackage } from '../lib/mediaReportBuilder';
 
@@ -928,7 +929,7 @@ export async function generateMediaReportPdfBlob(pkg: ComprehensiveMediaReportPa
         m.platform,
         m.author_handle,
         m.comment_text,
-        m.sentiment,
+        SENTIMENT_LABELS[analyzeSentiment(m.comment_text).label],
         fmtShortDate(m.commented_at),
       ]),
       'Belum ada komentar audiens.'

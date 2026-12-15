@@ -96,7 +96,7 @@ if ($supabaseBase !== '' && ($roleHeaders !== [] || $hasAdminDb)) {
                 'timeout' => 12,
             ];
             $initRequests['mentions'] = [
-                'url' => $supabaseBase . '/rest/v1/social_mentions?select=id,platform,author_handle,post_title,post_url,comment_text,sentiment,linked_task_id,commented_at&workspace_id=eq.' . $wsEsc . '&order=commented_at.desc&limit=100',
+                'url' => $supabaseBase . '/rest/v1/social_mentions?select=id,platform,author_handle,post_title,post_url,comment_text,sentiment,linked_task_id,commented_at&workspace_id=eq.' . $wsEsc . '&order=commented_at.desc&limit=500',
                 'headers' => $adminHeaders,
                 'timeout' => 10,
             ];
@@ -200,7 +200,7 @@ $loadState = static function () use ($dbTablesReady, $hasAdminDb, $supabaseBase,
                 'timeout' => 12,
             ],
             'mentions' => [
-                'url' => $supabaseBase . '/rest/v1/social_mentions?select=id,platform,author_handle,post_title,post_url,comment_text,sentiment,linked_task_id,commented_at&workspace_id=eq.' . $wsEsc . '&order=commented_at.desc&limit=100',
+                'url' => $supabaseBase . '/rest/v1/social_mentions?select=id,platform,author_handle,post_title,post_url,comment_text,sentiment,linked_task_id,commented_at&workspace_id=eq.' . $wsEsc . '&order=commented_at.desc&limit=500',
                 'headers' => $adminHeaders,
                 'timeout' => 10,
             ],
@@ -378,7 +378,7 @@ $persistMentions = static function (array $rows) use ($dbTablesReady, $hasAdminD
     }
     $list = array_values($byKey);
     usort($list, static fn($a, $b) => strcmp((string) ($b['commented_at'] ?? ''), (string) ($a['commented_at'] ?? '')));
-    $snap['mentions'] = array_slice($list, 0, 80);
+    $snap['mentions'] = array_slice($list, 0, 500);
     $writeJsonFile($snapshotFile, $snap);
 };
 

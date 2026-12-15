@@ -1,4 +1,5 @@
 import type { ChatProfileSummary } from './chatDisplayHelpers';
+import { analyzeSentiment } from './sentimentAnalysis';
 import { extractNameFromProfile } from './chatDisplayHelpers';
 import type { Project, Task } from '../types';
 import type {
@@ -184,6 +185,8 @@ export interface ComprehensiveMediaReportPackage {
       positive: number;
       question: number;
       needsAction: number;
+      neutral: number;
+      spam: number;
     };
   };
   campaigns: ReportCampaignRow[];
@@ -600,6 +603,7 @@ export function buildComprehensiveMediaReport(params: {
     if (!isDateWithinWindow(m.commented_at, startMs, endMs)) return false;
     return true;
   });
+  const sentimentLabels = filteredMentions.map((m) => analyzeSentiment(m.comment_text).label);
 
   let totalReach = 0;
   let totalViews = 0;
@@ -806,9 +810,12 @@ export function buildComprehensiveMediaReport(params: {
       websiteLive,
       sentimentSummary: {
         total: filteredMentions.length,
-        positive: filteredMentions.filter((m) => m.sentiment === 'positive').length,
-        question: filteredMentions.filter((m) => m.sentiment === 'question').length,
-        needsAction: filteredMentions.filter((m) => m.sentiment === 'needs_action').length,
+        // needsAction = negative comments (complaints), classified from the comment text.
+        positive: sentimentLabels.filter((l) => l === 'positive').length,
+        question: sentimentLabels.filter((l) => l === 'question').length,
+        needsAction: sentimentLabels.filter((l) => l === 'negative').length,
+        neutral: sentimentLabels.filter((l) => l === 'neutral').length,
+        spam: sentimentLabels.filter((l) => l === 'spam').length,
       },
     },
     campaigns: campaignRows,
