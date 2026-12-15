@@ -1499,8 +1499,9 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
         }
 
         $views = $viewsInsight > 0 ? $viewsInsight : $reach;
-        $denom = $reach > 0 ? $reach : $followers;
-        $er = $denom > 0 ? round((($likes + $comments + $saves + $shares) / $denom) * 100, 2) : 0.0;
+        $inter = $likes + $comments + $saves + $shares;
+        $denom = mfp_social_er_denominator($inter, $reach, $views, $followers);
+        $er = $denom > 0 ? round(($inter / $denom) * 100, 2) : 0.0;
         $permalink = (string) ($item['permalink'] ?? '');
         $linked = $linkByUrl[rtrim(strtolower($permalink), '/')] ?? null;
         $mType = strtoupper((string) ($item['media_product_type'] ?? $item['media_type'] ?? 'IMAGE'));
@@ -1780,6 +1781,17 @@ function mfp_social_sync_website(
 }
 
 /**
+ * Denominator of an engagement rate. Reach is only trusted when it can hold the interactions of the people it reached
+ * (Meta returns a tiny reach for some older posts: 6 accounts "reached" but 96 likes would give 1600%). Otherwise views,
+ * then followers; 0 when nothing credible is left.
+ */
+function mfp_social_er_denominator(int $interactions, int $reach, int $views, int $followers = 0): int {
+    if ($reach > 0 && $reach >= $interactions) return $reach;
+    if ($views > 0 && $views >= $interactions) return $views;
+    return $followers > 0 ? $followers : 0;
+}
+
+/**
  * Keeps one metrics row inside the column limits of social_post_metrics (counters are int4, engagement_rate is numeric(6,2)):
  * a post with tiny reach and many likes would otherwise abort the whole batch with "numeric field overflow".
  */
@@ -1868,9 +1880,13 @@ function mfp_social_persist_bundle(array $opts): array {
             $row['id'] = $prev['id'] ?? bin2hex(random_bytes(8));
             if (!empty($row['_no_insights'])) {
                 if ($prev) {
-                    foreach (['views', 'reach', 'shares', 'saves', 'engagement_rate'] as $keep) {
+                    foreach (['views', 'reach', 'shares', 'saves'] as $keep) {
                         if (isset($prev[$keep])) $row[$keep] = $prev[$keep];
                     }
+                    // Likes/comments are fresh, so the rate is recomputed on the kept reach/views (without followers: keep this round's own rate if nothing credible).
+                    $keptInter = (int) ($row['likes'] ?? 0) + (int) ($row['comments'] ?? 0) + (int) ($row['saves'] ?? 0) + (int) ($row['shares'] ?? 0);
+                    $keptDenom = mfp_social_er_denominator($keptInter, (int) ($row['reach'] ?? 0), (int) ($row['views'] ?? 0), 0);
+                    if ($keptDenom > 0) $row['engagement_rate'] = round(($keptInter / $keptDenom) * 100, 2);
                 }
             }
             unset($row['_no_insights']);
@@ -1884,6 +1900,7 @@ function mfp_social_persist_bundle(array $opts): array {
                 || (int) ($prev['shares'] ?? -1) !== (int) ($row['shares'] ?? 0)
                 || (int) ($prev['saves'] ?? -1) !== (int) ($row['saves'] ?? 0)
                 || (int) ($prev['clicks'] ?? -1) !== (int) ($row['clicks'] ?? 0)
+                || abs((float) ($prev['engagement_rate'] ?? -1) - (float) ($row['engagement_rate'] ?? 0)) > 0.005
                 || (string) ($prev['title'] ?? '') !== (string) ($row['title'] ?? '')
                 || (string) ($prev['task_id'] ?? '') !== (string) ($row['task_id'] ?? '');
 

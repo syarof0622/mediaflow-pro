@@ -1,3 +1,4 @@
+import { postEngagementRate } from '../../lib/engagementRate';
 import React from 'react';
 import { Bookmark, ExternalLink, Eye, Heart, MessageSquare, Share2 } from 'lucide-react';
 import { formatCompactNumber, getSafeExternalUrl, PLATFORM_META } from './socialMeta';
@@ -42,7 +43,7 @@ export const PostMetricsTable = React.memo(function PostMetricsTable({
               const meta = PLATFORM_META[r.platform] || PLATFORM_META.instagram;
               const camp = r.campaign_id ? campaignMap.get(r.campaign_id) : undefined;
               const safeUrl = getSafeExternalUrl(r.post_url);
-              const erNum = Number(r.engagement_rate || 0);
+              const erNum = postEngagementRate(r);
               const statusPill =
                 erNum >= 7
                   ? { label: 'Top Performer', cls: 'bg-[#DCFCE7] text-[#15803D]' }
@@ -144,7 +145,7 @@ export const PostMetricsTable = React.memo(function PostMetricsTable({
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${meta.badgeBg} ${meta.badgeFg}`}>
                   {meta.label}
                 </span>
-                <span className="text-xs font-bold text-[#15803D]">{Number(r.engagement_rate || 0).toFixed(2)}% ER</span>
+                <span className="text-xs font-bold text-[#15803D]">{postEngagementRate(r).toFixed(2)}% ER</span>
               </div>
               <div className="text-xs font-semibold text-[#14151A] dark:text-white">{r.title}</div>
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-[#666D7C] tabular-nums">
