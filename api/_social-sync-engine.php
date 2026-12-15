@@ -854,6 +854,8 @@ function mfp_social_ig_resolve_account(string $token, string $targetUsername = '
 function mfp_social_ig_read_comments(string $host, string $token, array $mediaIds, float $deadline, ?array &$completeIds = null, ?int &$pendingCount = null): array {
     $fields = 'id,text,timestamp,username,replies.limit(' . MFP_IG_COMMENTS_PAGE . '){id,text,timestamp,username}';
     $replyFields = 'id,text,timestamp,username';
+    // Numeric media ids turn into int array keys upstream; the Graph URL and bookkeeping need strings.
+    $mediaIds = array_map('strval', $mediaIds);
     $jobs = [];
     foreach ($mediaIds as $mid) {
         $jobs[] = ['mid' => $mid, 'url' => $host . '/' . rawurlencode($mid) . '/comments?fields=' . rawurlencode($fields) . '&limit=' . MFP_IG_COMMENTS_PAGE . '&access_token=' . rawurlencode($token)];
