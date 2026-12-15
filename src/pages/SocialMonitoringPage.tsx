@@ -83,7 +83,8 @@ export function SocialMonitoringPage() {
 
   const [activeTab, setActiveTab] = useState<MonitoringTab>('overview');
   const [platformFilter, setPlatformFilter] = useState<PlatformFilter>('all');
-  const [dateRange, setDateRange] = useState<DateRangeFilter>('all');
+  // First view is the last 30 days, not all time.
+  const [dateRange, setDateRange] = useState<DateRangeFilter>('30d');
   const [formatFilter, setFormatFilter] = useState<string>('all');
   const [sentimentFilter, setSentimentFilter] = useState<string>('all');
   const [mentionQuery, setMentionQuery] = useState('');
@@ -575,10 +576,22 @@ export function SocialMonitoringPage() {
     };
   }, [filteredMetrics, overview.connections, goals, platformFilter]);
 
-  const platformMentions = useMemo(
+  // Comments follow the same period selector as the posts (by the date of the comment).
+  const mentionsOfPlatform = useMemo(
     () => overview.mentions.filter((m) => platformFilter === 'all' || m.platform === platformFilter),
     [overview.mentions, platformFilter],
   );
+  const platformMentions = useMemo(() => {
+    const days = dateRange === '7d' ? 7 : dateRange === '30d' ? 30 : dateRange === '90d' ? 90 : 0;
+    if (!days) return mentionsOfPlatform;
+    const cutoff = Date.now() - days * 86400 * 1000;
+    return mentionsOfPlatform.filter((m) => {
+      const ts = new Date(m.commented_at).getTime();
+      return !Number.isFinite(ts) || ts >= cutoff;
+    });
+  }, [mentionsOfPlatform, dateRange]);
+  const mentionRangeLabel =
+    dateRange === '7d' ? '7 hari terakhir' : dateRange === '30d' ? '30 hari terakhir' : dateRange === '90d' ? '90 hari terakhir' : 'semua waktu';
   const mentionTerms = useMemo(() => parseSearchTerms(mentionQuery), [mentionQuery]);
   // Keyword search narrows the data first, so the sentiment diagram and the filter counts describe the search result.
   const searchedMentions = useMemo(
@@ -1494,6 +1507,9 @@ export function SocialMonitoringPage() {
                 onSearchChange={setMentionQuery}
                 searchTerms={mentionTerms}
                 totalMentionsCount={platformMentions.length}
+                rangeLabel={mentionRangeLabel}
+                outsideRangeCount={mentionsOfPlatform.length - platformMentions.length}
+                onShowAllTime={() => setDateRange('all')}
                 sentimentSummary={sentimentSummary}
                 mentionLabels={mentionLabels}
                 filteredMentionsCount={filteredMentions.length}

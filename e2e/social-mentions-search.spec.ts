@@ -13,6 +13,8 @@ test.describe('Social mentions keyword search', () => {
   test('filters comments by keyword, highlights it, and can be cleared', async ({ page }) => {
     const search = page.getByLabel('Cari komentar berdasarkan kata kunci');
     await expect(search).toBeVisible();
+    // The first view is the last 30 days, and comments follow the period selector.
+    await expect(page.getByRole('status').filter({ hasText: 'Periode:' })).toContainText('30 hari terakhir');
     const rows = page.locator('[role="button"]').filter({ hasText: /Create task|Lihat Task/ });
     const before = await rows.count();
     expect(before).toBeGreaterThan(1);
@@ -21,7 +23,7 @@ test.describe('Social mentions keyword search', () => {
     await search.fill('belum bisa');
     await expect(rows).toHaveCount(before);
     await expect(page.getByText('Mencari…')).toBeVisible();
-    await expect(page.getByRole('status')).toContainText('Menampilkan 1 dari');
+    await expect(page.getByRole('status').filter({ hasText: 'Menampilkan' })).toContainText('Menampilkan 1 dari');
     await expect(rows).toHaveCount(1);
     await expect(page.locator('mark').filter({ hasText: /belum/i }).first()).toBeVisible();
 

@@ -24,6 +24,11 @@ interface SocialMentionsTabProps {
   onSearchChange: (val: string) => void;
   searchTerms: string[];
   totalMentionsCount: number;
+  /** Period the comments are limited to, e.g. "30 hari terakhir" ("semua waktu" = no limit). */
+  rangeLabel: string;
+  /** Comments of the selected channel that fall outside the period. */
+  outsideRangeCount: number;
+  onShowAllTime: () => void;
   sentimentSummary: SentimentSummary;
   mentionLabels: Map<string, SentimentLabel>;
   filteredMentionsCount: number;
@@ -44,6 +49,9 @@ export const SocialMentionsTab = React.memo(function SocialMentionsTab({
   onSearchChange,
   searchTerms,
   totalMentionsCount,
+  rangeLabel,
+  outsideRangeCount,
+  onShowAllTime,
   sentimentSummary,
   mentionLabels,
   filteredMentionsCount,
@@ -157,6 +165,17 @@ export const SocialMentionsTab = React.memo(function SocialMentionsTab({
             <Loader2 size={12} className="animate-spin" /> Mencari…
           </p>
         )}
+        <p className="text-[11.5px] text-[#667085] flex flex-wrap items-center gap-x-1.5" role="status">
+          Periode: <b className="text-[#14151A] dark:text-white">{rangeLabel}</b> • {totalMentionsCount} komentar
+          {outsideRangeCount > 0 && (
+            <>
+              {' '}•{' '}
+              <button type="button" onClick={onShowAllTime} className="font-semibold text-[#7C6AF2] hover:underline cursor-pointer">
+                tampilkan semua waktu (+{outsideRangeCount} komentar lebih lama)
+              </button>
+            </>
+          )}
+        </p>
         {!isPending && searchTerms.length > 0 && (
           <p className="text-[11.5px] text-[#667085]" role="status">
             Menampilkan <b className="text-[#14151A] dark:text-white tabular-nums">{sentimentSummary.total}</b> dari {totalMentionsCount} komentar
@@ -189,10 +208,19 @@ export const SocialMentionsTab = React.memo(function SocialMentionsTab({
             </>
           ) : (
             <>
-              <p className="text-sm font-semibold text-[#14151A] dark:text-white">Belum ada komentar atau mention</p>
-              <p className="text-xs max-w-md mx-auto">
-                Hubungkan YouTube Data API v3 atau Instagram Graph API lalu klik Sync now untuk menarik komentar audiens terbaru.
+              <p className="text-sm font-semibold text-[#14151A] dark:text-white">
+                {outsideRangeCount > 0 ? `Belum ada komentar dalam ${rangeLabel}` : 'Belum ada komentar atau mention'}
               </p>
+              <p className="text-xs max-w-md mx-auto">
+                {outsideRangeCount > 0
+                  ? `Ada ${outsideRangeCount} komentar yang lebih lama. Perluas periode untuk melihatnya.`
+                  : 'Hubungkan YouTube Data API v3 atau Instagram Graph API lalu klik Sync now untuk menarik komentar audiens terbaru.'}
+              </p>
+              {outsideRangeCount > 0 && (
+                <button type="button" onClick={onShowAllTime} className="h-8 px-3 rounded-lg border border-[#EAECEF] dark:border-slate-700 text-xs font-semibold text-[#14151A] dark:text-white cursor-pointer">
+                  Tampilkan semua waktu
+                </button>
+              )}
             </>
           )}
         </div>
