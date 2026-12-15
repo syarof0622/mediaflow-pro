@@ -117,6 +117,20 @@ describe('richer vocabulary', () => {
     ['Kapan jadwal pendaftarannya dibuka?', 'question'],
     ['Numpang tanya, syaratnya apa saja', 'question'],
     ['Pengumuman hari ini jam 10', 'neutral'],
+    ['Terbantu sekali, materinya sangat lengkap dan rapi', 'positive'],
+    ['Cucok banget, sesuai kebutuhan sekolah kami', 'positive'],
+    ['Selamat bertugas, semoga berkah dan istiqomah 🤲', 'positive'],
+    ['Turut bangga, makin maju madrasah kita', 'positive'],
+    ['Great content, very helpful, keep going', 'positive'],
+    ['Kok lama banget responnya, ngaret terus', 'negative'],
+    ['Belum jelas jadwalnya, informasi belum update', 'negative'],
+    ['Janji palsu, omong kosong, kecewa berat', 'negative'],
+    ['Awas penipuan, jangan percaya akun ini', 'negative'],
+    ['Website sering error dan lemot, tolong diperbaiki', 'negative'],
+    ['Pelecehan seperti ini tidak boleh dibiarkan, segera ditindak', 'negative'],
+    ['Cara mengisi formulir pendaftarannya bagaimana?', 'question'],
+    ['Kapan diumumkan hasilnya?', 'question'],
+    ['Pengumuman hari Senin pukul 10.00 di aula', 'neutral'],
   ];
   it.each(cases)('%s → %s', async (text, label) => {
     const { analyzeSentiment } = await import('../lib/sentimentAnalysis');
