@@ -132,13 +132,14 @@ export function InboxPage() {
         // fallback cleanly
       }
 
-      inboxItems.sort((a, b) => {
+      const grouped = groupChatNotifications(inboxItems);
+      grouped.sort((a, b) => {
         if (!a.read_at && b.read_at) return -1;
         if (a.read_at && !b.read_at) return 1;
         return new Date(b.created_at || '').getTime() - new Date(a.created_at || '').getTime();
       });
 
-      setItems(groupChatNotifications(inboxItems));
+      setItems(grouped);
     } catch (err) {
       console.error(err);
     } finally {
