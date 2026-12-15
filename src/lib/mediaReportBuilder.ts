@@ -1,3 +1,4 @@
+import { postEngagementRate } from './engagementRate';
 import type { ChatProfileSummary } from './chatDisplayHelpers';
 import { analyzeSentiment, summarizeSentiment, type SentimentResult, type SentimentSummary } from './sentimentAnalysis';
 import { extractNameFromProfile } from './chatDisplayHelpers';
@@ -669,7 +670,7 @@ export function buildComprehensiveMediaReport(params: {
       const saves = Math.max(0, Number(m.saves || 0));
       const clicks = Math.max(0, Number(m.clicks || 0));
       const interactions = likes + comments + shares + saves;
-      const erPct = reach > 0 ? (interactions / reach) * 100 : Number(m.engagement_rate || 0);
+      const erPct = postEngagementRate(m);
 
       totalReach += reach;
       totalViews += views;

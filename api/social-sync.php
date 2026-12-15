@@ -844,10 +844,11 @@ if ($action === 'import_csv') {
         $shares = max(0, (int) ($r['shares'] ?? 0));
         $saves = max(0, (int) ($r['saves'] ?? 0));
         $clicks = max(0, (int) ($r['clicks'] ?? 0));
-        $denom = $reach > 0 ? $reach : max($views, 1);
+        $inter = $likes + $comments + $shares + $saves;
+        $denom = mfp_social_er_denominator($inter, $reach, $views, 0);
         $er = isset($r['engagement_rate']) && is_numeric($r['engagement_rate'])
             ? round((float) $r['engagement_rate'], 2)
-            : round((($likes + $comments + $shares + $saves) / $denom) * 100, 2);
+            : ($denom > 0 ? round(($inter / $denom) * 100, 2) : 0.0);
 
         $linked = $postUrl !== '' ? ($linkByUrl[rtrim(strtolower($postUrl), '/')] ?? null) : null;
         $metrics[] = [

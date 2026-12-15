@@ -1,3 +1,4 @@
+import { engagementDenominator } from '../lib/engagementRate';
 import { matchesSearchTerms, parseSearchTerms } from '../lib/mentionSearch';
 import { analyzeSentiment, summarizeSentiment, type SentimentLabel } from '../lib/sentimentAnalysis';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -299,6 +300,8 @@ export function SocialMonitoringPage() {
       clicks: number;
       count: number;
       erSum: number;
+      erInter: number;
+      erBase: number;
     };
     const byPlatform = new Map<SocialPlatform, PlatformAgg>();
     const formatTotals = new Map<string, number>();
@@ -318,7 +321,9 @@ export function SocialMonitoringPage() {
       const ssVal = Math.max(0, Number(m.shares || 0)) + Math.max(0, Number(m.saves || 0));
       const clicksVal = Math.max(0, Number(m.clicks || 0));
       const interVal = likesVal + commentsVal + ssVal;
-      const postEr = reachVal > 0 ? (interVal / reachVal) * 100 : Number(m.engagement_rate || 0);
+      // Credible denominator only (see engagementDenominator); posts without one keep the stored rate but stay out of the averages.
+      const erBase = m.platform === 'website' ? 0 : engagementDenominator(interVal, Number(m.reach || 0), viewVal);
+      const postEr = erBase > 0 ? (interVal / erBase) * 100 : reachVal > 0 && m.platform === 'website' ? (interVal / reachVal) * 100 : Number(m.engagement_rate || 0);
 
       postReaches[i] = reachVal;
       postInteractions[i] = interVal;
@@ -332,10 +337,10 @@ export function SocialMonitoringPage() {
       totalComments += commentsVal;
       totalSharesSaves += ssVal;
       totalClicks += clicksVal;
-      if (m.platform !== 'website') {
+      if (m.platform !== 'website' && erBase > 0) {
         unweightedErSum += postEr;
         erPostCount += 1;
-        erReach += reachVal;
+        erReach += erBase;
         erInteractions += interVal;
         erValues.push(postEr);
       }
@@ -350,6 +355,8 @@ export function SocialMonitoringPage() {
         clicks: 0,
         count: 0,
         erSum: 0,
+        erInter: 0,
+        erBase: 0,
       };
       curr.reach += reachVal;
       curr.views += viewVal;
@@ -360,6 +367,10 @@ export function SocialMonitoringPage() {
       curr.clicks += clicksVal;
       curr.count += 1;
       curr.erSum += postEr;
+      if (erBase > 0) {
+        curr.erInter += interVal;
+        curr.erBase += erBase;
+      }
       byPlatform.set(m.platform, curr);
 
       const fmt = m.format || 'Post';
@@ -412,7 +423,7 @@ export function SocialMonitoringPage() {
     let topPlatformEr = 0;
     byPlatform.forEach((v, k) => {
       if (k === 'website' || (v.reach <= 0 && v.engagements <= 0)) return;
-      const wEr = v.reach > 0 ? (v.engagements / v.reach) * 100 : v.count > 0 ? v.erSum / v.count : 0;
+      const wEr = v.erBase > 0 ? (v.erInter / v.erBase) * 100 : v.count > 0 ? v.erSum / v.count : 0;
       if (topPlatform === null || wEr >= topPlatformEr) {
         topPlatformEr = wEr;
         topPlatform = k;
@@ -436,10 +447,12 @@ export function SocialMonitoringPage() {
           clicks: 0,
           count: 0,
           erSum: 0,
+          erInter: 0,
+          erBase: 0,
         };
         const conn = scopedConnections.find((c) => c.platform === plat);
         // Without reach (insights unavailable) fall back to the average per-post ER instead of a misleading 0%.
-        const wEr = entry.reach > 0 ? (entry.engagements / entry.reach) * 100 : entry.count > 0 ? entry.erSum / entry.count : 0;
+        const wEr = entry.erBase > 0 ? (entry.erInter / entry.erBase) * 100 : entry.count > 0 ? entry.erSum / entry.count : 0;
         const sharePct = totalReach > 0 ? (entry.reach / totalReach) * 100 : 0;
         const avgViews = entry.count > 0 ? Math.round(entry.reach / entry.count) : 0;
         return {
