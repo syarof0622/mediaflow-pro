@@ -66,5 +66,11 @@ if (preg_match('#/m\\d+/insights$#', $path)) {
   if (str_contains($m,'views')) { http_response_code(400); $err('(#100) views metric not supported for this media'); exit; }
   echo json_encode(['data'=>[['name'=>'reach','values'=>[['value'=>120]]],['name'=>'saved','values'=>[['value'=>3]]],['name'=>'shares','values'=>[['value'=>1]]]]]); exit;
 }
-if (preg_match('#/m\\d+/comments$#', $path)) { echo json_encode(['data'=>[]]); exit; }
+if (preg_match('#/m\\d+/comments$#', $path)) {
+  // A deep pull (limit=50) returns a real thread; the old tiny limit would have cut it to 1 comment.
+  $n = (int) ($q['limit'] ?? 0) >= 50 ? 3 : 1;
+  $rows = [];
+  for ($i = 1; $i <= $n; $i++) { $rows[] = ['id'=>"c$i",'text'=>"Komentar $i mantap",'timestamp'=>'2026-12-11T00:00:00+0000','username'=>"user$i"]; }
+  echo json_encode(['data'=>$rows]); exit;
+}
 http_response_code(404); $err('unknown path '.$path);

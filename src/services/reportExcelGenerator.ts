@@ -1,3 +1,4 @@
+import { analyzeSentiment, SENTIMENT_LABELS } from '../lib/sentimentAnalysis';
 import ExcelJS from 'exceljs';
 import type { ComprehensiveMediaReportPackage } from '../lib/mediaReportBuilder';
 
@@ -84,7 +85,7 @@ function applyBadgeColor(cell: ExcelJS.Cell, value: string) {
   } else if (['in review', 'review requested', 'needs revision', 'at risk', 'question', 'csv_only'].includes(lower)) {
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
     cell.font = { bold: true, size: 10, color: { argb: 'FFB45309' }, name: 'Calibri' };
-  } else if (['high', 'urgent', 'overdue', 'off track', 'error', 'needs_action'].includes(lower)) {
+  } else if (['high', 'urgent', 'overdue', 'off track', 'error', 'needs_action', 'negative'].includes(lower)) {
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
     cell.font = { bold: true, size: 10, color: { argb: 'FFDC2626' }, name: 'Calibri' };
   }
@@ -517,11 +518,11 @@ export async function generateMediaReportExcelBlob(pkg: ComprehensiveMediaReport
         safeText(m.author_handle),
         safeText(m.post_title || '-'),
         safeText(m.comment_text),
-        safeText(m.sentiment),
+        SENTIMENT_LABELS[analyzeSentiment(m.comment_text).label],
         fmtDateStr(m.commented_at),
       ]);
       styleDataRow(r, 7, idx % 2 === 1, [1]);
-      applyBadgeColor(r.getCell(6), m.sentiment);
+      applyBadgeColor(r.getCell(6), analyzeSentiment(m.comment_text).label);
     });
 
     mentionSheet.autoFilter = { from: 'A4', to: `G${4 + pkg.mentions.length}` };

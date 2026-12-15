@@ -97,6 +97,7 @@ $check('insights available: error is cleared', [true, null], [array_key_exists('
 // A busy account: media is paged (5 posts over 3 pages here) and every post gets its insights.
 $many = $sync('EAARM_IGUSER_MANY');
 $check('paging: all pages are read', 5, count($many['metrics']));
+$check('comments: a full thread is pulled for sentiment analysis (not just 4)', 3, count($withIns['mentions'] ?? []));
 $check('paging: every post has reach from insights', [120, 120, 120, 120, 120], array_map(static fn($m) => $m['reach'], $many['metrics']));
 $check('paging: summary reports the full count', true, str_contains($many['summary'], 'Synced 5 Instagram posts'));
 
