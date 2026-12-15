@@ -532,6 +532,27 @@ function mfp_social_ig_pick_account(array $pages, string $targetUsername = ''): 
 }
 
 /**
+ * Instagram account IDs a Facebook-Login-for-Business token was granted, read from a debug_token response
+ * (granular_scopes[].target_ids of the instagram_* permissions).
+ *
+ * @return string[]
+ */
+function mfp_social_ig_ids_from_debug_token(array $debug): array {
+    $ids = [];
+    $scopes = $debug['data']['granular_scopes'] ?? [];
+    if (!is_array($scopes)) return [];
+    foreach ($scopes as $gs) {
+        if (!is_array($gs) || strncmp((string) ($gs['scope'] ?? ''), 'instagram', 9) !== 0) continue;
+        foreach ((array) ($gs['target_ids'] ?? []) as $id) {
+            $id = (string) $id;
+            if (preg_match('/^\d{5,25}$/', $id)) $ids[$id] = true;
+        }
+    }
+    // PHP turns numeric-string array keys into ints, so cast back to strings.
+    return array_map('strval', array_keys($ids));
+}
+
+/**
  * Turn any pasted Meta token into a usable Instagram account: the IG Business Account ID is looked up
  * automatically, so the user only has to paste a token.
  * Returns host, token to use, node (path segment for the account), ig_user_id and profile fields.
@@ -592,6 +613,44 @@ function mfp_social_ig_resolve_account(string $token, string $targetUsername = '
         ];
     }
 
+    // Facebook Login for Business: the token is a Facebook *user* token and /me is that user, so the Instagram
+    // account is only listed inside the token's granular scopes. A token may inspect itself with debug_token.
+    $dbgUrl = $fbHost . '/debug_token?input_token=' . rawurlencode($token) . '&access_token=' . rawurlencode($token);
+    [$dSt, $dRes] = mfp_curl('GET', $dbgUrl, []);
+    $granted = $dSt === 200 && is_array($dRes) ? mfp_social_ig_ids_from_debug_token($dRes) : [];
+    $diag = [
+        'halaman_fb=' . (isset($aRes['data']) && is_array($aRes['data']) ? count($aRes['data']) : 'error'),
+        'debug_token=' . ($dSt === 200 ? 'ok' : ('HTTP ' . $dSt . (is_array($dRes) && !empty($dRes['error']['message']) ? ' ' . $dRes['error']['message'] : ''))),
+        'akun_ig_di_token=' . count($granted),
+    ];
+    $grantedAccounts = [];
+    foreach (array_slice($granted, 0, 10) as $gid) {
+        $gUrl = $fbHost . '/' . rawurlencode($gid) . '?fields=' . rawurlencode('id,username,name,followers_count,media_count')
+            . '&access_token=' . rawurlencode($token);
+        [$gSt, $gRes] = mfp_curl('GET', $gUrl, []);
+        if ($gSt === 200 && is_array($gRes) && empty($gRes['error']) && !empty($gRes['username'])) {
+            $grantedAccounts[] = $gRes;
+        } elseif (is_array($gRes) && !empty($gRes['error']['message'])) {
+            $diag[] = 'profil_' . $gid . '=' . $gRes['error']['message'];
+        }
+    }
+    if ($grantedAccounts !== []) {
+        $chosen = $grantedAccounts[0];
+        if ($targetUsername !== '') {
+            foreach ($grantedAccounts as $ga) {
+                if (strcasecmp((string) $ga['username'], ltrim($targetUsername, '@')) === 0) { $chosen = $ga; break; }
+            }
+        }
+        return [
+            'host' => $fbHost,
+            'token' => $token,
+            'node' => (string) $chosen['id'],
+            'ig_user_id' => (string) $chosen['id'],
+            'api' => 'facebook',
+            'profile' => $chosen,
+        ];
+    }
+
     // Instagram-only tokens (Instagram API "Login Terpadu" / Business Login): /me is the Instagram account itself,
     // with no Facebook Page involved. Try the Facebook host first, then the Instagram host.
     // `user_id` exists only on graph.instagram.com; asking for it on the Facebook host is a (#100) error.
@@ -621,12 +680,14 @@ function mfp_social_ig_resolve_account(string $token, string $targetUsername = '
         $apiError = implode(' | ', array_unique($errors));
     }
 
+    $diagText = ' [diagnosa: ' . implode('; ', $diag) . ']';
     if ($apiError !== '') {
-        throw new RuntimeException($apiError . ' — token mungkin salah atau kedaluwarsa. Buat token baru lalu tempel lagi.');
+        throw new RuntimeException($apiError . ' — token mungkin salah atau kedaluwarsa, atau akun IG belum diberi akses. Isi ID akun di bagian Lanjutan atau buat token baru.' . $diagText);
     }
     throw new RuntimeException(
         'Token ini tidak mengarah ke akun Instagram Business/Creator. '
-        . 'Pastikan akun IG berjenis Professional, sudah ditambahkan di app (peran Penguji Instagram), lalu buat token baru lewat "Buat token" di Instagram API.'
+        . 'Pastikan akun IG berjenis Professional dan sudah ditambahkan di app (peran Penguji Instagram). Bila deteksi otomatis tetap gagal, isi ID akun Instagram di bagian Lanjutan.'
+        . $diagText
     );
 }
 

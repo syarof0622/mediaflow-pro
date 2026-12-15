@@ -9,6 +9,19 @@ $isIg = str_starts_with($path, '/ig/');
 $fields = explode(',', preg_replace('/\{.*$/', '', $q['fields'] ?? ''));
 if ($tok === 'BAD') { http_response_code(400); $err('Invalid OAuth access token - Cannot parse access token',190); exit; }
 $acct = ['id'=>'17841405942643766','username'=>'pendidikan_madrasah','name'=>'Pendidikan Madrasah','followers_count'=>4321,'media_count'=>2];
+// EAARM_BIZ = Facebook Login for Business user token: /me is a Facebook *user* (no IG fields), IG account only in debug_token.
+if (preg_match('#/debug_token$#', $path)) {
+  if ($tok === 'EAARM_NOACCESS') { echo json_encode(['data'=>['is_valid'=>true,'granular_scopes'=>[['scope'=>'pages_show_list','target_ids'=>['5']]]]]); exit; }
+  if ($tok === 'EAARM_BIZ') { echo json_encode(['data'=>['is_valid'=>true,'granular_scopes'=>[['scope'=>'pages_show_list','target_ids'=>['5']],['scope'=>'instagram_basic','target_ids'=>['17841405942643766']],['scope'=>'instagram_manage_insights','target_ids'=>['17841405942643766']]]]]); exit; }
+  http_response_code(400); $err('Invalid OAuth access token',190); exit;
+}
+if (in_array($tok, ['EAARM_BIZ','EAARM_NOACCESS'], true) && preg_match('#/me/accounts$#', $path)) { echo json_encode(['data'=>[]]); exit; }
+if (in_array($tok, ['EAARM_BIZ','EAARM_NOACCESS'], true) && preg_match('#/me$#', $path)) {
+  foreach (['followers_count','username','media_count','instagram_business_account'] as $bad) {
+    if (in_array($bad, $fields)) { http_response_code(400); $err("(#100) Tried accessing nonexisting field ($bad)"); exit; }
+  }
+  echo json_encode(['id'=>'u1','name'=>'Some User']); exit;
+}
 // token kinds: EAAR_IGONLY = instagram-only token valid on FB host as /me; EAAG_PAGE = user token with pages; IGAA_ = instagram login host only
 if (preg_match('#/me/accounts$#', $path)) {
   if ($tok === 'EAAG_PAGE') { echo json_encode(['data'=>[['id'=>'9','access_token'=>'PAGETOK','instagram_business_account'=>$acct]]]); exit; }

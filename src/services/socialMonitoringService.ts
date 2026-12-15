@@ -53,7 +53,7 @@ export const SOCIAL_PLATFORM_GUIDES: Record<'youtube' | 'instagram' | 'tiktok' |
       'Salin token (awalan IGAA, EAAR, atau EAAG) dan tempel di bawah — ID akun & @username terdeteksi otomatis, lalu klik Simpan & Sync.',
     ],
     configFields: [
-      { key: 'ig_user_id', label: 'Instagram Business Account ID', placeholder: '17841400000000000', required: false },
+      { key: 'ig_user_id', label: 'ID Akun Instagram (opsional — hanya bila deteksi otomatis gagal)', placeholder: 'Contoh: 17841405942643766 (ada di samping @username di App Dashboard)', required: false },
     ],
     secretFields: [
       { key: 'access_token', label: 'Token Instagram / Meta', placeholder: 'Tempel token dari "Buat token" (IGAA… / EAAR… / EAAG…)', hint: 'Semua jenis token dari tombol "Buat token" didukung. Izin: instagram_business_basic & instagram_business_manage_insights. ID akun tidak perlu diisi.' },
