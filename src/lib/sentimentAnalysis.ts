@@ -14,7 +14,7 @@ export interface SentimentResult {
   negativeHits: string[];
 }
 
-const POSITIVE: Record<string, number> = {
+const POSITIVE_BASE: Record<string, number> = {
   bagus: 1, keren: 1, mantap: 1, mantab: 1, makasih: 1, terimakasih: 1, suka: 1, hebat: 1, sukses: 1, semangat: 1,
   top: 1, jos: 1, juara: 1, inspiratif: 1, bermanfaat: 1, membantu: 1, informatif: 1, lengkap: 1, jelas: 1, rapi: 1,
   baik: 1, alhamdulillah: 1, barakallah: 1, barokallah: 1, masyaallah: 1, mashaallah: 1, aamiin: 1, amin: 1,
@@ -25,7 +25,7 @@ const POSITIVE: Record<string, number> = {
   outstanding: 2, bravo: 2,
 };
 
-const NEGATIVE: Record<string, number> = {
+const NEGATIVE_BASE: Record<string, number> = {
   jelek: 1, buruk: 1, kecewa: 1, lambat: 1, lemot: 1, ribet: 1, susah: 1, sulit: 1, rusak: 1, error: 1,
   eror: 1, gagal: 1, bug: 1, mahal: 1, zonk: 1, payah: 1, bosan: 1, bosen: 1, keluhan: 1, komplain: 1, protes: 1,
   marah: 1, kesal: 1, sebel: 1, bad: 1, slow: 1, broken: 1, fake: 1, useless: 1, hilang: 1, bingung: 1, ngawur: 1,
@@ -36,6 +36,42 @@ const NEGATIVE: Record<string, number> = {
   anjing: 2, brengsek: 2, najis: 2, memalukan: 2, mengerikan: 2,
 };
 
+
+/** Builds { word: weight } entries from a space-separated list. */
+function expand(weight: number, list: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const w of list.split(/\s+/)) if (w) out[w] = weight;
+  return out;
+}
+
+const POSITIVE: Record<string, number> = {
+  ...POSITIVE_BASE,
+  ...expand(1, 'mantul sip asik asyik seru cakep cantik indah elok ganteng apik ciamik luhur terpuji terhormat hormat kagum takjub terkesan terpesona menginspirasi inspirasi memotivasi motivasi termotivasi menyemangati bersemangat antusias optimis optimistis bahagia gembira riang ceria lega tenang nyaman aman damai sejahtera makmur maju berkembang unggul unggulan berprestasi prestasi pemenang menang lulus berhasil tercapai terwujud bermutu berkualitas kualitas kompeten handal andal tangguh tanggap sigap responsif santun sopan bijak bijaksana adil jujur amanah transparan akuntabel kredibel terpercaya dipercaya tepat akurat relevan efektif efisien praktis simpel sederhana gampang lancar mulus jernih lugas ringkas komprehensif mendetail detail bernas edukatif mendidik bermakna bernilai berharga manfaat berguna penting dibutuhkan diperlukan ditunggu menarik memikat mengagumkan membanggakan menakjubkan memukau mempesona menyenangkan menghibur menggembirakan mengharukan menyentuh terharu haru apresiasi mengapresiasi dukung mendukung support dukungan setuju sepakat sependapat benar betul rekomendasi merekomendasikan layak pantas patut ditiru teladan panutan lanjutkan gaspol gaskeun jaya jayalah kompak solid guyub rukun bersatu sinergi kolaborasi kreatif inovatif orisinal unik segar fresh modern kekinian joss jozz markotop gokil dewa sultan subhanallah subhanalloh masyaalloh hamdalah alhamdulilah jazakallah jazakumullah barakallahu barokah karomah mubarak istiqomah istiqamah khusyuk sholeh saleh salih sholihah shalihah ikhlas tawadhu mendoakan doa rahmat rahmah ridho sae becik ayu mantep brilliant superb wonderful beautiful lovely impressive inspiring informative useful valuable congratulations kudos proud happy glad grateful appreciate appreciated thankful recommend enjoy enjoyed delightful clear clean smooth fast quick reliable friendly supportive genius legend'),
+  ...expand(2, 'luar-biasa terbaik memukau istimewa spektakuler fenomenal megah gemilang cemerlang magnificent stunning phenomenal flawless exceptional remarkable'),
+};
+
+const NEGATIVE: Record<string, number> = {
+  ...NEGATIVE_BASE,
+  ...expand(1, 'lelet lamban lola ngelag lag hang ngadat galat crash glitch kendala hambatan gangguan trouble kacau berantakan semrawut amburadul ruwet njlimet rumit membingungkan membosankan monoton hambar garing basi usang ketinggalan kuno jadul mundur merosot menurun anjlok jeblok bobrok bangkrut rugi kerugian merugikan dirugikan mubazir percuma menyesal sesal penyesalan keberatan memberatkan menyulitkan mempersulit dipersulit menyusahkan repot merepotkan cape capek kesel jengkel dongkol geram murka emosi muak jijik ilfeel ilfil menjijikkan memuakkan menyebalkan menjengkelkan mengesalkan tercela curang kecurangan nepotisme kolusi suap gratifikasi korup manipulasi memanipulasi menyesatkan sesat fitnah memfitnah provokasi provokator kebohongan pembohong dusta berdusta palsu gadungan ilegal melanggar pelanggaran keliru kekeliruan kesalahan lebay norak murahan cemen lembek lemah loyo apatis cuek acuh abai mengabaikan diabaikan dicuekin dikacangin ghosting amatir asalasalan seenaknya arogan sombong angkuh congkak kasar biadab bejat zalim dzalim aniaya menindas penindasan bullying perundungan kekerasan ancaman mengancam teror bahaya berbahaya mengkhawatirkan memprihatinkan ironis tragis menyedihkan sedih duka frustrasi frustasi stres stress depresi trauma khawatir cemas resah gelisah panik curiga mencurigakan janggal ganjil absurd konyol sinting idiot dungu bego bloon pekok jancok jancuk asu kampret kampungan sialan sial keparat bajingan setan iblis laknat terkutuk munafik sotoy elek ngelu ripoff sucks stupid ridiculous pathetic horrible disgusting annoying frustrating waste lazy rude unfair corrupt liar lie lies cheat cheating fraud toxic mess chaos crash laggy'),
+  ...expand(2, 'jahat kejam sadis keji bengis licik culas picik rakus serakah tamak zalim fasik'),
+  ...expand(0.5, 'aneh ganjil'),
+};
+
+/** Common stretched/misspelled forms ("kerenn", "alhamdulilah"): letters repeated twice are collapsed on both sides. */
+const dedupe = (w: string) => w.replace(/(.)\1+/g, '$1');
+function buildDedupMap(map: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [w, v] of Object.entries(map)) {
+    const d = dedupe(w);
+    if (d !== w && !(d in map) && !(d in out)) out[d] = v;
+  }
+  return out;
+}
+const POSITIVE_DEDUP = buildDedupMap(POSITIVE);
+const NEGATIVE_DEDUP = buildDedupMap(NEGATIVE);
+const lookup = (map: Record<string, number>, dedupMap: Record<string, number>, t: string): number =>
+  map[t] ?? dedupMap[dedupe(t)] ?? (dedupe(t) in map ? map[dedupe(t)] : 0);
+
 // Multi-word phrases are checked on the raw text first and removed so single words are not counted twice.
 const NEGATIVE_PHRASES = [
   'tidak bisa', 'tak bisa', 'gak bisa', 'ga bisa', 'nggak bisa', 'ngga bisa', 'gabisa', 'belum bisa',
@@ -43,19 +79,51 @@ const NEGATIVE_PHRASES = [
   'tidak sesuai', 'gak sesuai', 'ga sesuai', 'tidak ada respon', 'tidak dibalas', 'gak dibalas', 'ga dibalas',
   'tidak ada kabar', 'kapan beres', 'tidak responsif', 'tidak profesional', 'tidak ramah', 'pelayanan buruk',
   'not working', 'does not work', "doesn't work", 'not good', 'no response',
+  'tidak transparan', 'kurang transparan', 'tidak adil', 'tidak peduli', 'tidak tanggap', 'tidak ada tindak lanjut',
+  'tidak ada kejelasan', 'tidak merata', 'salah sasaran', 'tidak tepat sasaran', 'tidak masuk akal', 'buang waktu',
+  'buang-buang waktu', 'sia-sia', 'sia sia', 'sayang sekali', 'sayangnya', 'tidak berguna', 'tak berguna', 'tidak bermanfaat',
+  'tidak sesuai harapan', 'jauh dari harapan', 'pilih kasih', 'kurang ajar', 'tidak bertanggung jawab', 'lepas tangan',
+  'cuci tangan', 'tidak bisa diakses', 'tidak bisa dibuka', 'tidak bisa login', 'gagal login', 'susah login', 'link mati',
+  'link error', 'error terus', 'lambat respon', 'lambat banget', 'pelayanan lambat', 'ora iso', 'ora apik', 'mboten saged',
+  'force close', 'not responding', 'waste of time', 'rip off', 'poor service', 'bad service', 'tidak ada solusi',
+  'tidak ada jawaban', 'tidak ada balasan', 'tidak dihiraukan', 'tidak digubris', 'tidak digubris', 'tidak akurat',
+  'tidak relevan', 'tidak valid', 'tidak rapi', 'tidak etis', 'kurang bermanfaat', 'kurang jelas', 'kurang tepat',
+  'kurang profesional', 'kurang responsif', 'kurang memuaskan', 'kurang informatif', 'kapan diperbaiki', 'tolong diperbaiki',
+  'mohon diperbaiki', 'harus diperbaiki', 'perlu diperbaiki', 'perlu dibenahi', 'harus dibenahi', 'mohon dibenahi',
 ];
-const POSITIVE_PHRASES = ['luar biasa', 'mantap jiwa', 'terima kasih', 'thank you', 'good job', 'well done', 'barakallah fiik', 'sangat membantu'];
+const POSITIVE_PHRASES = [
+  'luar biasa', 'mantap jiwa', 'terima kasih', 'thank you', 'good job', 'well done', 'barakallah fiik', 'sangat membantu',
+  'semoga berkah', 'semoga sukses', 'semoga lancar', 'semoga bermanfaat', 'semoga istiqomah', 'semoga selalu', 'jazakallah khairan',
+  'jazakumullahu khairan', 'jazakallahu khairan', 'barakallahu fiikum', 'barakallahu fiik', 'matur nuwun', 'hatur nuhun',
+  'makasih banyak', 'terima kasih banyak', 'sukses selalu', 'sukses terus', 'maju terus', 'mantap betul', 'salam hormat',
+  'salam sukses', 'salam literasi', 'sangat bermanfaat', 'sangat informatif', 'sangat bagus', 'sangat menginspirasi',
+  'senang sekali', 'tetap semangat', 'selamat ya', 'selamat atas', 'selamat kepada', 'good luck', 'keep it up', 'great job',
+  'thank you so much', 'thanks a lot', 'sangat puas', 'sangat senang', 'sangat berkesan', 'tepat sasaran', 'sesuai harapan',
+  'pelayanan baik', 'pelayanan ramah', 'pelayanan cepat', 'respon cepat', 'respon baik', 'sangat jelas', 'mudah dipahami',
+  'mudah dimengerti', 'mudah dipakai', 'mudah digunakan', 'mudah diakses', 'terus berkarya', 'teruslah berkarya',
+  'sehat selalu', 'panjang umur', 'barakallah', 'baarakallah',
+];
 
-const NEGATORS = new Set(['tidak', 'tak', 'bukan', 'nggak', 'ngga', 'gak', 'ga', 'belum', 'jangan', 'no', 'not', 'never', 'tanpa',]);
-const INTENSIFIERS = new Set(['banget', 'bgt', 'sekali', 'sangat', 'amat', 'very', 'so', 'really', 'super', 'terlalu']);
+const NEGATORS = new Set([
+  'tidak', 'tak', 'bukan', 'nggak', 'ngga', 'gak', 'ga', 'belum', 'jangan', 'no', 'not', 'never', 'tanpa', 'enggak', 'engga',
+  'ndak', 'nda', 'kagak', 'gk', 'tdk', 'tiada', 'bkn', 'ora', 'mboten', 'boten', 'dont', 'doesnt', 'isnt', 'wasnt', 'cant',
+]);
+const INTENSIFIERS = new Set([
+  'banget', 'bgt', 'bngt', 'sekali', 'sangat', 'amat', 'sungguh', 'benar-benar', 'bener', 'beneran', 'very', 'so', 'really',
+  'super', 'terlalu', 'extremely', 'totally', 'abis', 'abisss', 'parah', 'bangeet',
+]);
 
-const POSITIVE_EMOJI = ['😍', '❤', '👍', '👏', '🔥', '🙏', '😊', '🥰', '💯', '✨', '🤩', '😘', '💪', '🙌', '😁', '😄', '💖', '🤲', '🌟'];
-const NEGATIVE_EMOJI = ['😡', '😠', '👎', '🤬', '😤', '😞', '😒', '🤮', '💩', '😢'];
+const POSITIVE_EMOJI = [
+  '😍', '❤', '👍', '👏', '🔥', '🙏', '😊', '🥰', '💯', '✨', '🤩', '😘', '💪', '🙌', '😁', '😄', '💖', '🤲', '🌟',
+  '😉', '🙂', '☺', '😇', '🤗', '😻', '👌', '🤝', '🎉', '🥳', '🏆', '🌹', '💐', '💕', '💗', '💓', '💝', '🫶', '🤍', '💚',
+  '💙', '🧡', '💛', '✅', '⭐', '🎊', '👑', '🕌', '🥇', '🎓', '📚',
+];
+const NEGATIVE_EMOJI = ['😡', '😠', '👎', '🤬', '😤', '😞', '😒', '🤮', '💩', '😢', '😩', '😫', '😖', '😣', '🙄', '😑', '😔', '😟', '😰', '😱', '💔', '🤦', '👿', '😾', '🖕'];
 
 const QUESTION_START =
-  /^(kapan|dimana|di mana|berapa|gimana|bagaimana|apakah|apa|siapa|kenapa|mengapa|kok|bisa|boleh|ada|where|when|how|what|why|who|can|is|are|do|does)\b/i;
+  /^(kapan|dimana|di mana|berapa|gimana|gmn|bagaimana|apakah|apa|siapa|kenapa|knp|mengapa|kok|bisa|boleh|ada|adakah|bolehkah|bisakah|permisi|numpang tanya|mau tanya|izin bertanya|ijin bertanya|where|when|how|what|why|who|can|is|are|do|does)\b/i;
 const QUESTION_ANY =
-  /\b(minta link|minta info|info(?:rmasi)? (?:dong|lebih|lanjut)|cara (?:daftar|mendaftar|ikut)|link (?:daftar|pendaftaran)|pendaftaran|syarat|jadwal|harga|biaya|kontak|nomor)\b/i;
+  /\b(minta link|minta info|info(?:rmasi)? (?:dong|lebih|lanjut)|cara (?:daftar|mendaftar|ikut)|link (?:daftar|pendaftaran)|pendaftaran|syarat|jadwal|harga|biaya|kontak|nomor|alamat|lokasi|tolong info|mohon info|bisa minta|boleh minta|minta tolong|ada yang tahu|ada yang tau|min\b.*\b(?:dong|ya\?)|kak admin|admin)\b/i;
 
 const SPAM_PATTERNS = [
   /https?:\/\//i, /\bwww\./i, /\b(?:wa\.me|t\.me|bit\.ly|linktr\.ee)\b/i, /\b(?:cek|check|lihat|visit) (?:bio|profil|profile)\b/i,
@@ -112,18 +180,28 @@ export function analyzeSentiment(rawText: string): SentimentResult {
     }
   }
 
-  const tokens = work.split(/[^a-z0-9']+/).filter(Boolean);
-  for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
-    let weight = POSITIVE[t] ? POSITIVE[t] : NEGATIVE[t] ? -NEGATIVE[t] : 0;
-    if (weight === 0) continue;
-    const negated = (i > 0 && NEGATORS.has(tokens[i - 1])) || (i > 1 && NEGATORS.has(tokens[i - 2]));
-    const boosted = (i + 1 < tokens.length && INTENSIFIERS.has(tokens[i + 1])) || (i > 0 && INTENSIFIERS.has(tokens[i - 1]));
-    if (boosted) weight *= 1.5;
-    if (negated) weight = weight > 0 ? -weight : -weight * 0.6; // "tidak bagus" is a full complaint, "tidak jelek" only mildly good
-    sum += weight;
-    if (weight > 0) positiveHits.push(t);
-    else negativeHits.push(t);
+  const isLexicon = (w: string) => lookup(POSITIVE, POSITIVE_DEDUP, w) !== 0 || lookup(NEGATIVE, NEGATIVE_DEDUP, w) !== 0;
+  // Negation, intensifiers and the "negator + word" window never cross punctuation: in "enggak bagus, mengecewakan"
+  // only "bagus" is negated.
+  for (const clause of work.split(/[,.;:!?\n()]+/)) {
+    const tokens = clause.split(/[^a-z0-9']+/).filter(Boolean);
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i];
+      const posW = lookup(POSITIVE, POSITIVE_DEDUP, t);
+      const negW = posW ? 0 : lookup(NEGATIVE, NEGATIVE_DEDUP, t);
+      let weight = posW ? posW : negW ? -negW : 0;
+      if (weight === 0) continue;
+      const negated =
+        (i > 0 && NEGATORS.has(tokens[i - 1])) ||
+        (i > 1 && NEGATORS.has(tokens[i - 2]) && !isLexicon(tokens[i - 1]));
+      const boosted = (i + 1 < tokens.length && INTENSIFIERS.has(tokens[i + 1])) || (i > 0 && INTENSIFIERS.has(tokens[i - 1]));
+      if (boosted) weight *= 1.5;
+      if (negated) weight = weight > 0 ? -weight : -weight * 0.6; // "tidak bagus" is a full complaint, "tidak jelek" only mildly good
+      sum += weight;
+      const shown = negated ? `tidak ${t}` : t;
+      if (weight > 0) positiveHits.push(shown);
+      else negativeHits.push(shown);
+    }
   }
 
   sum += countEmoji(text, POSITIVE_EMOJI) * 0.75;
@@ -157,7 +235,17 @@ export interface SentimentSummary {
   netScore: number;
   topPositive: Array<{ word: string; count: number }>;
   topNegative: Array<{ word: string; count: number }>;
-  byPost: Array<{ title: string; total: number; positive: number; negative: number; net: number }>;
+  byPost: Array<{ title: string; total: number; positive: number; negative: number; net: number; counts: Record<SentimentLabel, number> }>;
+  /** Comments per period (daily when the data spans ≤ 3 weeks, otherwise weekly), oldest first, max 12 periods. */
+  trend: SentimentTrendBucket[];
+  trendUnit: 'day' | 'week';
+}
+
+export interface SentimentTrendBucket {
+  /** ISO date (yyyy-mm-dd) of the first day of the period. */
+  start: string;
+  total: number;
+  counts: Record<SentimentLabel, number>;
 }
 
 export function netScoreLabel(net: number, analyzed: number): string {
@@ -176,23 +264,61 @@ function topWords(map: Map<string, number>, limit: number): Array<{ word: string
     .map(([word, count]) => ({ word, count }));
 }
 
+const DAY_MS = 86_400_000;
+const emptyCounts = (): Record<SentimentLabel, number> => ({ positive: 0, neutral: 0, negative: 0, question: 0, spam: 0 });
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+function buildTrend(
+  dated: Array<{ at: Date; label: SentimentLabel }>,
+): { trend: SentimentTrendBucket[]; trendUnit: 'day' | 'week' } {
+  if (dated.length === 0) return { trend: [], trendUnit: 'day' };
+  const times = dated.map((d) => d.at.getTime());
+  const min = Math.min(...times);
+  const max = Math.max(...times);
+  const unit: 'day' | 'week' = (max - min) / DAY_MS <= 20 ? 'day' : 'week';
+  const startOf = (t: number) => {
+    const d = new Date(t);
+    d.setHours(0, 0, 0, 0);
+    if (unit === 'week') d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // Monday
+    return d;
+  };
+  const step = unit === 'day' ? 1 : 7;
+  const buckets = new Map<string, SentimentTrendBucket>();
+  for (let cur = startOf(min); cur.getTime() <= max; cur = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + step)) {
+    buckets.set(isoDay(cur), { start: isoDay(cur), total: 0, counts: emptyCounts() });
+  }
+  for (const d of dated) {
+    const b = buckets.get(isoDay(startOf(d.at.getTime())));
+    if (!b) continue;
+    b.counts[d.label] += 1;
+    b.total += 1;
+  }
+  return { trend: [...buckets.values()].slice(-12), trendUnit: unit };
+}
+
 export function summarizeSentiment(
-  items: Array<{ comment_text: string; post_title?: string | null }>,
+  items: Array<{ comment_text: string; post_title?: string | null; commented_at?: string | null }>,
 ): SentimentSummary {
   const counts: Record<SentimentLabel, number> = { positive: 0, neutral: 0, negative: 0, question: 0, spam: 0 };
   const pos = new Map<string, number>();
   const neg = new Map<string, number>();
-  const posts = new Map<string, { total: number; positive: number; negative: number }>();
+  const posts = new Map<string, { total: number; positive: number; negative: number; counts: Record<SentimentLabel, number> }>();
+  const dated: Array<{ at: Date; label: SentimentLabel }> = [];
 
   for (const item of items) {
     const r = analyzeSentiment(item.comment_text);
     counts[r.label] += 1;
+    if (item.commented_at) {
+      const at = new Date(item.commented_at);
+      if (!Number.isNaN(at.getTime())) dated.push({ at, label: r.label });
+    }
     if (r.label === 'spam') continue;
     r.positiveHits.forEach((w) => pos.set(w, (pos.get(w) || 0) + 1));
     r.negativeHits.forEach((w) => neg.set(w, (neg.get(w) || 0) + 1));
     const key = (item.post_title || 'Tanpa judul').trim() || 'Tanpa judul';
-    const p = posts.get(key) || { total: 0, positive: 0, negative: 0 };
+    const p = posts.get(key) || { total: 0, positive: 0, negative: 0, counts: emptyCounts() };
     p.total += 1;
+    p.counts[r.label] += 1;
     if (r.label === 'positive') p.positive += 1;
     if (r.label === 'negative') p.negative += 1;
     posts.set(key, p);
@@ -213,5 +339,6 @@ export function summarizeSentiment(
     topPositive: topWords(pos, 6),
     topNegative: topWords(neg, 6),
     byPost,
+    ...buildTrend(dated),
   };
 }

@@ -1,3 +1,4 @@
+import { matchesSearchTerms, parseSearchTerms } from '../lib/mentionSearch';
 import { analyzeSentiment, summarizeSentiment, type SentimentLabel } from '../lib/sentimentAnalysis';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -85,6 +86,7 @@ export function SocialMonitoringPage() {
   const [dateRange, setDateRange] = useState<DateRangeFilter>('all');
   const [formatFilter, setFormatFilter] = useState<string>('all');
   const [sentimentFilter, setSentimentFilter] = useState<string>('all');
+  const [mentionQuery, setMentionQuery] = useState('');
   const [postSearch, setPostSearch] = useState<string>('');
   const [matrixFilter, setMatrixFilter] = useState<'all' | 'stars' | 'awareness' | 'gems' | 'optimize'>('all');
   const [postPage, setPostPage] = useState<number>(1);
@@ -577,15 +579,21 @@ export function SocialMonitoringPage() {
     () => overview.mentions.filter((m) => platformFilter === 'all' || m.platform === platformFilter),
     [overview.mentions, platformFilter],
   );
+  const mentionTerms = useMemo(() => parseSearchTerms(mentionQuery), [mentionQuery]);
+  // Keyword search narrows the data first, so the sentiment diagram and the filter counts describe the search result.
+  const searchedMentions = useMemo(
+    () => (mentionTerms.length === 0 ? platformMentions : platformMentions.filter((m) => matchesSearchTerms(m, mentionTerms))),
+    [platformMentions, mentionTerms],
+  );
   const mentionLabels = useMemo(() => {
     const map = new Map<string, SentimentLabel>();
-    platformMentions.forEach((m) => map.set(m.id, analyzeSentiment(m.comment_text).label));
+    searchedMentions.forEach((m) => map.set(m.id, analyzeSentiment(m.comment_text).label));
     return map;
-  }, [platformMentions]);
-  const sentimentSummary = useMemo(() => summarizeSentiment(platformMentions), [platformMentions]);
+  }, [searchedMentions]);
+  const sentimentSummary = useMemo(() => summarizeSentiment(searchedMentions), [searchedMentions]);
   const filteredMentions = useMemo(
-    () => platformMentions.filter((m) => sentimentFilter === 'all' || mentionLabels.get(m.id) === sentimentFilter),
-    [platformMentions, mentionLabels, sentimentFilter],
+    () => searchedMentions.filter((m) => sentimentFilter === 'all' || mentionLabels.get(m.id) === sentimentFilter),
+    [searchedMentions, mentionLabels, sentimentFilter],
   );
 
   const uniqueFormats = useMemo(() => {
@@ -705,7 +713,7 @@ export function SocialMonitoringPage() {
 
   useEffect(() => {
     setMentionsPage(1);
-  }, [platformFilter, sentimentFilter]);
+  }, [platformFilter, sentimentFilter, mentionQuery]);
 
   const handleSyncAll = useCallback(
     async (platform?: 'youtube' | 'instagram' | 'tiktok' | 'website') => {
@@ -1477,6 +1485,10 @@ export function SocialMonitoringPage() {
               <SocialMentionsTab
                 sentimentFilter={sentimentFilter}
                 onChangeSentiment={setSentimentFilter}
+                searchQuery={mentionQuery}
+                onSearchChange={setMentionQuery}
+                searchTerms={mentionTerms}
+                totalMentionsCount={platformMentions.length}
                 sentimentSummary={sentimentSummary}
                 mentionLabels={mentionLabels}
                 filteredMentionsCount={filteredMentions.length}
