@@ -9,6 +9,16 @@ $isIg = str_starts_with($path, '/ig/');
 $fields = explode(',', preg_replace('/\{.*$/', '', $q['fields'] ?? ''));
 if ($tok === 'BAD') { http_response_code(400); $err('Invalid OAuth access token - Cannot parse access token',190); exit; }
 $acct = ['id'=>'17841405942643766','username'=>'pendidikan_madrasah','name'=>'Pendidikan Madrasah','followers_count'=>4321,'media_count'=>2];
+// EAARM_IGUSER = Instagram-scoped token on the Facebook host: /me is the IG account but rejects followers_count/media_count,
+// debug_token is refused (token user is not an app developer) and there are no Pages.
+if ($tok === 'EAARM_IGUSER') {
+  if (preg_match('#/debug_token$#', $path)) { http_response_code(400); $err('(#100) You must provide an app access token, or a user access token that is an owner or developer of the app'); exit; }
+  if (preg_match('#/me/accounts$#', $path)) { echo json_encode(['data'=>[]]); exit; }
+  if (!$isIg && preg_match('#(/me|/17841405942643766)$#', $path)) {
+    foreach (['followers_count','media_count'] as $bad) { if (in_array($bad, $fields)) { http_response_code(400); $err("(#100) Tried accessing nonexisting field ($bad)"); exit; } }
+    echo json_encode(array_intersect_key($acct, array_flip($fields))); exit;
+  }
+}
 // EAARM_BIZ = Facebook Login for Business user token: /me is a Facebook *user* (no IG fields), IG account only in debug_token.
 if (preg_match('#/debug_token$#', $path)) {
   if ($tok === 'EAARM_NOACCESS') { echo json_encode(['data'=>['is_valid'=>true,'granular_scopes'=>[['scope'=>'pages_show_list','target_ids'=>['5']]]]]); exit; }

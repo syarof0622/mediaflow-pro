@@ -532,6 +532,44 @@ function mfp_social_ig_pick_account(array $pages, string $targetUsername = ''): 
 }
 
 /**
+ * Read an Instagram account profile one field at a time. Different token types expose different fields on the
+ * same node (e.g. some reject followers_count), and Graph fails the whole request when any single field is
+ * rejected, so each field is asked separately and rejected ones are skipped.
+ *
+ * @return array{profile: array<string,mixed>, errors: string[]}
+ */
+function mfp_social_ig_probe_profile(string $host, string $node, string $token): array {
+    $fields = ['id', 'username', 'name', 'followers_count', 'media_count'];
+    $reqs = [];
+    foreach ($fields as $f) {
+        $reqs[$f] = [
+            'url' => $host . '/' . rawurlencode($node) . '?fields=' . $f . '&access_token=' . rawurlencode($token),
+            'timeout' => 8,
+        ];
+    }
+    $results = mfp_curl_multi($reqs);
+    $profile = [];
+    $errors = [];
+    foreach ($fields as $f) {
+        [$st, $res] = $results[$f] ?? [0, null];
+        if ($st === 200 && is_array($res) && empty($res['error'])) {
+            foreach ($fields as $k) {
+                if (array_key_exists($k, $res)) $profile[$k] = $res[$k];
+            }
+        } elseif (is_array($res) && !empty($res['error']['message'])) {
+            $errors[] = (string) $res['error']['message'];
+        }
+    }
+    return ['profile' => $profile, 'errors' => array_values(array_unique($errors))];
+}
+
+/** True when a probed profile is an Instagram professional account (has a username, or an IG-style id). */
+function mfp_social_ig_profile_is_account(array $profile): bool {
+    if (!empty($profile['username'])) return true;
+    return isset($profile['id']) && preg_match('/^1784\d{10,}$/', (string) $profile['id']) === 1;
+}
+
+/**
  * Instagram account IDs a Facebook-Login-for-Business token was granted, read from a debug_token response
  * (granular_scopes[].target_ids of the instagram_* permissions).
  *
@@ -625,13 +663,12 @@ function mfp_social_ig_resolve_account(string $token, string $targetUsername = '
     ];
     $grantedAccounts = [];
     foreach (array_slice($granted, 0, 10) as $gid) {
-        $gUrl = $fbHost . '/' . rawurlencode($gid) . '?fields=' . rawurlencode('id,username,name,followers_count,media_count')
-            . '&access_token=' . rawurlencode($token);
-        [$gSt, $gRes] = mfp_curl('GET', $gUrl, []);
-        if ($gSt === 200 && is_array($gRes) && empty($gRes['error']) && !empty($gRes['username'])) {
-            $grantedAccounts[] = $gRes;
-        } elseif (is_array($gRes) && !empty($gRes['error']['message'])) {
-            $diag[] = 'profil_' . $gid . '=' . $gRes['error']['message'];
+        $gProbe = mfp_social_ig_probe_profile($fbHost, $gid, $token);
+        if (mfp_social_ig_profile_is_account($gProbe['profile'])) {
+            $gProbe['profile']['id'] = (string) ($gProbe['profile']['id'] ?? $gid);
+            $grantedAccounts[] = $gProbe['profile'];
+        } elseif ($gProbe['errors'] !== []) {
+            $diag[] = 'profil_' . $gid . '=' . $gProbe['errors'][0];
         }
     }
     if ($grantedAccounts !== []) {
@@ -653,28 +690,32 @@ function mfp_social_ig_resolve_account(string $token, string $targetUsername = '
 
     // Instagram-only tokens (Instagram API "Login Terpadu" / Business Login): /me is the Instagram account itself,
     // with no Facebook Page involved. Try the Facebook host first, then the Instagram host.
-    // `user_id` exists only on graph.instagram.com; asking for it on the Facebook host is a (#100) error.
+    // Instagram-only token: /me is the Instagram account itself. Probe it field by field on both hosts.
     $errors = [];
     foreach ([
-        ['host' => $fbHost, 'api' => 'facebook', 'fields' => 'id,username,name,followers_count,media_count'],
-        ['host' => 'https://graph.instagram.com/' . MFP_META_GRAPH_VERSION, 'api' => 'instagram_login', 'fields' => 'user_id,username,name,followers_count,media_count'],
+        ['host' => $fbHost, 'api' => 'facebook'],
+        ['host' => 'https://graph.instagram.com/' . MFP_META_GRAPH_VERSION, 'api' => 'instagram_login'],
     ] as $cand) {
-        $meUrl = $cand['host'] . '/me?fields=' . rawurlencode($cand['fields']) . '&access_token=' . rawurlencode($token);
-        [$mSt, $mRes] = mfp_curl('GET', $meUrl, []);
-        if ($mSt === 200 && is_array($mRes) && empty($mRes['error']) && !empty($mRes['username'])) {
-            $igId = (string) ($mRes['user_id'] ?? $mRes['id'] ?? '');
+        $probe = mfp_social_ig_probe_profile($cand['host'], 'me', $token);
+        $prof = $probe['profile'];
+        if (mfp_social_ig_profile_is_account($prof)) {
+            $igId = (string) ($prof['id'] ?? '');
+            if ($cand['api'] === 'instagram_login') {
+                // graph.instagram.com reports the professional account ID as user_id
+                [$uSt, $uRes] = mfp_curl('GET', $cand['host'] . '/me?fields=user_id&access_token=' . rawurlencode($token), []);
+                if ($uSt === 200 && is_array($uRes) && !empty($uRes['user_id'])) $igId = (string) $uRes['user_id'];
+            }
             return [
                 'host' => $cand['host'],
                 'token' => $token,
-                'node' => $cand['api'] === 'instagram_login' ? 'me' : (string) ($mRes['id'] ?? $igId),
+                'node' => $cand['api'] === 'instagram_login' ? 'me' : $igId,
                 'ig_user_id' => $igId,
                 'api' => $cand['api'],
-                'profile' => $mRes,
+                'profile' => $prof,
             ];
         }
-        if (is_array($mRes) && !empty($mRes['error']['message'])) {
-            $errors[] = (string) $mRes['error']['message'];
-        }
+        foreach ($probe['errors'] as $pe) $errors[] = $pe;
+        $diag[] = $cand['api'] . '/me=' . ($prof === [] ? 'ditolak' : 'bukan akun IG (' . implode(',', array_keys($prof)) . ')');
     }
     if ($apiError === '' && $errors !== []) {
         $apiError = implode(' | ', array_unique($errors));
@@ -775,12 +816,10 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
 
     if (!$useDiscovery) {
         if ($pRes === null) {
-            $profileUrl = $host . '/' . rawurlencode($nodeId)
-                . '?fields=username,name,followers_count,media_count&access_token=' . rawurlencode($token);
-            [$pSt, $pRes] = mfp_curl('GET', $profileUrl, []);
-            if ($pSt !== 200 || !is_array($pRes) || !empty($pRes['error'])) {
-                $errMsg = $pRes['error']['message'] ?? 'Gagal terhubung ke Meta Graph API.';
-                throw new RuntimeException((string) $errMsg);
+            $probe = mfp_social_ig_probe_profile($host, $nodeId, $token);
+            $pRes = $probe['profile'];
+            if ($pRes === []) {
+                throw new RuntimeException((string) ($probe['errors'][0] ?? 'Gagal terhubung ke Meta Graph API.'));
             }
         }
 
