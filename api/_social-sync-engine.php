@@ -496,6 +496,11 @@ function mfp_social_extract_ig_username(string $raw): string {
     return ltrim($trimmed, '@');
 }
 
+/** How many posts one sync reads (newest first), how many of them get per-post insights. */
+const MFP_IG_MAX_MEDIA = 200;
+const MFP_IG_MAX_MEDIA_PAGES = 5;
+const MFP_IG_INSIGHT_POSTS = 100;
+
 /** Meta Graph API version used for every Instagram call (older versions expire after about two years). */
 const MFP_META_GRAPH_VERSION = 'v25.0';
 
@@ -739,19 +744,23 @@ function mfp_social_ig_resolve_account(string $token, string $targetUsername = '
  * @param string[] $mediaIds
  * @return array<string, array<string,int>> media id => metric name => value
  */
-function mfp_social_ig_fetch_insights(string $host, string $token, array $mediaIds): array {
+function mfp_social_ig_fetch_insights(string $host, string $token, array $mediaIds, ?string &$lastError = null): array {
     $out = [];
+    $lastError = null;
     $pending = array_values(array_unique(array_filter($mediaIds, fn($m) => $m !== '')));
     foreach (['reach,saved,shares,views', 'reach,saved,shares', 'reach,saved'] as $metricSet) {
         if ($pending === []) break;
-        $reqs = [];
-        foreach ($pending as $mid) {
-            $reqs[$mid] = [
-                'url' => $host . '/' . rawurlencode($mid) . '/insights?metric=' . $metricSet . '&access_token=' . rawurlencode($token),
-                'timeout' => 8,
-            ];
+        $results = [];
+        foreach (array_chunk($pending, 25) as $chunk) {
+            $reqs = [];
+            foreach ($chunk as $mid) {
+                $reqs[$mid] = [
+                    'url' => $host . '/' . rawurlencode($mid) . '/insights?metric=' . $metricSet . '&access_token=' . rawurlencode($token),
+                    'timeout' => 8,
+                ];
+            }
+            $results += mfp_curl_multi($reqs);
         }
-        $results = mfp_curl_multi($reqs);
         $failed = [];
         foreach ($pending as $mid) {
             [$st, $res] = $results[$mid] ?? [0, null];
@@ -763,6 +772,9 @@ function mfp_social_ig_fetch_insights(string $host, string $token, array $mediaI
                 }
             } else {
                 $failed[] = $mid;
+                $lastError = (is_array($res) && !empty($res['error']['message']))
+                    ? (string) $res['error']['message']
+                    : ('HTTP ' . $st . ' tanpa data insights');
             }
         }
         $pending = $failed;
@@ -908,22 +920,39 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
     $displayName = (string) ($pRes['name'] ?? ('@' . $username));
     $followers = (int) ($pRes['followers_count'] ?? $conn['followers_count'] ?? 0);
 
-    $mediaUrl = $host . '/' . rawurlencode($nodeId)
-        . '/media?fields=id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,thumbnail_url,media_url&limit=20&access_token=' . rawurlencode($token);
-    [$mSt, $mRes] = mfp_curl('GET', $mediaUrl, []);
-    if ($mSt !== 200 || !is_array($mRes)) {
-        throw new RuntimeException((string) ($mRes['error']['message'] ?? 'Gagal membaca daftar media Instagram.'));
+    // Page through the account's media (newest first) instead of only the latest 20.
+    $mediaFields = 'id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,thumbnail_url,media_url';
+    $items = [];
+    $after = '';
+    $mediaPages = 0;
+    $syncStartedAt = microtime(true);
+    while ($mediaPages < MFP_IG_MAX_MEDIA_PAGES && count($items) < MFP_IG_MAX_MEDIA) {
+        $mediaUrl = $host . '/' . rawurlencode($nodeId) . '/media?fields=' . $mediaFields . '&limit=50'
+            . ($after !== '' ? '&after=' . rawurlencode($after) : '')
+            . '&access_token=' . rawurlencode($token);
+        [$mSt, $mRes] = mfp_curl('GET', $mediaUrl, []);
+        if ($mSt !== 200 || !is_array($mRes)) {
+            if ($mediaPages === 0) {
+                throw new RuntimeException((string) ($mRes['error']['message'] ?? 'Gagal membaca daftar media Instagram.'));
+            }
+            break; // keep what we already have rather than failing the whole sync
+        }
+        foreach ((is_array($mRes['data'] ?? null) ? $mRes['data'] : []) as $mediaItem) {
+            $items[] = $mediaItem;
+        }
+        $mediaPages++;
+        $after = (string) ($mRes['paging']['cursors']['after'] ?? '');
+        if (empty($mRes['paging']['next']) || $after === '' || (microtime(true) - $syncStartedAt) > 30) break;
     }
 
     $metrics = [];
     $mentions = [];
-    $items = is_array($mRes['data'] ?? null) ? $mRes['data'] : [];
     $insightIds = [];
     $commentReqs = [];
     foreach ($items as $idx => $item) {
         $mid = (string) ($item['id'] ?? '');
         if ($mid === '') continue;
-        if ($idx < 12) {
+        if ($idx < MFP_IG_INSIGHT_POSTS) {
             $insightIds[] = $mid;
         }
         if ($idx < 4 && (int) ($item['comments_count'] ?? 0) > 0) {
@@ -935,7 +964,10 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
         }
     }
 
-    $insightsByMid = mfp_social_ig_fetch_insights($host, $token, $insightIds);
+    $insightFailure = null;
+    $insightsByMid = mfp_social_ig_fetch_insights($host, $token, $insightIds, $insightFailure);
+    // Reach/views need insights permission; say why when none came back instead of silently showing zeros.
+    $insightError = ($insightIds !== [] && $insightsByMid === []) ? mfp_social_substr((string) ($insightFailure ?? 'Meta tidak mengembalikan data insights'), 0, 220) : null;
     $commentResults = !empty($commentReqs) ? mfp_curl_multi($commentReqs) : [];
 
     foreach ($items as $item) {
@@ -1017,13 +1049,14 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
             'handle' => '@' . ltrim($username, '@'),
             'status' => 'connected',
             'followers_count' => $followers,
-            'config' => array_merge($cfg, ['ig_user_id' => $igUserId, 'mode' => 'graph', 'api' => $apiKind]),
+            'config' => array_merge($cfg, ['ig_user_id' => $igUserId, 'mode' => 'graph', 'api' => $apiKind, 'insights_error' => $insightError]),
             'last_synced_at' => gmdate('c'),
             'last_error' => null,
         ],
         'metrics' => $metrics,
         'mentions' => $mentions,
-        'summary' => "Synced " . count($metrics) . " Instagram posts (@" . ltrim($username, '@') . ")",
+        'summary' => "Synced " . count($metrics) . " Instagram posts (@" . ltrim($username, '@') . ")"
+            . ($insightError !== null ? " • reach/views kosong: {$insightError}" : ''),
     ];
 }
 

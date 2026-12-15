@@ -85,6 +85,20 @@ try {
     $check('failure message carries a diagnosis', true, str_contains($e->getMessage(), 'diagnosa') && str_contains($e->getMessage(), 'akun_ig_di_token=0') && str_contains($e->getMessage(), 'Lanjutan'));
 }
 
+// Insights refused by Meta: posts still arrive, and the reason is reported instead of silent zeros.
+$noIns = $sync('EAARM_IGUSER_NOINS');
+$check('no insights permission: posts and likes still synced', [1, 10, 0], [count($noIns['metrics']), $noIns['metrics'][0]['likes'] ?? null, $noIns['metrics'][0]['reach'] ?? null]);
+$check('no insights permission: Meta reason is stored for the UI', true, str_contains((string) ($noIns['connection']['config']['insights_error'] ?? ''), '(#10)'));
+$check('no insights permission: reason shows in the sync summary', true, str_contains($noIns['summary'], 'reach/views kosong'));
+$withIns = $sync('EAARM_IGUSER');
+$check('insights available: error is cleared', [true, null], [array_key_exists('insights_error', $withIns['connection']['config']), $withIns['connection']['config']['insights_error']]);
+
+// A busy account: media is paged (5 posts over 3 pages here) and every post gets its insights.
+$many = $sync('EAARM_IGUSER_MANY');
+$check('paging: all pages are read', 5, count($many['metrics']));
+$check('paging: every post has reach from insights', [120, 120, 120, 120, 120], array_map(static fn($m) => $m['reach'], $many['metrics']));
+$check('paging: summary reports the full count', true, str_contains($many['summary'], 'Synced 5 Instagram posts'));
+
 if ($failures > 0) {
     echo "\n{$failures} Instagram sync test(s) failed.\n";
     exit(1);

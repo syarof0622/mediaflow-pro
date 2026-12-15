@@ -11,7 +11,7 @@ if ($tok === 'BAD') { http_response_code(400); $err('Invalid OAuth access token 
 $acct = ['id'=>'17841405942643766','username'=>'pendidikan_madrasah','name'=>'Pendidikan Madrasah','followers_count'=>4321,'media_count'=>2];
 // EAARM_IGUSER = Instagram-scoped token on the Facebook host: /me is the IG account but rejects followers_count/media_count,
 // debug_token is refused (token user is not an app developer) and there are no Pages.
-if ($tok === 'EAARM_IGUSER') {
+if (str_starts_with($tok, 'EAARM_IGUSER')) {
   if (preg_match('#/debug_token$#', $path)) { http_response_code(400); $err('(#100) You must provide an app access token, or a user access token that is an owner or developer of the app'); exit; }
   if (preg_match('#/me/accounts$#', $path)) { echo json_encode(['data'=>[]]); exit; }
   if (!$isIg && preg_match('#(/me|/17841405942643766)$#', $path)) {
@@ -45,11 +45,23 @@ if (preg_match('#/me$#', $path)) {
   http_response_code(400); $err('Invalid OAuth access token',190); exit;
 }
 if (preg_match('#/17841405942643766$#', $path) && $tok !== 'BAD') { echo json_encode(array_intersect_key($acct, array_flip($fields))); exit; }
-if (preg_match('#/(17841405942643766|me)/media$#', $path)) { echo json_encode(['data'=>[['id'=>'m1','caption'=>'Post','media_type'=>'IMAGE','permalink'=>'https://instagram.com/p/x','timestamp'=>'2026-12-10T00:00:00+0000','like_count'=>10,'comments_count'=>2]]]); exit; }
-if (preg_match('#/m1/insights$#', $path)) {
+if (preg_match('#/(17841405942643766|me)/media$#', $path)) {
+  $mk = fn($id)=>['id'=>$id,'caption'=>"Post $id",'media_type'=>'IMAGE','permalink'=>"https://instagram.com/p/$id",'timestamp'=>'2026-12-10T00:00:00+0000','like_count'=>10,'comments_count'=>2];
+  if (str_contains($tok, 'MANY')) {
+    $after = $q['after'] ?? '';
+    $pages = ['' => [['m1','m2'],'c2'], 'c2' => [['m3','m4'],'c3'], 'c3' => [['m5'],'']];
+    [$ids, $next] = $pages[$after] ?? [[],''];
+    $out = ['data'=>array_map($mk, $ids)];
+    if ($next !== '') $out['paging'] = ['cursors'=>['after'=>$next], 'next'=>'https://graph.example/next'];
+    echo json_encode($out); exit;
+  }
+  echo json_encode(['data'=>[$mk('m1')]]); exit;
+}
+if (preg_match('#/m\\d+/insights$#', $path)) {
+  if (str_contains($tok, 'NOINS')) { http_response_code(403); $err('(#10) Application does not have permission for this action', 10); exit; }
   $m = $q['metric'] ?? '';
   if (str_contains($m,'views')) { http_response_code(400); $err('(#100) views metric not supported for this media'); exit; }
   echo json_encode(['data'=>[['name'=>'reach','values'=>[['value'=>120]]],['name'=>'saved','values'=>[['value'=>3]]],['name'=>'shares','values'=>[['value'=>1]]]]]); exit;
 }
-if (preg_match('#/m1/comments$#', $path)) { echo json_encode(['data'=>[]]); exit; }
+if (preg_match('#/m\\d+/comments$#', $path)) { echo json_encode(['data'=>[]]); exit; }
 http_response_code(404); $err('unknown path '.$path);
