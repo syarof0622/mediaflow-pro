@@ -6,7 +6,8 @@ if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 
-@set_time_limit(180);
+@set_time_limit(900);
+$GLOBALS['MFP_SYNC_BUDGET'] = 300;
 
 require __DIR__ . '/_auth-helper.php';
 require __DIR__ . '/_ai-helper.php';
@@ -199,7 +200,9 @@ foreach (array_keys($workspaceIds) as $workspaceId) {
             if ($plat === 'website') {
                 $effectiveLastTs = $cronLastTs;
             }
-            if (($now - $effectiveLastTs) >= $syncIntervalSec) {
+            // An Instagram backfill that did not fit in one run (comments still pending) is resumed after 5 minutes, not 30.
+            $backfillPending = $plat === 'instagram' && ((int) ($c['config']['comments_pending'] ?? 0) > 0 || empty($c['config']['media_complete'] ?? true));
+            if (($now - $effectiveLastTs) >= ($backfillPending ? min(300, $syncIntervalSec) : $syncIntervalSec)) {
                 $duePlatforms[] = $plat;
             }
         }
@@ -224,6 +227,7 @@ foreach (array_keys($workspaceIds) as $workspaceId) {
                         'instagram' => mfp_social_sync_instagram($conn, $sec, $taskLinks, [
                             'ig_token' => $defaultIgToken,
                             'ig_user_id' => $defaultIgUserId,
+                            'state_file' => $storeDir . '/igstate_' . $workspaceId . '.json',
                         ]),
                         'tiktok' => mfp_social_sync_tiktok($conn, $sec, $taskLinks),
                         'website' => mfp_social_sync_website($conn, $storeDir, $workspaceId, $workspaceId, $siteToken, false),
@@ -245,6 +249,7 @@ foreach (array_keys($workspaceIds) as $workspaceId) {
                         'metrics' => $syncOut['metrics'],
                         'mentions' => $syncOut['mentions'],
                         'reconcile' => $syncOut['reconcile'] ?? null,
+                        'post_persist' => $syncOut['post_persist'] ?? null,
                         'log_entry' => [
                             'platform' => $plat,
                             'status' => 'success',

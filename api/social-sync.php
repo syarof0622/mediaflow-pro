@@ -60,6 +60,24 @@ $dbTablesReady = false;
 $jsonAdminHeaders = $hasAdminDb ? array_merge($adminHeaders, ['Content-Type: application/json']) : [];
 $prefetchedOverviewState = null;
 
+/**
+ * Posts and comments for the overview. Served from a local cache; Supabase only answers "what changed since" (see
+ * mfp_social_cached_rows), so opening the page repeatedly does not re-download every comment each time.
+ *
+ * @return array{0: array<int,array<string,mixed>>, 1: array<int,array<string,mixed>>}
+ */
+$loadCachedLists = static function () use ($hasAdminDb, $supabaseBase, $adminHeaders, $workspaceId, $storeDir, $safeWsKey): array {
+    if (!$hasAdminDb) return [[], []];
+    $snap = $storeDir . '/data_' . $safeWsKey . '.json';
+    $metrics = mfp_social_cached_rows(mfp_social_cache_path($snap, 'metrics'), 'social_post_metrics',
+        'id,campaign_id,task_id,platform,post_url,title,format,published_at,views,reach,likes,comments,shares,saves,clicks,engagement_rate,source',
+        $workspaceId, 'published_at.desc.nullslast', ['synced_at', 'updated_at', 'created_at'], $adminHeaders, $supabaseBase, null, 21600, 45, 1000, 20000);
+    $mentions = mfp_social_cached_rows(mfp_social_cache_path($snap, 'mentions'), 'social_mentions',
+        'id,platform,author_handle,post_title,post_url,comment_text,sentiment,linked_task_id,commented_at',
+        $workspaceId, 'commented_at.desc', ['created_at'], $adminHeaders, $supabaseBase, null, 21600, 45, 1000, 50000);
+    return [$metrics, $mentions];
+};
+
 if ($supabaseBase !== '' && ($roleHeaders !== [] || $hasAdminDb)) {
     $initRequests = [];
     if ($roleHeaders !== []) {
@@ -87,16 +105,6 @@ if ($supabaseBase !== '' && ($roleHeaders !== [] || $hasAdminDb)) {
             $wsEsc = rawurlencode($workspaceId);
             $initRequests['conns'] = [
                 'url' => $supabaseBase . '/rest/v1/social_connections?select=id,workspace_id,platform,display_name,handle,status,followers_count,config,last_synced_at,last_error,created_at,updated_at&workspace_id=eq.' . $wsEsc . '&order=platform.asc',
-                'headers' => $adminHeaders,
-                'timeout' => 10,
-            ];
-            $initRequests['metrics'] = [
-                'url' => $supabaseBase . '/rest/v1/social_post_metrics?select=id,campaign_id,task_id,platform,post_url,title,format,published_at,views,reach,likes,comments,shares,saves,clicks,engagement_rate,source&workspace_id=eq.' . $wsEsc . '&order=published_at.desc.nullslast&limit=1000',
-                'headers' => $adminHeaders,
-                'timeout' => 12,
-            ];
-            $initRequests['mentions'] = [
-                'url' => $supabaseBase . '/rest/v1/social_mentions?select=id,platform,author_handle,post_title,post_url,comment_text,sentiment,linked_task_id,commented_at&workspace_id=eq.' . $wsEsc . '&order=commented_at.desc&limit=500',
                 'headers' => $adminHeaders,
                 'timeout' => 10,
             ];
@@ -136,15 +144,15 @@ if ($supabaseBase !== '' && ($roleHeaders !== [] || $hasAdminDb)) {
         if ($hasAdminDb) {
             if ($action === 'overview') {
                 [$cSt, $conns] = $initBatch['conns'] ?? [0, null];
-                [$mSt, $metrics] = $initBatch['metrics'] ?? [0, null];
-                [$nSt, $mentions] = $initBatch['mentions'] ?? [0, null];
-                [$lSt, $logs] = $initBatch['logs'] ?? [0, null];
+                                                [$lSt, $logs] = $initBatch['logs'] ?? [0, null];
                 $dbTablesReady = ($cSt === 200);
                 if ($dbTablesReady) {
+                    // Posts and comments come from a local cache + a tiny "what changed" query (Supabase egress guard).
+                    [$metrics, $mentions] = $loadCachedLists();
                     $prefetchedOverviewState = [
                         'connections' => is_array($conns) ? $conns : [],
-                        'metrics' => ($mSt === 200 && is_array($metrics)) ? $metrics : [],
-                        'mentions' => ($nSt === 200 && is_array($mentions)) ? $mentions : [],
+                        'metrics' => $metrics,
+                        'mentions' => $mentions,
                         'logs' => ($lSt === 200 && is_array($logs)) ? $logs : [],
                     ];
                 }
@@ -188,19 +196,9 @@ $loadState = static function () use ($dbTablesReady, $hasAdminDb, $supabaseBase,
     }
     if ($dbTablesReady && $hasAdminDb) {
         $wsEsc = rawurlencode($workspaceId);
-        $batch = mfp_curl_multi([
+        $batchReqs = [
             'conns' => [
                 'url' => $supabaseBase . '/rest/v1/social_connections?select=id,workspace_id,platform,display_name,handle,status,followers_count,config,last_synced_at,last_error,created_at,updated_at&workspace_id=eq.' . $wsEsc . '&order=platform.asc',
-                'headers' => $adminHeaders,
-                'timeout' => 10,
-            ],
-            'metrics' => [
-                'url' => $supabaseBase . '/rest/v1/social_post_metrics?select=id,campaign_id,task_id,platform,post_url,title,format,published_at,views,reach,likes,comments,shares,saves,clicks,engagement_rate,source&workspace_id=eq.' . $wsEsc . '&order=published_at.desc.nullslast&limit=1000',
-                'headers' => $adminHeaders,
-                'timeout' => 12,
-            ],
-            'mentions' => [
-                'url' => $supabaseBase . '/rest/v1/social_mentions?select=id,platform,author_handle,post_title,post_url,comment_text,sentiment,linked_task_id,commented_at&workspace_id=eq.' . $wsEsc . '&order=commented_at.desc&limit=500',
                 'headers' => $adminHeaders,
                 'timeout' => 10,
             ],
@@ -209,17 +207,17 @@ $loadState = static function () use ($dbTablesReady, $hasAdminDb, $supabaseBase,
                 'headers' => $adminHeaders,
                 'timeout' => 10,
             ],
-        ]);
+        ];
+        $batch = mfp_curl_multi($batchReqs);
 
         [$cSt, $conns] = $batch['conns'] ?? [0, null];
-        [$mSt, $metrics] = $batch['metrics'] ?? [0, null];
-        [$nSt, $mentions] = $batch['mentions'] ?? [0, null];
-        [$lSt, $logs] = $batch['logs'] ?? [0, null];
+                        [$lSt, $logs] = $batch['logs'] ?? [0, null];
+        [$metrics, $mentions] = $loadCachedLists();
 
         return $normalizeStatePlatforms([
             'connections' => ($cSt === 200 && is_array($conns)) ? $conns : [],
-            'metrics' => ($mSt === 200 && is_array($metrics)) ? $metrics : [],
-            'mentions' => ($nSt === 200 && is_array($mentions)) ? $mentions : [],
+            'metrics' => $metrics,
+            'mentions' => $mentions,
             'logs' => ($lSt === 200 && is_array($logs)) ? $logs : [],
         ]);
     }
@@ -696,7 +694,8 @@ if ($action === 'test_connection' || $action === 'sync_platform' || $action === 
         }
 
         try {
-            @set_time_limit(60);
+            @set_time_limit(115);
+            $GLOBALS['MFP_SYNC_BUDGET'] = 75; // fastcgi_read_timeout is 120 s; unfinished comments continue on the next sync
             $isTestOnly = ($action === 'test_connection');
             $taskLinks = in_array($plat, ['youtube', 'instagram', 'tiktok'], true) ? $sharedTaskLinks : [];
             $syncOut = match ($plat) {
@@ -704,6 +703,7 @@ if ($action === 'test_connection' || $action === 'sync_platform' || $action === 
                 'instagram' => mfp_social_sync_instagram($conn, $sec, $taskLinks, [
                     'ig_token' => $defaultIgToken,
                     'ig_user_id' => $defaultIgUserId,
+                    'state_file' => $storeDir . '/igstate_' . $safeWsKey . '.json',
                 ]),
                 'tiktok' => mfp_social_sync_tiktok($conn, $sec, $taskLinks),
                 'website' => mfp_social_sync_website($conn, $storeDir, $safeWsKey, $workspaceId, $siteToken, $isTestOnly),
@@ -719,6 +719,7 @@ if ($action === 'test_connection' || $action === 'sync_platform' || $action === 
                     'metrics' => $syncOut['metrics'],
                     'mentions' => $syncOut['mentions'],
                     'reconcile' => $syncOut['reconcile'] ?? null,
+                    'post_persist' => $syncOut['post_persist'] ?? null,
                     'log_entry' => [
                         'platform' => $plat,
                         'status' => 'success',
@@ -825,6 +826,7 @@ if ($action === 'import_csv') {
     }
 
     $persistMetrics($metrics);
+    @unlink(mfp_social_cache_path($snapshotFile, 'metrics')); // CSV rows may overwrite existing rows: re-read once
     // A CSV row for a post the API already tracks is the same post: keep the API row, drop the CSV copy.
     $apiDup = mfp_social_reconcile_posts([
         'platform' => $platform,
@@ -880,6 +882,7 @@ if ($action === 'link_mention_task') {
     if ($dbTablesReady && $hasAdminDb) {
         mfp_curl('PATCH', $supabaseBase . '/rest/v1/social_mentions?id=eq.' . rawurlencode($mentionId) . '&workspace_id=eq.' . rawurlencode($workspaceId), $jsonAdminHeaders, json_encode(['linked_task_id' => $taskId]));
     }
+    mfp_social_cache_patch_row(mfp_social_cache_path($snapshotFile, 'mentions'), $mentionId, ['linked_task_id' => $taskId]);
     $snap = $readJsonFile($snapshotFile, ['connections' => [], 'metrics' => [], 'mentions' => [], 'logs' => []]);
     foreach ($snap['mentions'] as $i => $m) {
         if (($m['id'] ?? '') === $mentionId || ($m['external_comment_id'] ?? '') === $mentionId) {
