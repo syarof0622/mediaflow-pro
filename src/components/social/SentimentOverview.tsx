@@ -296,7 +296,6 @@ function Trend({ summary, onFilter }: { summary: SentimentSummary; onFilter: (id
           ))}
         </div>
       </div>
-      <p className="mt-2 text-[10.5px] text-[#667085]">Arahkan kursor (atau ketuk) kolom untuk rincian; ketuk warna pada kolom terpilih untuk memfilter komentar.</p>
     </div>
   );
 }
@@ -388,10 +387,7 @@ export function SentimentOverview({ summary, activeFilter, onFilter, onKeyword }
   const toggle = (k: SentimentLabel) => onFilter(activeFilter === k ? 'all' : k);
   return (
     <div className="space-y-3">
-      <div>
-        <div className="text-[11px] font-semibold uppercase tracking-wide text-[#667085]">Analisis sentimen</div>
-        <p className="text-[11.5px] text-[#667085]">Klik kartu, warna atau legenda untuk memfilter; klik kata kunci untuk mencari komentarnya.</p>
-      </div>
+      <div className="text-[11px] font-semibold uppercase tracking-wide text-[#667085]">Analisis sentimen</div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile
@@ -444,7 +440,7 @@ export function SentimentOverview({ summary, activeFilter, onFilter, onKeyword }
       </div>
 
       <div className="grid items-start gap-3 lg:grid-cols-2">
-        <Card title="Kata kunci pendorong sentimen" hint="Kata yang paling sering memicu skor positif / negatif">
+        <Card title="Kata kunci pendorong sentimen">
           <div className="grid gap-5 sm:grid-cols-2">
             <div>
               <span className={`mb-3 inline-block rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${POS_PILL}`}>Positif</span>
@@ -456,14 +452,11 @@ export function SentimentOverview({ summary, activeFilter, onFilter, onKeyword }
             </div>
           </div>
         </Card>
-        <Card title="Sentimen per konten" hint="Konten paling banyak dikomentari">
+        <Card title="Sentimen per konten">
           <ByPost summary={summary} onFilter={onFilter} />
         </Card>
       </div>
 
-      <p className="text-[10.5px] text-[#667085]">
-        Dihitung otomatis dari kamus kata Indonesia &amp; Inggris (negasi, emoji, deteksi spam). Sarkasme belum terbaca — cek komentar bertanda Negatif secara manual.
-      </p>
     </div>
   );
 }

@@ -100,6 +100,15 @@ export interface SocialMonitoringOverview {
   metrics: SocialPostMetric[];
   mentions: SocialMention[];
   logs: SocialSyncLog[];
+  /** Days of history `metrics` / `mentions` cover (0 or missing = everything). The server trims older rows. */
+  period_days?: number;
+  /** Rows stored in total (before the period was applied), so counters stay true when older rows are not sent. */
+  totals?: {
+    metrics: number;
+    mentions: number;
+    metrics_by_platform: Record<string, number>;
+    mentions_by_platform: Record<string, number>;
+  };
 }
 
 export interface CsvImportRow {

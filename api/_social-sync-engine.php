@@ -22,9 +22,19 @@ function mfp_social_read_json(string $path, array $default = []): array {
     return is_array($parsed) ? $parsed : $default;
 }
 
+/**
+ * JSON for storage and Supabase bodies. A single broken character (or NaN) in one comment must not make the whole
+ * batch fail: json_encode() would return false, the sync would abort and the local cache would never be written
+ * (so every page view re-downloaded everything from Supabase).
+ */
+function mfp_social_json(mixed $data, int $flags = 0): string {
+    $encoded = json_encode($data, $flags | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR);
+    return is_string($encoded) ? $encoded : '[]';
+}
+
 function mfp_social_write_json(string $path, array $data): void {
     $tmp = $path . '.tmp.' . bin2hex(random_bytes(4));
-    $encoded = json_encode($data, JSON_UNESCAPED_SLASHES);
+    $encoded = mfp_social_json($data, JSON_UNESCAPED_SLASHES);
     if ($encoded !== false && @file_put_contents($tmp, $encoded) !== false) {
         @chmod($tmp, 0640);
         @rename($tmp, $path);
@@ -281,7 +291,10 @@ function mfp_social_extract_yt_id(string $url): ?string {
 }
 
 function mfp_social_substr(string $str, int $start, int $len): string {
-    return function_exists('mb_substr') ? mb_substr($str, $start, $len) : substr($str, $start, $len);
+    if (function_exists('mb_substr')) return mb_substr($str, $start, $len);
+    // No mbstring: cut on character boundaries (a byte cut would split an emoji and break JSON encoding).
+    $chars = preg_split('//u', $str, -1, PREG_SPLIT_NO_EMPTY);
+    return is_array($chars) ? implode('', array_slice($chars, $start, $len)) : substr($str, $start, $len);
 }
 
 function mfp_social_fetch_task_links(bool $hasAdminDb, string $supabaseBase, array $adminHeaders, string $workspaceId): array {
@@ -1587,7 +1600,7 @@ function mfp_social_sync_tiktok(array $conn, array $sec, array $taskLinks): arra
     [$vSt, $vRes] = mfp_curl('POST', 'https://open.tiktokapis.com/v2/video/list/?fields=id,title,video_description,share_url,create_time,cover_image_url,view_count,like_count,comment_count,share_count', [
         'Authorization: Bearer ' . $token,
         'Content-Type: application/json',
-    ], json_encode(['max_count' => 20]));
+    ], mfp_social_json(['max_count' => 20]));
 
     $linkByUrl = [];
     foreach ($taskLinks as $tl) {
@@ -1815,7 +1828,7 @@ function mfp_social_persist_bundle(array $opts): array {
             $dbConn['platform'] = mfp_social_to_db_platform((string) ($conn['platform'] ?? ''));
             $dbConn['updated_at'] = gmdate('c');
             $headers = array_merge($jsonAdminHeaders, ['Prefer: resolution=merge-duplicates,return=minimal']);
-            [$dbSt, $dbRes] = mfp_curl('POST', $supabaseBase . '/rest/v1/social_connections?on_conflict=workspace_id,platform', $headers, json_encode($dbConn));
+            [$dbSt, $dbRes] = mfp_curl('POST', $supabaseBase . '/rest/v1/social_connections?on_conflict=workspace_id,platform', $headers, mfp_social_json($dbConn));
             if ($dbSt >= 400) {
                 $dbMsg = is_array($dbRes) ? ($dbRes['message'] ?? json_encode($dbRes)) : 'HTTP ' . $dbSt;
                 throw new RuntimeException('Gagal menyimpan koneksi ke Supabase: ' . $dbMsg);
@@ -1874,7 +1887,7 @@ function mfp_social_persist_bundle(array $opts): array {
         if ($dbReady && !empty($changedDbRows) && $supabaseBase !== '' && !empty($jsonAdminHeaders)) {
             $headers = array_merge($jsonAdminHeaders, ['Prefer: resolution=merge-duplicates,return=minimal']);
             foreach (array_chunk($changedDbRows, 100) as $batch) {
-                [$dbSt, $dbRes] = mfp_curl('POST', $supabaseBase . '/rest/v1/social_post_metrics?on_conflict=workspace_id,platform,external_post_id', $headers, json_encode($batch));
+                [$dbSt, $dbRes] = mfp_curl('POST', $supabaseBase . '/rest/v1/social_post_metrics?on_conflict=workspace_id,platform,external_post_id', $headers, mfp_social_json($batch));
                 if ($dbSt >= 400) {
                     $dbMsg = is_array($dbRes) ? ($dbRes['message'] ?? json_encode($dbRes)) : 'HTTP ' . $dbSt;
                     throw new RuntimeException('Gagal menyimpan metrik ke Supabase: ' . $dbMsg);
@@ -1911,7 +1924,7 @@ function mfp_social_persist_bundle(array $opts): array {
         if ($dbReady && !empty($newDbMentions) && $supabaseBase !== '' && !empty($jsonAdminHeaders)) {
             $headers = array_merge($jsonAdminHeaders, ['Prefer: resolution=merge-duplicates,return=minimal']);
             foreach (array_chunk($newDbMentions, 200) as $mBatch) {
-                [$mSt, $mRes] = mfp_curl('POST', $supabaseBase . '/rest/v1/social_mentions?on_conflict=workspace_id,platform,external_comment_id', $headers, json_encode($mBatch));
+                [$mSt, $mRes] = mfp_curl('POST', $supabaseBase . '/rest/v1/social_mentions?on_conflict=workspace_id,platform,external_comment_id', $headers, mfp_social_json($mBatch));
                 if ($mSt >= 400) {
                     $mMsg = is_array($mRes) ? ($mRes['message'] ?? json_encode($mRes)) : 'HTTP ' . $mSt;
                     throw new RuntimeException('Gagal menyimpan komentar ke Supabase: ' . $mMsg);
@@ -1923,14 +1936,31 @@ function mfp_social_persist_bundle(array $opts): array {
 
     $reconcileOpt = is_array($opts['reconcile'] ?? null) ? $opts['reconcile'] : null;
     if ($reconcileOpt !== null) {
-        mfp_social_write_json($snapshotFile, $snap); // reconcile re-reads the snapshot
-        $rec = mfp_social_reconcile_posts($reconcileOpt + [
-            'db_ready' => $dbReady, 'supabase_base' => $supabaseBase, 'json_admin_headers' => $jsonAdminHeaders,
-            'workspace_id' => $workspaceId, 'snapshot_file' => $snapshotFile,
-        ]);
-        $snap = mfp_social_read_json($snapshotFile, ['connections' => [], 'metrics' => [], 'mentions' => [], 'logs' => []]);
-        if ($rec['note'] !== '' && $logEntry !== null) {
-            $logEntry['summary'] = (string) ($logEntry['summary'] ?? '') . ' • rapikan data: ' . $rec['note'];
+        // Reconcile reads the stored posts back from Supabase (~100-200 KB). Run it when the list of posts the
+        // platform returns changed (new / deleted post) or at most every 6 hours; a backfill that syncs every few
+        // minutes would otherwise download them every time.
+        $stampFile = dirname($snapshotFile) . '/reconcile_' . basename($snapshotFile);
+        $recPlatform = (string) ($reconcileOpt['platform'] ?? '');
+        $keep = array_map('strval', (array) ($reconcileOpt['keep_ids'] ?? []));
+        sort($keep);
+        $sig = md5(implode(',', $keep));
+        $stamp = mfp_social_read_json($stampFile, []);
+        $last = is_array($stamp[$recPlatform] ?? null) ? $stamp[$recPlatform] : [];
+        $recentSame = (($last['sig'] ?? '') === $sig) && (time() - (int) ($last['at'] ?? 0)) < 21600;
+        if (!$recentSame) {
+            mfp_social_write_json($snapshotFile, $snap); // reconcile re-reads the snapshot
+            $rec = mfp_social_reconcile_posts($reconcileOpt + [
+                'db_ready' => $dbReady, 'supabase_base' => $supabaseBase, 'json_admin_headers' => $jsonAdminHeaders,
+                'workspace_id' => $workspaceId, 'snapshot_file' => $snapshotFile,
+            ]);
+            $snap = mfp_social_read_json($snapshotFile, ['connections' => [], 'metrics' => [], 'mentions' => [], 'logs' => []]);
+            if ($rec['note'] !== '' && $logEntry !== null) {
+                $logEntry['summary'] = (string) ($logEntry['summary'] ?? '') . ' • rapikan data: ' . $rec['note'];
+            }
+            if (empty($rec['skipped']) && $recPlatform !== '') {
+                $stamp[$recPlatform] = ['sig' => $sig, 'at' => time()];
+                mfp_social_write_json($stampFile, $stamp);
+            }
         }
         $dbRowsSent += 0;
     }
@@ -1947,7 +1977,7 @@ function mfp_social_persist_bundle(array $opts): array {
             $dbEntry = $logEntry;
             $dbEntry['platform'] = mfp_social_to_db_platform((string) ($logEntry['platform'] ?? ''));
             $headers = array_merge($jsonAdminHeaders, ['Prefer: return=minimal']);
-            mfp_curl('POST', $supabaseBase . '/rest/v1/social_sync_logs', $headers, json_encode($dbEntry));
+            mfp_curl('POST', $supabaseBase . '/rest/v1/social_sync_logs', $headers, mfp_social_json($dbEntry));
         }
     }
 
