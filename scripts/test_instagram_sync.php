@@ -48,14 +48,17 @@ foreach ([
     'Instagram-only token (EAAR…, no Facebook Page)' => ['EAAR_IGONLY', 'facebook'],
     'Facebook user token with a linked Page (EAAG…)' => ['EAAG_PAGE', 'facebook'],
     'Facebook Login for Business token (EAARM…, /me is a Facebook user)' => ['EAARM_BIZ', 'facebook'],
+    'Instagram-scoped token (EAARM…, followers_count rejected, debug_token refused)' => ['EAARM_IGUSER', 'facebook', 0],
     'Instagram Login token (IGAA…)' => ['IGAA_abcdefghijklmnopqrstuvwxyz0123', 'instagram_login'],
-] as $label => [$token, $api]) {
+] as $label => $spec) {
+    [$token, $api] = $spec;
+    $expectedFollowers = $spec[2] ?? 4321;
     $out = $sync($token);
     $conn = $out['connection'];
     $check("{$label}: account found from the token alone", '@pendidikan_madrasah', $conn['handle']);
     $check("{$label}: IG Business Account ID discovered", '17841405942643766', $conn['config']['ig_user_id']);
     $check("{$label}: API route remembered", $api, $conn['config']['api']);
-    $check("{$label}: followers read", 4321, $conn['followers_count']);
+    $check("{$label}: followers read when the token exposes them", $expectedFollowers, $conn['followers_count']);
     $m = $out['metrics'][0] ?? [];
     $check("{$label}: insights arrive even when 'views' is rejected", [120, 3, 1, 10], [$m['reach'] ?? null, $m['saves'] ?? null, $m['shares'] ?? null, $m['likes'] ?? null]);
     $again = $sync($token, $conn['config'], $conn['handle']);
