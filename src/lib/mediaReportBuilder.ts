@@ -1,5 +1,5 @@
 import type { ChatProfileSummary } from './chatDisplayHelpers';
-import { analyzeSentiment } from './sentimentAnalysis';
+import { analyzeSentiment, summarizeSentiment, type SentimentResult, type SentimentSummary } from './sentimentAnalysis';
 import { extractNameFromProfile } from './chatDisplayHelpers';
 import type { Project, Task } from '../types';
 import type {
@@ -194,6 +194,27 @@ export interface ComprehensiveMediaReportPackage {
   tasks: ReportTaskRow[];
   socialPosts: ReportSocialPostRow[];
   mentions: SocialMention[];
+  /** Same analysis as the Audience & Mentions panel: distribution, net score, keywords, per post, trend. */
+  sentimentAnalysis: SentimentSummary;
+  /** Per mention, same order as `mentions`: label, score and the words that drove it. */
+  mentionAnalysis: SentimentResult[];
+  /** How much of each connected account is stored (posts, comments) and whether a sync is still catching up. */
+  syncCoverage: ReportSyncCoverageRow[];
+}
+
+export interface ReportSyncCoverageRow {
+  platform: SocialPlatform;
+  label: string;
+  /** Posts stored in MediaFlow (all time, not only this period). */
+  postsStored: number;
+  /** Posts the account reports having, when the platform tells us. */
+  postsOnAccount: number | null;
+  /** Comments and replies stored (all time). */
+  commentsStored: number;
+  /** Posts whose comments are still being read in the background. */
+  commentsPending: number;
+  complete: boolean;
+  lastSyncedAt: string | null;
 }
 
 export const DEFAULT_REPORT_SECTIONS: ReportIncludeSections = {
@@ -603,7 +624,26 @@ export function buildComprehensiveMediaReport(params: {
     if (!isDateWithinWindow(m.commented_at, startMs, endMs)) return false;
     return true;
   });
-  const sentimentLabels = filteredMentions.map((m) => analyzeSentiment(m.comment_text).label);
+  const mentionAnalysis = filteredMentions.map((m) => analyzeSentiment(m.comment_text));
+  const sentimentLabels = mentionAnalysis.map((r) => r.label);
+  const sentimentAnalysis = summarizeSentiment(filteredMentions);
+  const syncCoverage: ReportSyncCoverageRow[] = rawConnections
+    .filter((c) => channelMatchesPlatform(options.channel, c.platform))
+    .map((c) => {
+      const onAccount = Number(c.config?.media_count);
+      const pending = Number(c.config?.comments_pending) || 0;
+      const stored = rawMetrics.filter((m) => m.platform === c.platform).length;
+      return {
+        platform: c.platform,
+        label: PLATFORM_LABELS[c.platform] || c.platform,
+        postsStored: stored,
+        postsOnAccount: Number.isFinite(onAccount) && onAccount > 0 ? onAccount : null,
+        commentsStored: rawMentions.filter((m) => m.platform === c.platform).length,
+        commentsPending: pending,
+        complete: pending === 0 && c.config?.media_complete !== false,
+        lastSyncedAt: c.last_synced_at || null,
+      };
+    });
 
   let totalReach = 0;
   let totalViews = 0;
@@ -823,5 +863,8 @@ export function buildComprehensiveMediaReport(params: {
     tasks: taskRows,
     socialPosts,
     mentions: filteredMentions,
+    sentimentAnalysis,
+    mentionAnalysis,
+    syncCoverage,
   };
 }

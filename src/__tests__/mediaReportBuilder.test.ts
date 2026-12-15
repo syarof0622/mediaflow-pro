@@ -4,7 +4,9 @@ import {
   buildDirectoryMap,
   filterTasksByReportOptions,
 } from '../lib/mediaReportBuilder';
+import ExcelJS from 'exceljs';
 import { generateMediaReportExcelBlob } from '../services/reportExcelGenerator';
+import { generateMediaReportPdfBlob } from '../services/reportPdfGenerator';
 import type { Project, Task } from '../types';
 import type { SocialMonitoringOverview } from '../types/socialMonitoring';
 
@@ -202,5 +204,64 @@ describe('mediaReportBuilder', () => {
     expect(bytes[0]).toBe(0x50); // 'P'
     expect(bytes[1]).toBe(0x4b); // 'K'
     expect(bytes.length).toBeGreaterThan(2000);
+  });
+
+  describe('sentiment analysis & coverage in the report', () => {
+    const rich: SocialMonitoringOverview = {
+      ...sampleSocial,
+      connections: [
+        { ...sampleSocial.connections[0], config: { media_count: 250, comments_pending: 3, media_complete: true }, last_synced_at: '2026-12-12T01:00:00.000Z' },
+      ],
+      mentions: [
+        { id: 'a', platform: 'instagram', author_handle: '@a', post_title: 'IG Reels Teaser', comment_text: 'Mantul banget kontennya, sukses selalu', sentiment: 'positive', commented_at: '2026-12-10T09:00:00.000Z' },
+        { id: 'b', platform: 'instagram', author_handle: '@b', post_title: 'IG Reels Teaser', comment_text: 'Mengecewakan, kurang bagus', sentiment: 'positive', commented_at: '2026-12-11T09:00:00.000Z' },
+        { id: 'c', platform: 'instagram', author_handle: '@c', post_title: 'IG Reels Teaser', comment_text: 'Harga berapa kak?', sentiment: 'question', commented_at: '2026-12-11T10:00:00.000Z' },
+        { id: 'd', platform: 'instagram', author_handle: '@d', post_title: 'Carousel', comment_text: 'Keren, bagus infonya', sentiment: 'positive', commented_at: '2026-12-12T10:00:00.000Z' },
+      ],
+    };
+    const build = () =>
+      buildComprehensiveMediaReport({
+        workspaceId: 'w1',
+        workspaceName: 'Media Flow',
+        generatedBy: { name: 'Syarofuddin', email: 'syarof@media.id' },
+        tasks: sampleTasks,
+        campaigns: sampleCampaigns,
+        peopleDirectory: people,
+        socialOverview: rich,
+        options: { periodMode: 'all', userIds: [], campaignId: 'all', channel: 'all', status: 'all' },
+      });
+
+    it('carries the same sentiment summary as the panel, per-mention labels and sync coverage', () => {
+      const pkg = build();
+      expect(pkg.sentimentAnalysis.total).toBe(4);
+      expect(pkg.sentimentAnalysis.counts.positive).toBe(2);
+      expect(pkg.sentimentAnalysis.counts.negative).toBe(1);
+      expect(pkg.sentimentAnalysis.counts.question).toBe(1);
+      expect(pkg.sentimentAnalysis.byPost[0].title).toBe('IG Reels Teaser');
+      expect(pkg.sentimentAnalysis.trend.length).toBeGreaterThan(0);
+      expect(pkg.mentionAnalysis).toHaveLength(pkg.mentions.length);
+      expect(pkg.mentionAnalysis.map((r) => r.label)).toEqual(['positive', 'negative', 'question', 'positive']);
+      expect(pkg.syncCoverage).toEqual([
+        expect.objectContaining({ platform: 'instagram', postsOnAccount: 250, commentsStored: 4, commentsPending: 3, complete: false }),
+      ]);
+    });
+
+    it('writes a sentiment sheet and per-comment score/trigger columns to the Excel workbook', async () => {
+      const blob = await generateMediaReportExcelBlob(build());
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(await blob.arrayBuffer());
+      const names = wb.worksheets.map((w) => w.name);
+      expect(names).toContain('Analisis Sentimen');
+      expect(names).toContain('Audience Mentions');
+      const mentions = wb.getWorksheet('Audience Mentions')!;
+      expect(String(mentions.getRow(4).getCell(7).value)).toBe('Skor');
+      expect(String(mentions.getRow(4).getCell(8).value)).toBe('Kata pemicu');
+      expect(mentions.rowCount).toBe(4 + 4);
+    });
+
+    it('renders the PDF with the sentiment section', async () => {
+      const blob = await generateMediaReportPdfBlob(build());
+      expect(blob.size).toBeGreaterThan(5000);
+    });
   });
 });
