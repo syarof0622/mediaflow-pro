@@ -296,7 +296,83 @@ function mfp_social_fetch_task_links(bool $hasAdminDb, string $supabaseBase, arr
     return ($st2 === 200 && is_array($rows2)) ? $rows2 : [];
 }
 
-function mfp_social_sync_youtube(array $conn, array $sec, string $defaultYouTubeKey, array $taskLinks, bool $isTestOnly = false): array {
+const MFP_YT_COMMENT_VIDEOS = 40;        // newest videos (with comments) read per sync
+const MFP_YT_COMMENT_RECHECK = 5;         // newest videos re-read even if their count did not change
+const MFP_YT_THREADS_PER_VIDEO = 300;     // top-level threads read per video per sync (3 pages of 100)
+
+/**
+ * Read comment threads (and the replies YouTube embeds in each thread) of the given videos, newest first.
+ *
+ * @param string[] $videoIds
+ * @param string[] $completeIds out: videos read to their end (or up to MFP_YT_THREADS_PER_VIDEO threads)
+ * @param int $pendingCount out: videos not finished (not started, failed, or past the deadline)
+ * @return array<string, array<int, array{id:string,author:string,text:string,at:string}>>
+ */
+function mfp_social_yt_read_comments(string $apiKey, array $videoIds, float $deadline, ?array &$completeIds = null, ?int &$pendingCount = null): array {
+    $videoIds = array_map('strval', $videoIds);
+    $out = [];
+    $done = [];
+    $failed = [];
+    $state = [];
+    foreach ($videoIds as $vid) $state[$vid] = ['token' => '', 'threads' => 0];
+    $active = $videoIds;
+    while ($active !== [] && microtime(true) < $deadline) {
+        $batch = array_splice($active, 0, MFP_IG_COMMENT_BATCH);
+        $reqs = [];
+        foreach ($batch as $vid) {
+            $reqs[$vid] = [
+                'url' => 'https://www.googleapis.com/youtube/v3/commentThreads?part=snippet,replies&maxResults=100&textFormat=plainText&videoId='
+                    . rawurlencode($vid) . '&key=' . rawurlencode($apiKey) . ($state[$vid]['token'] !== '' ? '&pageToken=' . rawurlencode($state[$vid]['token']) : ''),
+                'timeout' => 15,
+            ];
+        }
+        $results = mfp_curl_multi($reqs);
+        $again = [];
+        foreach ($batch as $vid) {
+            [$st, $res] = $results[$vid] ?? [0, null];
+            if ($st !== 200 || !is_array($res)) {
+                // Comments switched off (403/404) have nothing to read; only transient errors stay pending.
+                if ($st >= 400 && $st < 500 && $st !== 429) { $done[$vid] = true; } else { $failed[$vid] = true; }
+                continue;
+            }
+            foreach ((is_array($res['items'] ?? null) ? $res['items'] : []) as $thread) {
+                $state[$vid]['threads']++;
+                $comments = [];
+                $top = $thread['snippet']['topLevelComment'] ?? null;
+                if (is_array($top)) $comments[] = ['id' => (string) ($thread['id'] ?? ''), 'sn' => $top['snippet'] ?? []];
+                foreach ((is_array($thread['replies']['comments'] ?? null) ? $thread['replies']['comments'] : []) as $rep) {
+                    $comments[] = ['id' => (string) ($rep['id'] ?? ''), 'sn' => $rep['snippet'] ?? []];
+                }
+                foreach ($comments as $c) {
+                    $text = trim(strip_tags((string) ($c['sn']['textDisplay'] ?? $c['sn']['textOriginal'] ?? '')));
+                    if ($c['id'] === '' || $text === '') continue;
+                    $out[$vid][] = [
+                        'id' => $c['id'],
+                        'author' => (string) ($c['sn']['authorDisplayName'] ?? 'YouTube Viewer'),
+                        'text' => $text,
+                        'at' => (string) ($c['sn']['publishedAt'] ?? gmdate('c')),
+                    ];
+                }
+            }
+            $next = trim((string) ($res['nextPageToken'] ?? ''));
+            if ($next !== '' && $state[$vid]['threads'] < MFP_YT_THREADS_PER_VIDEO) {
+                $state[$vid]['token'] = $next;
+                $again[] = $vid;
+            } else {
+                $done[$vid] = true;
+            }
+        }
+        $active = array_merge($again, $active); // finish a video before moving on
+    }
+    $completeIds = [];
+    $pendingCount = 0;
+    foreach ($videoIds as $vid) {
+        if (!empty($done[$vid])) { $completeIds[] = $vid; } else { $pendingCount++; }
+    }
+    return $out;
+}
+
+function mfp_social_sync_youtube(array $conn, array $sec, string $defaultYouTubeKey, array $taskLinks, bool $isTestOnly = false, string $stateFile = ''): array {
     $apiKey = trim((string) ($sec['api_key'] ?? ''));
     if ($apiKey === '') $apiKey = $defaultYouTubeKey;
     if ($apiKey === '') {
@@ -363,21 +439,26 @@ function mfp_social_sync_youtube(array $conn, array $sec, string $defaultYouTube
     foreach (array_keys($linkByYtId) as $ytKey) {
         $videoIdSet[$ytKey] = true;
     }
+    $ytStarted = microtime(true);
+    $ytBudget = mfp_social_sync_budget();
+    $videosComplete = true;
     if ($uploadsPlaylistId !== '') {
+        // Every upload, page by page, until the playlist ends (a test only needs the first page).
         $pageToken = '';
-        $maxPages = $isTestOnly ? 1 : 6;
-        for ($page = 0; $page < $maxPages; $page++) {
+        for ($page = 0; $page < 400; $page++) {
             $plUrl = 'https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&maxResults=50&playlistId='
                 . rawurlencode($uploadsPlaylistId) . '&key=' . rawurlencode($apiKey)
                 . ($pageToken !== '' ? '&pageToken=' . rawurlencode($pageToken) : '');
-            [$plSt, $plRes] = mfp_curl('GET', $plUrl, [], null, 8);
-            if ($plSt !== 200 || empty($plRes['items']) || !is_array($plRes['items'])) break;
+            [$plSt, $plRes] = mfp_curl('GET', $plUrl, [], null, 10);
+            if ($plSt !== 200 || empty($plRes['items']) || !is_array($plRes['items'])) { if ($page > 0) $videosComplete = false; break; }
             foreach ($plRes['items'] as $item) {
                 $vid = (string) ($item['contentDetails']['videoId'] ?? '');
                 if ($vid !== '') $videoIdSet[$vid] = true;
             }
             $pageToken = trim((string) ($plRes['nextPageToken'] ?? ''));
             if ($pageToken === '') break;
+            if ($isTestOnly) break;
+            if ((microtime(true) - $ytStarted) > $ytBudget * 0.3) { $videosComplete = false; break; }
         }
     }
 
@@ -385,13 +466,25 @@ function mfp_social_sync_youtube(array $conn, array $sec, string $defaultYouTube
     $mentions = [];
     $videoIds = array_keys($videoIdSet);
     $commentTargets = [];
+    $ytIgState = $stateFile !== '' ? mfp_social_read_json($stateFile, []) : [];
+    $ytCommentCounts = is_array($ytIgState['yt_comment_sync'] ?? null) ? $ytIgState['yt_comment_sync'] : [];
+    $videoRows = [];
     if (!empty($videoIds)) {
-        foreach (array_chunk($videoIds, 50) as $idChunk) {
-            $vUrl = 'https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id='
-                . rawurlencode(implode(',', $idChunk)) . '&key=' . rawurlencode($apiKey);
-            [$vSt, $vRes] = mfp_curl('GET', $vUrl, [], null, 8);
-            if ($vSt !== 200 || empty($vRes['items']) || !is_array($vRes['items'])) continue;
-            foreach ($vRes['items'] as $v) {
+        foreach (array_chunk(array_chunk($videoIds, 50), 6) as $group) {
+            $reqs = [];
+            foreach ($group as $gi => $idChunk) {
+                $reqs['g' . $gi] = [
+                    'url' => 'https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id=' . rawurlencode(implode(',', $idChunk)) . '&key=' . rawurlencode($apiKey),
+                    'timeout' => 15,
+                ];
+            }
+            foreach (mfp_curl_multi($reqs) as [$vSt, $vRes]) {
+                if ($vSt !== 200 || empty($vRes['items']) || !is_array($vRes['items'])) { $videosComplete = false; continue; }
+                foreach ($vRes['items'] as $v) $videoRows[] = $v;
+            }
+        }
+        foreach ($videoRows as $v) {
+            {
                 $vid = (string) ($v['id'] ?? '');
                 if ($vid === '') continue;
                 $snip = $v['snippet'] ?? [];
@@ -426,11 +519,10 @@ function mfp_social_sync_youtube(array $conn, array $sec, string $defaultYouTube
                     'source' => 'api',
                 ];
 
-                if (!$isTestOnly && $comments > 0 && count($commentTargets) < 4) {
+                if (!$isTestOnly && $comments > 0) {
                     $commentTargets[$vid] = [
-                        'url' => 'https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&maxResults=4&videoId='
-                            . rawurlencode($vid) . '&key=' . rawurlencode($apiKey),
-                        'timeout' => 8,
+                        'count' => $comments,
+                        'published' => (string) ($snip['publishedAt'] ?? ''),
                         'title' => mfp_social_substr((string) ($snip['title'] ?? ''), 0, 120),
                     ];
                 }
@@ -438,30 +530,33 @@ function mfp_social_sync_youtube(array $conn, array $sec, string $defaultYouTube
         }
     }
 
+    $ytPending = 0;
+    $ytCompleteIds = [];
     if (!empty($commentTargets)) {
-        $commentReqs = [];
+        // Newest videos first; a video is re-read only when its comment count moved (or it is among the 5 newest).
+        uasort($commentTargets, static fn($a, $b) => strcmp($b['published'], $a['published']));
+        $todo = [];
+        $rank = 0;
         foreach ($commentTargets as $vid => $meta) {
-            $commentReqs[$vid] = ['url' => $meta['url'], 'timeout' => $meta['timeout']];
+            $vid = (string) $vid;
+            if ($rank < MFP_YT_COMMENT_RECHECK || !isset($ytCommentCounts[$vid]) || (int) $ytCommentCounts[$vid] !== $meta['count']) $todo[] = $vid;
+            $rank++;
+            if (count($todo) >= MFP_YT_COMMENT_VIDEOS) break;
         }
-        $commentResults = mfp_curl_multi($commentReqs);
-        foreach ($commentResults as $vid => [$cmSt, $cmRes]) {
-            if ($cmSt !== 200 || empty($cmRes['items']) || !is_array($cmRes['items'])) continue;
+        $threadsByVid = mfp_social_yt_read_comments($apiKey, $todo, $ytStarted + $ytBudget, $ytCompleteIds, $ytPending);
+        foreach ($ytCompleteIds as $okId) $ytCommentCounts[$okId] = $commentTargets[$okId]['count'];
+        foreach ($threadsByVid as $vid => $comments) {
             $postTitle = $commentTargets[$vid]['title'] ?? '';
-            foreach ($cmRes['items'] as $thread) {
-                $top = $thread['snippet']['topLevelComment']['snippet'] ?? null;
-                $cid = (string) ($thread['id'] ?? '');
-                if (!is_array($top) || $cid === '') continue;
-                $text = trim(strip_tags((string) ($top['textDisplay'] ?? '')));
-                if ($text === '') continue;
+            foreach ($comments as $c) {
                 $mentions[] = [
                     'platform' => 'youtube',
-                    'external_comment_id' => $cid,
-                    'author_handle' => (string) ($top['authorDisplayName'] ?? 'YouTube Viewer'),
+                    'external_comment_id' => $c['id'],
+                    'author_handle' => $c['author'],
                     'post_title' => $postTitle,
                     'post_url' => 'https://www.youtube.com/watch?v=' . $vid,
-                    'comment_text' => mfp_social_substr($text, 0, 280),
-                    'sentiment' => mfp_social_classify_sentiment($text),
-                    'commented_at' => (string) ($top['publishedAt'] ?? gmdate('c')),
+                    'comment_text' => mfp_social_substr($c['text'], 0, MFP_IG_COMMENT_MAX_CHARS),
+                    'sentiment' => mfp_social_classify_sentiment($c['text']),
+                    'commented_at' => $c['at'],
                 ];
             }
         }
@@ -474,13 +569,19 @@ function mfp_social_sync_youtube(array $conn, array $sec, string $defaultYouTube
             'handle' => $handle,
             'status' => 'connected',
             'followers_count' => $followers,
-            'config' => array_merge($cfg, ['channel_id' => $channelId]),
+            'config' => array_merge($cfg, [
+                'channel_id' => $channelId, 'posts_read' => count($metrics), 'media_complete' => $videosComplete,
+                'comments_pending' => $ytPending, 'comments_read' => count($mentions),
+            ]),
             'last_synced_at' => gmdate('c'),
             'last_error' => null,
         ],
         'metrics' => $metrics,
         'mentions' => $mentions,
-        'summary' => "Synced " . count($metrics) . " YouTube videos ({$followers} subscribers)",
+        'post_persist' => $stateFile !== '' ? ['file' => $stateFile, 'data' => array_merge($ytIgState, ['yt_comment_sync' => $ytCommentCounts])] : null,
+        'summary' => "Synced " . count($metrics) . " YouTube videos, " . count($mentions) . " komentar ({$followers} subscribers)"
+            . ($videosComplete ? '' : ' • daftar video belum selesai dibaca, dilanjutkan di sinkronisasi berikutnya')
+            . ($ytPending > 0 ? " • {$ytPending} video masih menunggu pembacaan komentar" : ''),
     ];
 }
 
@@ -887,7 +988,8 @@ function mfp_social_ig_read_comments(string $host, string $token, array $mediaId
                     $follow[] = $job;
                     continue;
                 }
-                $failed[$mid] = true;
+                // A permanent 4xx (comments switched off, media type without comments) has nothing to read: do not retry forever.
+                if (!($st >= 400 && $st < 500 && $st !== 429)) $failed[$mid] = true;
                 continue;
             }
             foreach ((is_array($res['data'] ?? null) ? $res['data'] : []) as $cm) {

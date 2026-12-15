@@ -1233,9 +1233,9 @@ export function SocialMonitoringPage() {
                                 </div>
                               );
                             })()}
-                            {plat === 'instagram' && Number(conn?.config?.comments_pending) > 0 && (
+                            {(plat === 'instagram' || plat === 'youtube') && Number(conn?.config?.comments_pending) > 0 && (
                               <div className="text-[10.5px] text-[#666D7C] dark:text-slate-400 truncate" title="Komentar dibaca bertahap agar tidak membebani server; sisanya dilanjutkan otomatis di sinkronisasi berikutnya.">
-                                Komentar {Number(conn?.config?.comments_pending)} postingan masih diproses
+                                Komentar {Number(conn?.config?.comments_pending)} {plat === 'youtube' ? 'video' : 'postingan'} masih diproses
                               </div>
                             )}
                             {plat === 'instagram' && conn?.config?.insights_error && (
