@@ -1233,7 +1233,7 @@ export function SocialMonitoringPage() {
                       </div>
                     </div>
                   ) : (
-                    <PlatformBarChart data={stats.chartData} />
+                    <PlatformBarChart data={stats.chartData} emptyLabel={dateRange === 'all' ? 'belum ada data' : 'tidak ada posting'} />
                   )}
                 </div>
               </div>

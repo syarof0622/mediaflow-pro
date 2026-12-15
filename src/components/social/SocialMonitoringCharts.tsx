@@ -124,7 +124,7 @@ export interface ChannelChartPoint {
 /**
  * Zero-dependency responsive SVG grouped bar chart replacing heavy Recharts bundle.
  */
-export const PlatformBarChart = React.memo(function PlatformBarChart({ data }: { data: ChannelChartPoint[] }) {
+export const PlatformBarChart = React.memo(function PlatformBarChart({ data, emptyLabel = 'belum ada data' }: { data: ChannelChartPoint[]; emptyLabel?: string }) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   // Use the real width of the card so the plot fills it (a fixed viewBox left wide empty margins).
@@ -278,7 +278,7 @@ export const PlatformBarChart = React.memo(function PlatformBarChart({ data }: {
               </text>
               {d.Reach === 0 && d.Engagements === 0 && (
                 <text x={cx} y={pad.top + plotH - 8} textAnchor="middle" className="fill-[#C2C7D0] dark:fill-slate-600 text-[10.5px]">
-                  belum ada data
+                  {emptyLabel}
                 </text>
               )}
             </g>
