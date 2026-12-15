@@ -36,6 +36,12 @@ describe('i18n dictionaries', () => {
     expect(lookup(dict, 'Unknown text')).toBeNull();
   });
 
+  it('decodes HTML entities in dictionary values', async () => {
+    const { loadDictionary } = await import('../i18n/dictionary');
+    const dict = await loadDictionary('id');
+    expect(dict.exact.get('Theme & Workspace Density')).toBe('Tema & Kepadatan Workspace');
+  });
+
   it('translates month and weekday names in dates for Indonesian only when digits are present', () => {
     const dict = { ...build({}), dateNames: true };
     expect(lookup(dict, 'Dec 15, 2026')).toBe('Des 15, 2026');

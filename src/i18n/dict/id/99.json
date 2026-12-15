@@ -27,5 +27,9 @@
  "Unknown cPanel upload error": "Error unggah cPanel tidak dikenal",
  "Full Engagement": "Engagement Penuh",
  "Network error": "Error jaringan",
- "Not authenticated": "Belum terautentikasi"
+ "Not authenticated": "Belum terautentikasi",
+ "light": "Terang",
+ "dark": "Gelap",
+ "Light": "Terang",
+ "Dark": "Gelap"
 }

@@ -77,7 +77,7 @@ export async function loadDictionary(language: Language): Promise<Dictionary> {
       if (!key || !to) continue;
       const pattern = toPattern(key, normalizeKey(decodeEntities(to)));
       if (pattern) patterns.push(pattern);
-      else exact.set(key, to);
+      else exact.set(key, normalizeKey(decodeEntities(to)));
     }
   }
   // Longer (more specific) patterns first.
