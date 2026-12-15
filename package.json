@@ -16,7 +16,7 @@
     "schema:sync": "node scripts/sync_schema_remediation.mjs",
     "test:contracts": "node scripts/verify_security_contracts.mjs",
     "test:mcp": "deno check --no-config supabase/functions/mcp/server.ts supabase/functions/mcp/tools.ts && deno test --no-config supabase/functions/mcp/server_test.ts",
-    "test:php": "for f in api/*.php; do php -l \"$f\" || exit 1; done && php scripts/test_php_helpers.php",
+    "test:php": "for f in api/*.php; do php -l \"$f\" || exit 1; done && php scripts/test_php_helpers.php && php scripts/test_instagram_sync.php",
     "seed": "tsx scripts/seed_demo_data.ts",
     "inspect": "node scripts/inspect_db.js",
     "test-fetch": "node -e \"fetch(process.env.VITE_SUPABASE_URL + '/rest/v1/', { headers: { apikey: process.env.VITE_SUPABASE_ANON_KEY } }).then(r => r.json()).then(console.log).catch(console.error)\"",

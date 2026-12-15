@@ -1,0 +1,32 @@
+<?php
+// Fake Meta Graph API used by scripts/test_instagram_sync.php. Mimics real rules: `user_id` only exists on the
+// instagram host (the Facebook host answers (#100)), and `views` is rejected for some media.
+$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$q = $_GET; $tok = $q['access_token'] ?? '';
+header('Content-Type: application/json');
+$err = fn($m,$c=100)=>print(json_encode(['error'=>['message'=>$m,'code'=>$c]]));
+$isIg = str_starts_with($path, '/ig/');
+$fields = explode(',', preg_replace('/\{.*$/', '', $q['fields'] ?? ''));
+if ($tok === 'BAD') { http_response_code(400); $err('Invalid OAuth access token - Cannot parse access token',190); exit; }
+$acct = ['id'=>'17841405942643766','username'=>'pendidikan_madrasah','name'=>'Pendidikan Madrasah','followers_count'=>4321,'media_count'=>2];
+// token kinds: EAAR_IGONLY = instagram-only token valid on FB host as /me; EAAG_PAGE = user token with pages; IGAA_ = instagram login host only
+if (preg_match('#/me/accounts$#', $path)) {
+  if ($tok === 'EAAG_PAGE') { echo json_encode(['data'=>[['id'=>'9','access_token'=>'PAGETOK','instagram_business_account'=>$acct]]]); exit; }
+  if ($tok === 'EAAR_IGONLY') { http_response_code(400); $err('(#100) Tried accessing nonexisting field (accounts) on node type (Instagram User)'); exit; }
+  http_response_code(400); $err('Invalid OAuth access token',190); exit;
+}
+if (preg_match('#/me$#', $path)) {
+  if (in_array('user_id', $fields) && !$isIg) { http_response_code(400); $err('(#100) Tried accessing nonexisting field (user_id)'); exit; }
+  if ($tok === 'EAAR_IGONLY' && !$isIg) { echo json_encode(array_intersect_key($acct, array_flip($fields))); exit; }
+  if (str_starts_with($tok,'IGAA') && $isIg) { echo json_encode(['user_id'=>$acct['id'],'username'=>$acct['username'],'name'=>$acct['name'],'followers_count'=>4321,'media_count'=>2]); exit; }
+  http_response_code(400); $err('Invalid OAuth access token',190); exit;
+}
+if (preg_match('#/17841405942643766$#', $path) && $tok !== 'BAD') { echo json_encode(array_intersect_key($acct, array_flip($fields))); exit; }
+if (preg_match('#/(17841405942643766|me)/media$#', $path)) { echo json_encode(['data'=>[['id'=>'m1','caption'=>'Post','media_type'=>'IMAGE','permalink'=>'https://instagram.com/p/x','timestamp'=>'2026-12-10T00:00:00+0000','like_count'=>10,'comments_count'=>2]]]); exit; }
+if (preg_match('#/m1/insights$#', $path)) {
+  $m = $q['metric'] ?? '';
+  if (str_contains($m,'views')) { http_response_code(400); $err('(#100) views metric not supported for this media'); exit; }
+  echo json_encode(['data'=>[['name'=>'reach','values'=>[['value'=>120]]],['name'=>'saved','values'=>[['value'=>3]]],['name'=>'shares','values'=>[['value'=>1]]]]]); exit;
+}
+if (preg_match('#/m1/comments$#', $path)) { echo json_encode(['data'=>[]]); exit; }
+http_response_code(404); $err('unknown path '.$path);
