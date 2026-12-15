@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 async function enableDeterministicDemoMode(page: Page) {
   await page.addInitScript(() => {
+    localStorage.setItem('mfp_language', 'off');
     localStorage.setItem(
       'mfp_setup_config',
       JSON.stringify({

@@ -6,6 +6,7 @@ import './index.css';
 import { loadRuntimeConfig, getRuntimeConfig } from './lib/runtimeConfig';
 import { initSupabase } from './lib/supabase';
 import { triggerChunkReloadOnce } from './lib/lazyWithRetry';
+import { startI18n } from './i18n';
 
 // Automatically recover from stale lazy chunks after a new deployment
 window.addEventListener('vite:preloadError', (event) => {
@@ -18,6 +19,7 @@ window.addEventListener('vite:preloadError', (event) => {
 // Bootstrap the application
 const bootstrap = async () => {
   document.documentElement.dataset.build = '20261203b';
+  await startI18n();
   const isConfigLoaded = await loadRuntimeConfig();
   
   // @ts-ignore

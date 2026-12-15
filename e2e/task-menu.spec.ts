@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 async function demoMode(page: Page) {
   await page.addInitScript(() => {
+    localStorage.setItem('mfp_language', 'off');
     localStorage.setItem(
       'mfp_setup_config',
       JSON.stringify({ SUPABASE_URL: '', SUPABASE_ANON_KEY: '', DISTRIBUTION_MODE: 'development', APP_ID: 'mediaflow-pro', APP_VERSION: '1.0.0' }),
