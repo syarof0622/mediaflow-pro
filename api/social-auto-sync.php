@@ -201,7 +201,7 @@ foreach (array_keys($workspaceIds) as $workspaceId) {
                 $effectiveLastTs = $cronLastTs;
             }
             // An Instagram backfill that did not fit in one run (comments still pending) is resumed after 5 minutes, not 30.
-            $backfillPending = $plat === 'instagram' && ((int) ($c['config']['comments_pending'] ?? 0) > 0 || empty($c['config']['media_complete'] ?? true));
+            $backfillPending = in_array($plat, ['instagram', 'youtube'], true) && ((int) ($c['config']['comments_pending'] ?? 0) > 0 || empty($c['config']['media_complete'] ?? true));
             if (($now - $effectiveLastTs) >= ($backfillPending ? min(300, $syncIntervalSec) : $syncIntervalSec)) {
                 $duePlatforms[] = $plat;
             }
@@ -223,7 +223,7 @@ foreach (array_keys($workspaceIds) as $workspaceId) {
 
                 try {
                     $syncOut = match ($plat) {
-                        'youtube' => mfp_social_sync_youtube($conn, $sec, $defaultYouTubeKey, $taskLinks, false),
+                        'youtube' => mfp_social_sync_youtube($conn, $sec, $defaultYouTubeKey, $taskLinks, false, $storeDir . '/igstate_' . $workspaceId . '.json'),
                         'instagram' => mfp_social_sync_instagram($conn, $sec, $taskLinks, [
                             'ig_token' => $defaultIgToken,
                             'ig_user_id' => $defaultIgUserId,

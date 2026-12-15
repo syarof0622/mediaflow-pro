@@ -699,7 +699,7 @@ if ($action === 'test_connection' || $action === 'sync_platform' || $action === 
             $isTestOnly = ($action === 'test_connection');
             $taskLinks = in_array($plat, ['youtube', 'instagram', 'tiktok'], true) ? $sharedTaskLinks : [];
             $syncOut = match ($plat) {
-                'youtube' => mfp_social_sync_youtube($conn, $sec, $defaultYouTubeKey, $taskLinks, $isTestOnly),
+                'youtube' => mfp_social_sync_youtube($conn, $sec, $defaultYouTubeKey, $taskLinks, $isTestOnly, $storeDir . '/igstate_' . $safeWsKey . '.json'),
                 'instagram' => mfp_social_sync_instagram($conn, $sec, $taskLinks, [
                     'ig_token' => $defaultIgToken,
                     'ig_user_id' => $defaultIgUserId,
