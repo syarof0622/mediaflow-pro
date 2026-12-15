@@ -83,3 +83,14 @@ export CP_DIR="/home/swgndtpz/media.jtrends.web.id"
 
 - Jalankan `supabase/migrations/052_workspace_feature_flags.sql` dan `052_professional_campaign_permalinks.sql` di Supabase SQL Editor.
 - Buat bucket Supabase Storage `media-assets`, `report-exports`, `avatars` (hanya fallback; jalur utama tetap cPanel).
+
+## Backup berkas storage/ ke Cloudflare R2
+
+`api/r2-storage-sync.php` (CLI saja) menyalin isi `storage/` ke R2 di bawah `files/<path>`. Hanya berkas baru atau berubah yang diunggah, dan sisanya dilanjutkan di jalan berikutnya. Berkas yang dihapus dari hosting tetap ada di R2 selama `R2_FILES_RETENTION_DAYS` (default 30 hari). Skrip memakai `api/_r2-helper.php`, jadi keduanya ikut paket deploy `api/*.php`.
+
+1. Bucket R2 privat dan token Object Read & Write (boleh bucket yang sama dengan backup database).
+2. Tambahkan di `config/storage-config.php` di cPanel: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`.
+3. Tes dari Terminal cPanel: `php api/r2-storage-sync.php --test`, lalu `php api/r2-storage-sync.php --dry-run`.
+4. cPanel → Cron Jobs → tiap 30 menit: `/usr/local/bin/php /home/<akun>/<folder-web>/api/r2-storage-sync.php >> /home/<akun>/<folder-web>/cache/r2-storage-sync.log 2>&1` (sesuaikan path PHP CLI dan folder web).
+
+Pemulihan: salin berkas dari `files/<path>` di R2 kembali ke `storage/<path>`.
