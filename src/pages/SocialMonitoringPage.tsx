@@ -1478,41 +1478,61 @@ export function SocialMonitoringPage() {
                     </button>
                   </div>
                 ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {stats.quadrants.map((q) => {
-                    const palette =
-                      q.key === 'stars'
-                        ? { box: 'bg-[#DCFCE7]/50 dark:bg-emerald-950/20 border-[#16A34A]/25', badge: 'bg-[#DCFCE7] text-[#15803D]' }
-                        : q.key === 'awareness'
-                          ? { box: 'bg-[#F4F1FE]/60 dark:bg-indigo-950/20 border-[#7C6AF2]/25', badge: 'bg-[#F4F1FE] text-[#7C6AF2]' }
-                          : q.key === 'gems'
-                            ? { box: 'bg-[#FFEDD5]/50 dark:bg-amber-950/20 border-[#EA580C]/25', badge: 'bg-[#FFEDD5] text-[#C2410C]' }
-                            : { box: 'bg-[#F8F9FB] dark:bg-slate-800/50 border-[#EAECEF] dark:border-slate-700', badge: 'bg-[#F4F5F7] dark:bg-slate-700 text-[#666D7C] dark:text-slate-300' };
-                    const reachShare = stats.totalReach > 0 ? Math.round((q.reach / stats.totalReach) * 100) : 0;
-                    return (
-                      <button
-                        key={q.key}
-                        type="button"
-                        onClick={() => {
-                          setMatrixFilter(q.key);
-                          setActiveTab('attribution');
-                        }}
-                        className={`text-left rounded-xl border p-3 transition-all hover:shadow-xs cursor-pointer flex flex-col justify-between gap-1.5 ${palette.box}`}
-                      >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${palette.badge}`}>
-                            {q.label.split(' (')[0]}
-                          </span>
-                          <span className="text-sm font-bold text-[#14151A] dark:text-white tabular-nums">
-                            {q.count}
-                          </span>
-                        </div>
-                        <div className="text-[10.5px] font-semibold text-[#14151A] dark:text-slate-200 tabular-nums">
-                          {formatCompactNumber(q.reach)} reach ({reachShare}%)
-                        </div>
-                      </button>
-                    );
-                  })}
+                <div className="grid grid-cols-[18px_1fr_1fr] grid-rows-[auto_1fr_1fr] gap-2">
+                  <span />
+                  <span className="text-center text-[10.5px] font-semibold text-[#98A2B3]">Reach rendah</span>
+                  <span className="text-center text-[10.5px] font-semibold text-[#98A2B3]">Reach tinggi</span>
+                  {(
+                    [
+                      { axis: 'ER tinggi', keys: ['gems', 'stars'] },
+                      { axis: 'ER rendah', keys: ['optimize', 'awareness'] },
+                    ] as const
+                  ).map((row) => (
+                    <React.Fragment key={row.axis}>
+                      <span className="flex items-center justify-center text-[10.5px] font-semibold text-[#98A2B3] [writing-mode:vertical-rl] rotate-180">
+                        {row.axis}
+                      </span>
+                      {row.keys.map((key) => {
+                        const q = stats.quadrants.find((x) => x.key === key)!;
+                        const palette =
+                          key === 'stars'
+                            ? { box: 'bg-[#F0FDF4] dark:bg-emerald-950/20 border-[#BBF7D0]', badge: 'bg-[#DCFCE7] text-[#15803D]', bar: '#16A34A' }
+                            : key === 'awareness'
+                              ? { box: 'bg-[#F7F5FF] dark:bg-indigo-950/20 border-[#E4DEFC]', badge: 'bg-[#EDE9FE] text-[#6D5AE6]', bar: '#7C6AF2' }
+                              : key === 'gems'
+                                ? { box: 'bg-[#FFF7ED] dark:bg-amber-950/20 border-[#FED7AA]', badge: 'bg-[#FFEDD5] text-[#C2410C]', bar: '#F59E0B' }
+                                : { box: 'bg-[#F8F9FB] dark:bg-slate-800/50 border-[#EAECEF] dark:border-slate-700', badge: 'bg-[#F4F5F7] dark:bg-slate-700 text-[#666D7C] dark:text-slate-300', bar: '#98A2B3' };
+                        const reachShare = stats.totalReach > 0 ? Math.round((q.reach / stats.totalReach) * 100) : 0;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => {
+                              setMatrixFilter(key);
+                              setActiveTab('attribution');
+                            }}
+                            className={`text-left rounded-xl border p-3 min-h-[96px] transition-shadow hover:shadow-sm cursor-pointer flex flex-col justify-between gap-2 ${palette.box}`}
+                          >
+                            <span className={`self-start whitespace-nowrap px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${palette.badge}`}>
+                              {q.label.split(' (')[0]}
+                            </span>
+                            <div>
+                              <div className="flex items-baseline gap-1">
+                                <span className="text-[22px] leading-none font-bold text-[#14151A] dark:text-white tabular-nums">{q.count}</span>
+                                <span className="text-[11px] text-[#667085]">posting</span>
+                              </div>
+                              <div className="mt-1.5 h-1 rounded-full bg-black/5 overflow-hidden">
+                                <div className="h-full rounded-full" style={{ width: `${reachShare}%`, background: palette.bar }} />
+                              </div>
+                              <div className="mt-1 text-[10.5px] text-[#667085] tabular-nums">
+                                {formatCompactNumber(q.reach)} reach • {reachShare}%
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </React.Fragment>
+                  ))}
                 </div>
                 )}
               </div>
