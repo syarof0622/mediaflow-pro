@@ -6,25 +6,24 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import { CheckCircle2, Clock, MoreHorizontal, GripVertical, ChevronLeft, ChevronRight, CheckSquare, Inbox, CalendarDays } from 'lucide-react';
 import { TasksSkeleton } from '../components/layout/LoadingSkeleton';
 import { PageHeader } from '../components/layout/PageShell';
-import { StatTile } from '../components/ui/StatTile';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Task } from '../types';
 import { taskService } from '../services/taskService';
 
-function TabButton({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
+function TabButton({ active, onClick, icon, label, shortLabel }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string; shortLabel?: string }) {
   return (
     <button type="button"
       onClick={onClick}
-      className={`min-h-8 px-3 py-1 rounded-lg flex items-center gap-1.5 text-[12.5px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+      className={`min-h-8 flex-1 sm:flex-none justify-center px-2 sm:px-3 py-1 rounded-lg flex items-center gap-1.5 text-[12.5px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
         active 
           ? 'bg-white dark:bg-slate-900 text-[#14151A] dark:text-white font-semibold shadow-xs border border-[#EAECEF] dark:border-slate-700' 
           : 'text-[#666D7C] hover:text-[#14151A] dark:text-slate-400 dark:hover:text-slate-200 border border-transparent'
       }`}
     >
-      <span className={active ? 'text-[#7C6AF2]' : 'text-[#667085]'}>{icon}</span>
-      {label}
+      <span className={`hidden sm:inline-flex ${active ? 'text-[#7C6AF2]' : 'text-[#667085]'}`}>{icon}</span>
+      {shortLabel ? (<><span className="sm:hidden">{shortLabel}</span><span className="hidden sm:inline">{label}</span></>) : label}
     </button>
   );
 }
@@ -54,72 +53,79 @@ function SortableTaskRow({ task, onClick, onCheck }: { key?: React.Key, task: Ta
         ? 'bg-[#F4F1FE] text-[#7C6AF2] dark:bg-violet-950/50 dark:text-violet-300'
         : 'bg-[#F4F5F7] text-[#666D7C] dark:bg-slate-800 dark:text-slate-300';
 
+  const dueDate = task.due_date ? new Date(task.due_date) : null;
+  const overdue = !!dueDate && dueDate < new Date() && !isCompleted;
+  const dueLabel = dueDate ? dueDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+  const dueClass = overdue ? 'text-[#B91C1C] dark:text-rose-300' : 'text-[#666D7C] dark:text-slate-400';
+
   return (
-    <div 
+    <div
       ref={setNodeRef}
       style={style}
-      className="relative overflow-hidden flex flex-col sm:flex-row sm:items-center justify-between px-4 py-3.5 cursor-pointer group transition-colors bg-white dark:bg-slate-900 hover:bg-[#FAFAFB] dark:hover:bg-slate-800/40 gap-2.5 sm:gap-4"
+      className="relative overflow-hidden flex items-start sm:items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-3 sm:py-3.5 cursor-pointer group transition-colors bg-white dark:bg-slate-900 hover:bg-[#FAFAFB] dark:hover:bg-slate-800/40"
       onClick={onClick}
     >
-      <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-        <div 
-          className="mt-1 sm:mt-0 cursor-grab active:cursor-grabbing text-[#667085] hover:text-[#14151A] opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity shrink-0"
-          style={{ touchAction: 'none' }}
-          {...attributes} 
-          {...listeners}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <GripVertical size={15} />
-        </div>
-        <button type="button" 
-          onClick={(e) => { 
-            e.stopPropagation(); 
-            onCheck(task);
-          }}
-          aria-label={`Mark ${task.title} complete`}
-          className={`touch-hit min-w-7 min-h-7 sm:min-w-0 sm:min-h-0 flex items-center justify-center transition-transform active:scale-90 shrink-0 ${isCompleted ? 'text-[#15803D]' : 'text-[#D5D9E2] hover:text-[#7C6AF2]'}`}
-        >
-          <CheckCircle2 size={20} className={isCompleted ? "fill-[#DCFCE7] text-[#15803D] dark:fill-emerald-900/20" : ""} />
-        </button>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-x-2 gap-y-1">
-            <p className={`text-[13.5px] font-semibold leading-5 transition-colors break-words min-w-0 ${isCompleted ? 'text-[#667085] line-through' : 'text-[#14151A] dark:text-slate-100 group-hover:text-[#7C6AF2]'}`}>
-              {task.title}
-            </p>
-            <div className={`sm:hidden shrink-0 px-2 py-0.5 rounded-md text-[10.5px] font-semibold ${stageClass}`}>
-              {task.status}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 mt-1">
-            <span className="text-[11px] font-medium text-[#667085]">
-              MF-{task.id.slice(0, 3).toUpperCase()}
+      <div
+        className="hidden sm:block cursor-grab active:cursor-grabbing text-[#667085] hover:text-[#14151A] opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity shrink-0"
+        style={{ touchAction: 'none' }}
+        {...attributes}
+        {...listeners}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <GripVertical size={15} />
+      </div>
+      <button type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onCheck(task);
+        }}
+        aria-label={`Mark ${task.title} complete`}
+        className={`touch-hit min-w-6 min-h-6 sm:min-w-0 sm:min-h-0 -mt-0.5 sm:mt-0 flex items-center justify-center transition-transform active:scale-90 shrink-0 ${isCompleted ? 'text-[#15803D]' : 'text-[#D5D9E2] hover:text-[#7C6AF2]'}`}
+      >
+        <CheckCircle2 size={20} className={isCompleted ? "fill-[#DCFCE7] text-[#15803D] dark:fill-emerald-900/20" : ""} />
+      </button>
+
+      <div className="min-w-0 flex-1">
+        <p className={`text-[13.5px] font-semibold leading-5 transition-colors break-words line-clamp-2 sm:line-clamp-none ${isCompleted ? 'text-[#667085] line-through' : 'text-[#14151A] dark:text-slate-100 group-hover:text-[#7C6AF2]'}`}>
+          {task.title}
+        </p>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 sm:mt-1">
+          <span className={`sm:hidden px-1.5 py-0.5 rounded-md text-[10.5px] font-semibold ${priorityClass}`}>{priorityLabel}</span>
+          <span className={`sm:hidden px-1.5 py-0.5 rounded-md text-[10.5px] font-semibold ${stageClass}`}>{task.status}</span>
+          <span className="text-[11px] font-medium text-[#667085]">
+            MF-{task.id.slice(0, 3).toUpperCase()}
+          </span>
+          {task.channel && (
+            <span className="px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-[#F4F5F7] dark:bg-slate-800 text-[#666D7C] dark:text-slate-300">
+              {task.channel}
             </span>
-            {task.channel && (
-              <span className="px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-[#F4F5F7] dark:bg-slate-800 text-[#666D7C] dark:text-slate-300">
-                {task.channel}
-              </span>
-            )}
-          </div>
+          )}
+          {dueDate && (
+            <span className={`sm:hidden ml-auto inline-flex items-center gap-1 text-[11px] font-medium ${dueClass}`}>
+              <Clock size={11} className="shrink-0" />
+              {dueLabel}
+            </span>
+          )}
         </div>
       </div>
-      
-      <div className="flex items-center justify-between sm:justify-end gap-2.5 sm:gap-3 ml-9 sm:ml-0 shrink-0">
+
+      <div className="hidden sm:flex items-center justify-end gap-3 shrink-0">
         <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${priorityClass}`}>
           {priorityLabel}
         </span>
-        <span className={`hidden sm:inline-flex px-2.5 py-0.5 rounded-md text-[11px] font-semibold ${stageClass}`}>
+        <span className={`inline-flex px-2.5 py-0.5 rounded-md text-[11px] font-semibold ${stageClass}`}>
           {task.status}
         </span>
-        {task.due_date && (
-          <div className={`flex items-center gap-1 text-[11.5px] font-medium min-w-[66px] justify-end ${new Date(task.due_date) < new Date() && !isCompleted ? 'text-[#B91C1C]' : 'text-[#666D7C] dark:text-slate-400'}`}>
+        {dueDate && (
+          <div className={`flex items-center gap-1 text-[11.5px] font-medium min-w-[66px] justify-end ${dueClass}`}>
             <Clock size={12} className="shrink-0" />
-            <span>{new Date(task.due_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
+            <span>{dueLabel}</span>
           </div>
         )}
-        <button type="button" 
+        <button type="button"
           disabled
           title="Options coming soon"
-          className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 p-1 text-[#667085] hover:text-[#14151A] hover:bg-[#F4F5F7] rounded-md transition-all cursor-not-allowed hidden sm:block"
+          className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 p-1 text-[#667085] hover:text-[#14151A] hover:bg-[#F4F5F7] rounded-md transition-all cursor-not-allowed"
         >
           <MoreHorizontal size={16} />
         </button>
@@ -265,37 +271,42 @@ export function MyTasksPage() {
           }
         />
 
-        {/* Mobile summary strip */}
-        <div className="sm:hidden grid grid-cols-3 gap-3">
-          <StatTile compact label="Total" value={tasks.length} />
-          <StatTile
-            compact
-            label="Today"
-            valueClassName="text-[#C2410C]"
-            value={tasks.filter(t => t.due_date && t.due_date.split('T')[0] === new Date().toISOString().split('T')[0]).length}
-          />
-          <StatTile
-            compact
-            label="Upcoming"
-            valueClassName="text-[#7C6AF2]"
-            value={tasks.filter(t => t.due_date && t.due_date.split('T')[0] > new Date().toISOString().split('T')[0]).length}
-          />
-        </div>
+        {/* Mobile summary strip: one compact card, three columns */}
+        {(() => {
+          const day = new Date().toISOString().split('T')[0];
+          const stats = [
+            { label: 'Total', value: tasks.length, cls: 'text-[#14151A] dark:text-white' },
+            { label: 'Today', value: tasks.filter(t => t.due_date && t.due_date.split('T')[0] === day).length, cls: 'text-[#C2410C] dark:text-orange-300' },
+            { label: 'Upcoming', value: tasks.filter(t => t.due_date && t.due_date.split('T')[0] > day).length, cls: 'text-[#7C6AF2]' },
+          ];
+          return (
+            <div className="sm:hidden grid grid-cols-3 divide-x divide-[#EAECEF] dark:divide-slate-800 rounded-2xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 py-2.5">
+              {stats.map(st => (
+                <div key={st.label} className="px-3 text-center">
+                  <div className={`text-xl font-bold leading-6 tabular-nums ${st.cls}`}>{st.value}</div>
+                  <div className="text-[11px] font-medium text-[#667085] dark:text-slate-400">{st.label}</div>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
 
         {/* Segmented Tabs (.pen bwqN9 style) */}
-        <div className="overflow-x-auto scrollbar-hide">
-          <div className="inline-flex gap-1 p-1 rounded-xl bg-[#F4F5F7] dark:bg-slate-800 min-w-max">
+        <div className="sm:overflow-x-auto scrollbar-hide">
+          <div className="flex sm:inline-flex gap-1 p-1 rounded-xl bg-[#F4F5F7] dark:bg-slate-800 sm:min-w-max">
             <TabButton 
               active={activeTab === 'recently'} 
               onClick={() => { setActiveTab('recently'); setCurrentPage(1); }} 
               icon={<Inbox size={14} />} 
-              label="Recently assigned" 
+              label="Recently assigned"
+              shortLabel="Recent"
             />
             <TabButton 
               active={activeTab === 'today'} 
               onClick={() => { setActiveTab('today'); setCurrentPage(1); }} 
               icon={<Clock size={14} />} 
-              label="Due today" 
+              label="Due today"
+              shortLabel="Today"
             />
             <TabButton 
               active={activeTab === 'upcoming'} 
