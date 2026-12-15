@@ -1314,12 +1314,12 @@ export function SettingsPage() {
             {activeTab === 'appearance' && (
               <div className="animate-in fade-in w-full space-y-4">
                 {/* Language: shown in both languages so it can always be found */}
-                <div data-no-translate className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
-                  <div className="flex items-center gap-2">
-                    <Languages size={16} className="text-[#7C6AF2]" />
+                <div data-no-translate className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <Languages size={18} className="text-[#7C6AF2]" />
                     <h2 className="text-[15px] font-bold text-[#14151A] dark:text-white">Language / Bahasa</h2>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-[520px]">
+                  <div role="group" aria-label="Language / Bahasa" className="inline-flex rounded-xl border border-[#EAECEF] dark:border-slate-700 bg-[#F4F5F7] dark:bg-slate-800 p-1 gap-1">
                     {LANGUAGES.map((lang) => {
                       const active = getLanguage() === lang.id;
                       return (
@@ -1328,13 +1328,13 @@ export function SettingsPage() {
                           key={lang.id}
                           aria-pressed={active}
                           onClick={() => setLanguage(lang.id)}
-                          className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${active
-                            ? 'border-[#18181B] dark:border-[#7C6AF2] bg-[#F8F9FB] dark:bg-indigo-950/30 ring-1 ring-[#18181B] dark:ring-[#7C6AF2]'
-                            : 'border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#CBD5E1]'
+                          className={`flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-[13px] font-semibold transition-colors cursor-pointer ${active
+                            ? 'bg-[#18181B] text-white dark:bg-[#7C6AF2]'
+                            : 'text-[#14151A] dark:text-slate-200 hover:bg-white dark:hover:bg-slate-700'
                             }`}
                         >
-                          <div className="text-[13px] font-semibold text-[#14151A] dark:text-white">{lang.native}</div>
-                          <div className="text-[11.5px] text-[#666D7C] dark:text-slate-400">{lang.id === 'id' ? 'Indonesia' : 'English'}</div>
+                          {active && <Check size={13} strokeWidth={2.5} />}
+                          {lang.native}
                         </button>
                       );
                     })}
@@ -1417,7 +1417,7 @@ export function SettingsPage() {
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-4">
+                  <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col gap-4">
                     <div>
                       <h2 className="text-[15px] font-bold text-[#14151A] dark:text-white">Primary Accent Color</h2>
                       <p className="text-[12px] text-[#666D7C] dark:text-slate-400 mt-0.5">
