@@ -20,14 +20,14 @@ interface Props {
 
 const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 100) : 0);
 
-function Card({ title, hint, children, className = '' }: { title: string; hint?: string; children: React.ReactNode; className?: string }) {
+function Card({ title, hint, children, className = '', center = false }: { title: string; hint?: string; children: React.ReactNode; className?: string; center?: boolean }) {
   return (
-    <section className={`rounded-xl border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 p-4 min-w-0 ${className}`}>
+    <section className={`rounded-xl border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 p-4 min-w-0 flex flex-col ${className}`}>
       <header className="mb-3">
         <h3 className="text-[12px] font-bold text-[#14151A] dark:text-white">{title}</h3>
         {hint && <p className="text-[11px] text-[#667085] mt-0.5">{hint}</p>}
       </header>
-      {children}
+      <div className={`flex-1 flex flex-col ${center ? 'justify-center' : ''}`}>{children}</div>
     </section>
   );
 }
@@ -75,7 +75,7 @@ function Donut({ summary, activeFilter, onFilter }: Props) {
         </div>
       </div>
 
-      <ul className="w-full min-w-0 space-y-1">
+      <ul className="w-full max-w-[260px] min-w-0 space-y-0.5">
         {ORDER.map((k) => {
           const n = summary.counts[k];
           const active = activeFilter === k;
@@ -144,9 +144,9 @@ function Gauge({ net, analyzed }: { net: number; analyzed: number }) {
   );
 }
 
-function formatBucket(start: string, unit: 'day' | 'week') {
+function formatBucket(start: string) {
   const d = new Date(`${start}T12:00:00`);
-  return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) + (unit === 'week' ? '' : '');
+  return `${d.getDate()}/${d.getMonth() + 1}`;
 }
 
 /** Stacked columns of comments per period. */
@@ -157,12 +157,12 @@ function Trend({ summary }: { summary: SentimentSummary }) {
   }
   return (
     <div>
-      <div className="flex h-36 items-end justify-center gap-1 sm:gap-1.5" role="img" aria-label="Tren sentimen komentar per periode">
+      <div className="flex h-44 items-end justify-center gap-1 sm:gap-1.5" role="img" aria-label="Tren sentimen komentar per periode">
         {summary.trend.map((b) => (
           <div
             key={b.start}
             className="flex-1 min-w-0 max-w-[48px] h-full flex flex-col justify-end"
-            title={`${formatBucket(b.start, summary.trendUnit)}${summary.trendUnit === 'week' ? ' (minggu)' : ''}: ${b.total} komentar`}
+            title={`${formatBucket(b.start)}${summary.trendUnit === 'week' ? ' (minggu)' : ''}: ${b.total} komentar`}
           >
             {b.total === 0 ? (
               <div className="h-px w-full bg-[#E5E7EB] dark:bg-slate-700" />
@@ -181,7 +181,7 @@ function Trend({ summary }: { summary: SentimentSummary }) {
       <div className="mt-1.5 flex justify-center gap-1 sm:gap-1.5 text-[9.5px] text-[#667085]">
         {summary.trend.map((b, i) => (
           <div key={b.start} className={`flex-1 min-w-0 max-w-[48px] text-center truncate ${i % 2 === 1 ? 'hidden sm:block' : ''}`}>
-            {formatBucket(b.start, summary.trendUnit)}
+            {formatBucket(b.start)}
           </div>
         ))}
       </div>
@@ -229,7 +229,7 @@ function ByPost({ summary }: { summary: SentimentSummary }) {
       {summary.byPost.map((p) => {
         const netColor = p.net > 0 ? 'text-[#15803D]' : p.net < 0 ? 'text-[#B91C1C]' : 'text-[#667085]';
         return (
-          <li key={p.title} className="py-2 first:pt-0 last:pb-0">
+          <li key={p.title} className="py-2.5 first:pt-0 last:pb-0">
             <div className="flex items-start justify-between gap-3">
               <p className="min-w-0 text-[12px] leading-snug text-[#14151A] dark:text-slate-200 line-clamp-2 break-words">{p.title}</p>
               <div className="shrink-0 text-right leading-tight">
@@ -237,7 +237,7 @@ function ByPost({ summary }: { summary: SentimentSummary }) {
                 <div className="text-[10.5px] text-[#667085] tabular-nums">{p.total} komentar</div>
               </div>
             </div>
-            <div className="mt-1.5 flex h-1.5 w-full overflow-hidden rounded-full bg-[#E5E7EB] dark:bg-slate-700">
+            <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-[#E5E7EB] dark:bg-slate-700">
               {ORDER.filter((k) => k !== 'spam').map((k) =>
                 p.counts[k] > 0 ? (
                   <div key={k} style={{ width: `${(p.counts[k] / p.total) * 100}%`, backgroundColor: SENTIMENT_COLOR[k] }} title={`${SENTIMENT_LABELS[k]} ${p.counts[k]}`} />
@@ -264,18 +264,18 @@ export function SentimentOverview({ summary, activeFilter, onFilter, onKeyword }
       </div>
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[1.1fr_0.8fr_1.2fr]">
-        <Card title="Distribusi sentimen">
+        <Card title="Distribusi sentimen" center>
           <Donut summary={summary} activeFilter={activeFilter} onFilter={onFilter} />
         </Card>
-        <Card title="Skor bersih" hint="(positif − negatif) ÷ dianalisis. Spam tidak dihitung.">
+        <Card title="Skor bersih" hint="(positif − negatif) ÷ dianalisis. Spam tidak dihitung." center>
           <Gauge net={summary.netScore} analyzed={summary.analyzed} />
         </Card>
-        <Card title="Tren komentar" className="md:col-span-2 xl:col-span-1">
+        <Card title="Tren komentar" className="md:col-span-2 xl:col-span-1" center>
           <Trend summary={summary} />
         </Card>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid gap-3 lg:grid-cols-2 items-start">
         <Card title="Kata kunci pendorong sentimen" hint="Kata yang paling sering memicu skor positif / negatif">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
