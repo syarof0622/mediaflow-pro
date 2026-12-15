@@ -1384,6 +1384,32 @@ export function BrainstormingBoardPage({ isPublicRoute = false }: { isPublicRout
     setSelectedNodeId(id);
   };
 
+  // If the pointer is released outside the canvas (over a toolbar, outside the window, after a cancelled
+  // touch), the canvas handler never fires and the node keeps following the cursor ("kegeser"). Finish the
+  // gesture from the window instead.
+  const pointerUpRef = useRef<(e: React.PointerEvent) => void>(() => {});
+  pointerUpRef.current = handlePointerUp;
+  useEffect(() => {
+    const finish = (e: PointerEvent) => {
+      if (isDraggingNode.current || isResizingNode.current) {
+        pointerUpRef.current(e as unknown as React.PointerEvent);
+      }
+    };
+    const onBlur = () => {
+      if (isDraggingNode.current || isResizingNode.current) {
+        pointerUpRef.current({ clientX: 0, clientY: 0 } as unknown as React.PointerEvent);
+      }
+    };
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
   const handleNodePointerUp = (e: React.PointerEvent, id: string) => {
     // Handled by canvas PointerUp now
   };
@@ -2769,7 +2795,7 @@ export function BrainstormingBoardPage({ isPublicRoute = false }: { isPublicRout
             <div
               ref={transformLayerRef}
               className="absolute top-0 left-0 w-full h-full origin-top-left"
-              style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}
+              style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`, willChange: 'transform' }}
             >
               {/* Edges Layer */}
               <svg className="absolute top-0 left-0 pointer-events-none overflow-visible z-[5]" style={{ width: 1, height: 1 }}>
@@ -3013,7 +3039,7 @@ export function BrainstormingBoardPage({ isPublicRoute = false }: { isPublicRout
                         return (
                           <div
                             className="w-full mb-1.5 rounded-lg overflow-hidden shrink-0 border border-black/8 bg-black/5 relative z-10 pointer-events-auto flex-1 flex flex-col group/image"
-                            style={{ contain: 'layout style paint' }}
+                            style={{ contain: 'layout style' }}
                             onDoubleClick={(e) => {
                               e.stopPropagation();
                               if (fullDownloadUrl) setLightboxUrl(fullDownloadUrl);
