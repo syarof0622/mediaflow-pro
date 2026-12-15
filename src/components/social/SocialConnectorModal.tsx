@@ -138,7 +138,7 @@ export function SocialConnectorModal({
     }
   };
 
-  const handleTest = async () => {
+  const handleTest = async (secretsOverride?: Record<string, string>) => {
     setIsTesting(true);
     setTestResult(null);
     try {
@@ -147,10 +147,14 @@ export function SocialConnectorModal({
         platform,
         handle,
         config,
-        secrets,
+        secrets: secretsOverride ?? secrets,
       });
       if (res.ok) {
-        setTestResult({ ok: true, message: res.summary || 'Koneksi berhasil diverifikasi!' });
+        const followers = Number(res.connection?.followers_count);
+        const followersText = platform === 'instagram' && Number.isFinite(followers) && followers > 0
+          ? ` • ${new Intl.NumberFormat('id-ID').format(followers)} followers`
+          : '';
+        setTestResult({ ok: true, message: `${res.summary || 'Koneksi berhasil diverifikasi!'}${followersText}` });
         if (res.connection?.display_name) setDisplayName(res.connection.display_name);
         if (res.connection?.handle) setHandle(res.connection.handle);
         if (typeof res.connection?.followers_count === 'number') {
@@ -297,6 +301,47 @@ export function SocialConnectorModal({
             </ol>
           </div>
 
+          {platform === 'instagram' && guide.secretFields.map((field) => {
+            const masked = existing?.masked_credentials?.[field.key];
+            return (
+              <div key={field.key}>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-semibold text-[#14151A] dark:text-slate-200 flex items-center gap-1.5">
+                    <KeyRound size={12} className="text-[#7C6AF2]" />
+                    {field.label}
+                  </label>
+                  {masked && (
+                    <span className="text-[10.5px] font-mono px-2 py-0.5 rounded bg-[#F4F5F7] dark:bg-slate-800 text-[#666D7C]">
+                      Tersimpan: {masked}
+                    </span>
+                  )}
+                </div>
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={secrets[field.key] || ''}
+                  onChange={(e) => setSecrets((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                  onPaste={(e) => {
+                    if (platform !== 'instagram') return;
+                    const pasted = e.clipboardData.getData('text').trim();
+                    if (pasted.length < 20 || isTesting || isSaving) return;
+                    // Verify right away so the account and follower count show up without extra clicks.
+                    const next = { ...secrets, [field.key]: pasted };
+                    setSecrets(next);
+                    e.preventDefault();
+                    void handleTest(next);
+                  }}
+                  placeholder={masked ? 'Kosongkan jika tetap memakai token tersimpan' : field.placeholder}
+                  className="w-full h-9 px-3 rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-[#14151A] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#7C6AF2]/30"
+                />
+                {field.hint && (
+                  <p className="text-[11px] text-[#667085] mt-1">{field.hint}</p>
+                )}
+              </div>
+            );
+          })}
+
+
           <div className={`grid grid-cols-1 ${platform === 'website' ? '' : 'sm:grid-cols-2'} gap-3`}>
             <div>
               <label className="block text-xs font-semibold text-[#14151A] dark:text-slate-200 mb-1">
@@ -319,7 +364,7 @@ export function SocialConnectorModal({
                   type="text"
                   value={handle}
                   onChange={(e) => setHandle(e.target.value)}
-                  placeholder="@akun_resmi"
+                  placeholder={platform === 'instagram' ? 'Otomatis dari token' : '@akun_resmi'}
                   className="w-full h-9 px-3 rounded-lg border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-[#14151A] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#7C6AF2]/30"
                 />
               </div>
@@ -350,7 +395,7 @@ export function SocialConnectorModal({
           )}
 
           {guide.configFields
-            .filter((field) => !(platform === 'instagram' && hasAnyServerManagedAccess && !showCustomSecretOverride && field.key === 'ig_user_id'))
+            .filter((field) => !(platform === 'instagram' && field.key === 'ig_user_id'))
             .map((field) => (
               <div key={field.key}>
                 <label className="block text-xs font-semibold text-[#14151A] dark:text-slate-200 mb-1">
@@ -485,25 +530,23 @@ export function SocialConnectorModal({
                   {platform === 'instagram'
                     ? hasIgServerDiscovery
                       ? 'Mode Cepat @username aktif — cukup ketik @username akun IG Business/Creator.'
-                      : 'OAuth 1-Klik aktif — gunakan tombol Connect with Instagram atau pengaturan manual.'
+                      : 'OAuth 1-Klik aktif — gunakan tombol Connect with Instagram, atau tempel token di atas.'
                     : 'API Key bawaan aplikasi aktif — cukup isi @handle atau Channel ID saja.'}
                 </span>
               </div>
+              {platform !== 'instagram' && (
               <button
                 type="button"
                 onClick={() => setShowCustomSecretOverride((v) => !v)}
                 className="text-[11px] font-semibold text-[#7C6AF2] hover:underline cursor-pointer"
               >
-                {showCustomSecretOverride
-                  ? 'Sembunyikan lanjutan'
-                  : platform === 'instagram'
-                    ? 'Token / ID manual'
-                    : 'Pakai API Key pribadi'}
+                {showCustomSecretOverride ? 'Sembunyikan lanjutan' : 'Pakai API Key pribadi'}
               </button>
+              )}
             </div>
           )}
 
-          {(!hasAnyServerManagedAccess || showCustomSecretOverride) && guide.secretFields.map((field) => {
+          {platform !== 'instagram' && (!hasAnyServerManagedAccess || showCustomSecretOverride) && guide.secretFields.map((field) => {
             const masked = existing?.masked_credentials?.[field.key];
             return (
               <div key={field.key}>
@@ -520,6 +563,7 @@ export function SocialConnectorModal({
                 </div>
                 <input
                   type="password"
+                  autoComplete="off"
                   value={secrets[field.key] || ''}
                   onChange={(e) => setSecrets((prev) => ({ ...prev, [field.key]: e.target.value }))}
                   placeholder={masked ? 'Kosongkan jika tetap memakai token tersimpan' : field.placeholder}
@@ -550,7 +594,7 @@ export function SocialConnectorModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={handleTest}
+              onClick={() => handleTest()}
               disabled={isTesting || isSaving}
               className="h-9 px-3 rounded-lg border border-[#D5D9E2] dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-[#14151A] dark:text-white hover:bg-[#F4F5F7] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >

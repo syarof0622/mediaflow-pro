@@ -80,6 +80,22 @@ $check('search keeps its workspace scope', 'eq.' . $ws, $parse($evil['query'])['
 $check('only valid campaign UUIDs are used', true, str_contains($orVal, '11111111-1111-4111-8111-111111111111') && !str_contains($orVal, 'not-a-uuid') && !str_contains($orVal, "1'"));
 $check('date filter keeps posts without a date', true, str_contains($parse(mfp_social_posts_query($ws, ['since' => '2026-11-01T00:00:00Z'])['query'])['or'], 'published_at.is.null'));
 
+// ── Instagram: token-only connection (account is discovered from the token) ──
+$check('Instagram-login token is recognised', true, mfp_social_ig_is_login_token('IGAAXyZ1234567890abcdefghijklmnop'));
+$check('Facebook-login token is not an Instagram-login token', false, mfp_social_ig_is_login_token('EAAGm0PX4ZCpsBAxxxxxxxxxxxxxxxxxxxx'));
+$check('empty token is not an Instagram-login token', false, mfp_social_ig_is_login_token(''));
+$igPages = [
+    ['id' => '1', 'name' => 'Page without IG', 'access_token' => 'tokNone'],
+    ['id' => '2', 'name' => 'Page A', 'access_token' => 'tokA', 'instagram_business_account' => ['id' => '17841111', 'username' => 'brand_a', 'followers_count' => 1200]],
+    ['id' => '3', 'name' => 'Page B', 'access_token' => 'tokB', 'instagram_business_account' => ['id' => '17842222', 'username' => 'Brand_B', 'followers_count' => 99]],
+];
+$check('first IG-linked page is picked by default', '17841111', mfp_social_ig_pick_account($igPages)['id'] ?? null);
+$check('page token travels with the picked account', 'tokA', mfp_social_ig_pick_account($igPages)['page_token'] ?? null);
+$check('@username picks the matching account (case-insensitive)', '17842222', mfp_social_ig_pick_account($igPages, '@brand_b')['id'] ?? null);
+$check('unknown @username falls back to the first account', '17841111', mfp_social_ig_pick_account($igPages, 'someone_else')['id'] ?? null);
+$check('no IG-linked page gives null', null, mfp_social_ig_pick_account([['id' => '1', 'access_token' => 't']]));
+$check('followers are carried over as an int', 1200, mfp_social_ig_pick_account($igPages)['followers_count'] ?? null);
+
 if ($failures > 0) {
     echo "\n{$failures} PHP helper test(s) failed.\n";
     exit(1);

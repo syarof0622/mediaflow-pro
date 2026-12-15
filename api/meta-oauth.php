@@ -71,7 +71,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_GET['action'] ?? '') === 
     $redirectUri = mfp_public_origin($config) . '/api/meta-oauth.php?action=callback';
 
     // 1. Exchange code -> short-lived user token
-    $tokenUrl = 'https://graph.facebook.com/v21.0/oauth/access_token?' . http_build_query([
+    $tokenUrl = 'https://graph.facebook.com/' . MFP_META_GRAPH_VERSION . '/oauth/access_token?' . http_build_query([
         'client_id' => $appId,
         'client_secret' => $appSecret,
         'redirect_uri' => $redirectUri,
@@ -85,7 +85,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_GET['action'] ?? '') === 
     }
 
     // 2. Upgrade to ~60-day Long-Lived User Token
-    $llUrl = 'https://graph.facebook.com/v21.0/oauth/access_token?' . http_build_query([
+    $llUrl = 'https://graph.facebook.com/' . MFP_META_GRAPH_VERSION . '/oauth/access_token?' . http_build_query([
         'grant_type' => 'fb_exchange_token',
         'client_id' => $appId,
         'client_secret' => $appSecret,
@@ -95,7 +95,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_GET['action'] ?? '') === 
     $longToken = ($llSt === 200 && !empty($llRes['access_token'])) ? trim((string) $llRes['access_token']) : $shortToken;
 
     // 3. Find connected Facebook Page -> Instagram Business Account
-    $pagesUrl = 'https://graph.facebook.com/v21.0/me/accounts?' . http_build_query([
+    $pagesUrl = 'https://graph.facebook.com/' . MFP_META_GRAPH_VERSION . '/me/accounts?' . http_build_query([
         'fields' => 'id,name,access_token,instagram_business_account{id,username,name,followers_count}',
         'access_token' => $longToken,
     ]);
@@ -252,7 +252,7 @@ mfp_social_write_json($storeDir . '/oauth_state_' . $state . '.json', [
 ]);
 
 $redirectUri = mfp_public_origin($config) . '/api/meta-oauth.php?action=callback';
-$authUrl = 'https://www.facebook.com/v21.0/dialog/oauth?' . http_build_query([
+$authUrl = 'https://www.facebook.com/' . MFP_META_GRAPH_VERSION . '/dialog/oauth?' . http_build_query([
     'client_id' => $appId,
     'redirect_uri' => $redirectUri,
     'state' => $state,
