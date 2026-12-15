@@ -173,9 +173,7 @@ export const SocialMentionsTab = React.memo(function SocialMentionsTab({
       </div>
 
       {sentimentSummary.total > 0 && (
-        <div className="rounded-xl border border-[#EAECEF] dark:border-slate-700 bg-[#F8F9FB] dark:bg-slate-800/40 p-3 sm:p-4">
-          <SentimentOverview summary={sentimentSummary} activeFilter={sentimentFilter} onFilter={onChangeSentiment} onKeyword={onSearchChange} />
-        </div>
+        <SentimentOverview summary={sentimentSummary} activeFilter={sentimentFilter} onFilter={onChangeSentiment} onKeyword={onSearchChange} />
       )}
 
       {filteredMentionsCount === 0 ? (
