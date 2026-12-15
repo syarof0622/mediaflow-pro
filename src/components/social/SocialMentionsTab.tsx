@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, Loader2, MessageSquare, Plus, Search, X } from 'lucide-react';
 import { highlightParts } from '../../lib/mentionSearch';
 import { PageSizeOption, PaginationBar } from '../ui/PaginationBar';
@@ -14,6 +14,7 @@ const SENTIMENT_STYLE: Record<SentimentLabel, { badge: string; bar: string }> = 
   question: { badge: 'bg-[#FFEDD5] text-[#C2410C]', bar: 'bg-[#EA580C]' },
   spam: { badge: 'bg-[#F4F1FE] text-[#7C6AF2]', bar: 'bg-[#7C6AF2]' },
 };
+const SEARCH_DEBOUNCE_MS = 400;
 const SENTIMENT_ORDER: SentimentLabel[] = ['positive', 'neutral', 'question', 'negative', 'spam'];
 
 interface SocialMentionsTabProps {
@@ -56,6 +57,32 @@ export const SocialMentionsTab = React.memo(function SocialMentionsTab({
   onPageSizeChange,
 }: SocialMentionsTabProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  // The input keeps its own draft; the (heavier) filtering, charts and list only update once typing pauses,
+  // on Enter, or when the box is cleared.
+  const [draft, setDraft] = useState(searchQuery);
+  const lastApplied = useRef(searchQuery);
+  useEffect(() => {
+    // The query can also change from outside (clicking a keyword chip).
+    if (searchQuery !== lastApplied.current) {
+      lastApplied.current = searchQuery;
+      setDraft(searchQuery);
+    }
+  }, [searchQuery]);
+  useEffect(() => {
+    if (draft === lastApplied.current) return;
+    const timer = window.setTimeout(() => {
+      lastApplied.current = draft;
+      onSearchChange(draft);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [draft, onSearchChange]);
+  const applyNow = (value: string) => {
+    lastApplied.current = value;
+    setDraft(value);
+    onSearchChange(value);
+  };
+  const isPending = draft !== searchQuery;
   const selected = useMemo(() => displayedMentions.find((m) => m.id === selectedId) ?? null, [displayedMentions, selectedId]);
   const selectedAnalysis = useMemo(() => (selected ? analyzeSentiment(selected.comment_text) : null), [selected]);
 
@@ -102,16 +129,22 @@ export const SocialMentionsTab = React.memo(function SocialMentionsTab({
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#667085] pointer-events-none" />
           <input
             type="search"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                applyNow(draft);
+              }
+            }}
             placeholder='Cari komentar: kata kunci, @akun, atau judul konten. Contoh: link daftar "uji keterbacaan"'
             aria-label="Cari komentar berdasarkan kata kunci"
             className="w-full h-10 pl-9 pr-9 rounded-xl border border-[#EAECEF] dark:border-slate-700 bg-white dark:bg-slate-900 text-[13px] text-[#14151A] dark:text-white placeholder:text-[#98A2B3] focus:outline-none focus:border-[#7C6AF2] focus:ring-2 focus:ring-[#7C6AF2]/20 [&::-webkit-search-cancel-button]:hidden"
           />
-          {searchQuery && (
+          {draft && (
             <button
               type="button"
-              onClick={() => onSearchChange('')}
+              onClick={() => applyNow('')}
               aria-label="Hapus pencarian"
               className="absolute right-2 top-1/2 -translate-y-1/2 h-6 w-6 rounded-full flex items-center justify-center text-[#667085] hover:bg-[#F4F5F7] dark:hover:bg-slate-800 cursor-pointer"
             >
@@ -119,7 +152,12 @@ export const SocialMentionsTab = React.memo(function SocialMentionsTab({
             </button>
           )}
         </div>
-        {searchTerms.length > 0 && (
+        {isPending && (
+          <p className="text-[11.5px] text-[#667085] flex items-center gap-1.5" role="status">
+            <Loader2 size={12} className="animate-spin" /> Mencari…
+          </p>
+        )}
+        {!isPending && searchTerms.length > 0 && (
           <p className="text-[11.5px] text-[#667085]" role="status">
             Menampilkan <b className="text-[#14151A] dark:text-white tabular-nums">{sentimentSummary.total}</b> dari {totalMentionsCount} komentar
             yang memuat{' '}
@@ -147,7 +185,7 @@ export const SocialMentionsTab = React.memo(function SocialMentionsTab({
             <>
               <p className="text-sm font-semibold text-[#14151A] dark:text-white">Tidak ada komentar yang cocok</p>
               <p className="text-xs max-w-md mx-auto">Coba kata kunci lain atau kurangi jumlah kata. Semua kata harus ada di komentar.</p>
-              <button type="button" onClick={() => onSearchChange('')} className="h-8 px-3 rounded-lg border border-[#EAECEF] dark:border-slate-700 text-xs font-semibold text-[#14151A] dark:text-white cursor-pointer">
+              <button type="button" onClick={() => applyNow('')} className="h-8 px-3 rounded-lg border border-[#EAECEF] dark:border-slate-700 text-xs font-semibold text-[#14151A] dark:text-white cursor-pointer">
                 Hapus pencarian
               </button>
             </>

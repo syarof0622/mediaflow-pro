@@ -17,7 +17,10 @@ test.describe('Social mentions keyword search', () => {
     const before = await rows.count();
     expect(before).toBeGreaterThan(1);
 
+    // Typing alone must not filter yet: the list only updates after a short pause (or Enter).
     await search.fill('belum bisa');
+    await expect(rows).toHaveCount(before);
+    await expect(page.getByText('Mencari…')).toBeVisible();
     await expect(page.getByRole('status')).toContainText('Menampilkan 1 dari');
     await expect(rows).toHaveCount(1);
     await expect(page.locator('mark').filter({ hasText: /belum/i }).first()).toBeVisible();
