@@ -57,6 +57,9 @@ if (preg_match('#/(17841405942643766|me)/media$#', $path)) {
   }
   echo json_encode(['data'=>[$mk('m1')]]); exit;
 }
+if (preg_match('#/me/permissions$#', $path)) {
+  echo json_encode(['data'=>[['permission'=>'instagram_basic','status'=>'granted'],['permission'=>'instagram_manage_insights','status'=>'granted'],['permission'=>'ads_read','status'=>'granted']]]); exit;
+}
 if (preg_match('#/m\\d+/insights$#', $path)) {
   if (str_contains($tok, 'NOINS')) { http_response_code(403); $err('(#10) Application does not have permission for this action', 10); exit; }
   $m = $q['metric'] ?? '';

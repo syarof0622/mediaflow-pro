@@ -341,8 +341,8 @@ export function SocialMonitoringPage() {
     let topPlatformEr = 0;
     byPlatform.forEach((v, k) => {
       if (v.reach <= 0 && v.engagements <= 0) return;
-      const wEr = v.reach > 0 ? (v.engagements / v.reach) * 100 : 0;
-      if (wEr >= topPlatformEr) {
+      const wEr = v.reach > 0 ? (v.engagements / v.reach) * 100 : v.count > 0 ? v.erSum / v.count : 0;
+      if (topPlatform === null || wEr >= topPlatformEr) {
         topPlatformEr = wEr;
         topPlatform = k;
       }
@@ -544,6 +544,8 @@ export function SocialMonitoringPage() {
       quadrantByPostId,
       reachThreshold,
       erThreshold,
+      postCount,
+      reachMissing: totalReach === 0 && totalInteractions > 0,
       reachBars,
       erBars,
       followerBars,
@@ -1016,6 +1018,7 @@ export function SocialMonitoringPage() {
                       {/permission|\(#10\)|\(#200\)|insights/i.test(String(overview.connections.find((c) => c.platform === 'instagram')?.config?.insights_error || '')) && (
                         <ol className="text-[11px] text-left text-[#666D7C] dark:text-slate-300 max-w-md list-decimal pl-4 space-y-0.5">
                           <li>Meta App Dashboard → Facebook Login for Business → Konfigurasi → tambahkan izin <code>instagram_manage_insights</code> (serta <code>instagram_basic</code>, <code>pages_show_list</code>, <code>pages_read_engagement</code>) lalu Simpan.</li>
+                          <li>Business Settings → Pengguna sistem → tambahkan aset: akun Instagram <em>dan</em> Halaman Facebook yang tertaut, dengan akses penuh/Insights (konfigurasi saat ini hanya memuat akun Instagram, tanpa Halaman).</li>
                           <li>Use cases → Instagram API → klik &quot;Buat token&quot; lagi (izin tertanam di token, jadi token lama tidak ikut berubah).</li>
                           <li>Tempel token baru lewat &quot;Atur koneksi&quot; lalu Simpan &amp; Sync.</li>
                         </ol>
@@ -1179,7 +1182,7 @@ export function SocialMonitoringPage() {
                           >
                             {badgeLabel}
                           </span>
-                          <span className="text-[10.5px] text-[#667085]">{formatRelativeTime(conn?.last_synced_at)}</span>
+                          <span className="text-[10.5px] text-[#667085]">{conn ? formatRelativeTime(conn.last_synced_at) : 'Belum terhubung'}</span>
                         </div>
                       </button>
                     );
@@ -1282,11 +1285,34 @@ export function SocialMonitoringPage() {
                       Reach × Engagement Matrix
                     </h2>
                     <p className="text-[11.5px] text-[#666D7C] dark:text-slate-400">
-                      Kuadran performa konten (median: {formatCompactNumber(stats.reachThreshold)} reach • {stats.erThreshold.toFixed(2)}% ER)
+                      {stats.reachMissing
+                        ? 'Kuadran butuh data reach dari Meta'
+                        : `Kuadran performa konten (median: ${formatCompactNumber(stats.reachThreshold)} reach • ${stats.erThreshold.toFixed(2)}% ER)`}
                     </p>
                   </div>
                 </div>
 
+                {stats.reachMissing ? (
+                  <div className="rounded-xl border border-[#EA580C]/25 bg-[#FFEDD5]/50 dark:bg-amber-950/20 p-3 space-y-2">
+                    <p className="text-[12px] font-semibold text-[#14151A] dark:text-white">
+                      Kuadran belum bisa dihitung
+                    </p>
+                    <p className="text-[11.5px] text-[#666D7C] dark:text-slate-300 leading-snug">
+                      Reach semua {stats.postCount} postingan masih 0, jadi tidak ada yang bisa disebut "Hidden Gems" atau "Needs Optimization".
+                      Kuadran muncul otomatis setelah insights Instagram tersambung (lihat panel di sebelah kiri).
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMatrixFilter('all');
+                        setActiveTab('attribution');
+                      }}
+                      className="text-xs font-semibold text-[#7C6AF2] hover:underline cursor-pointer"
+                    >
+                      Lihat {stats.postCount} postingan →
+                    </button>
+                  </div>
+                ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {stats.quadrants.map((q) => {
                     const palette =
@@ -1324,14 +1350,18 @@ export function SocialMonitoringPage() {
                     );
                   })}
                 </div>
+                )}
               </div>
             </div>
 
-            {/* Top Performing Content Linked to Tasks */}
+            {/* Top Performing Content (task-linked posts are tagged in the table) */}
             <div className="bg-white dark:bg-slate-900 border border-[#EAECEF] dark:border-slate-800 rounded-[14px] px-[18px] py-[14px] space-y-2">
               <div className="flex items-center justify-between">
                 <h2 className="text-[14.5px] font-bold text-[#14151A] dark:text-white">
-                  Top Performing Content Linked to Tasks
+                  Top Performing Content
+                  <span className="ml-2 text-[11px] font-medium text-[#667085]">
+                    {linkedPostsCount} dari {filteredMetrics.length} terhubung ke task
+                  </span>
                 </h2>
                 <button
                   type="button"

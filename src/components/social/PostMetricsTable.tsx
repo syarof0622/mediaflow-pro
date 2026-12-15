@@ -48,7 +48,9 @@ export const PostMetricsTable = React.memo(function PostMetricsTable({
                   ? { label: 'Top Performer', cls: 'bg-[#DCFCE7] text-[#15803D]' }
                   : (r.reach || r.views) >= 50000
                     ? { label: 'Viral Spike', cls: 'bg-[#F4F1FE] text-[#7C6AF2]' }
-                    : { label: 'Goal Met', cls: 'bg-[#DCFCE7] text-[#15803D]' };
+                    : (r.reach || r.views) > 0
+                      ? { label: 'Goal Met', cls: 'bg-[#DCFCE7] text-[#15803D]' }
+                      : { label: 'Reach belum ada', cls: 'bg-[#F4F5F7] text-[#666D7C] dark:bg-slate-700 dark:text-slate-300' };
               return (
                 <tr key={r.id} className="hover:bg-[#F8F9FB] dark:hover:bg-slate-800/40">
                   <td className="py-2.5 px-3 max-w-[230px] lg:max-w-[270px]">
