@@ -94,34 +94,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_GET['action'] ?? '') === 
     [$llSt, $llRes] = mfp_curl('GET', $llUrl, []);
     $longToken = ($llSt === 200 && !empty($llRes['access_token'])) ? trim((string) $llRes['access_token']) : $shortToken;
 
-    // 3. Find connected Facebook Page -> Instagram Business Account
-    $pagesUrl = 'https://graph.facebook.com/' . MFP_META_GRAPH_VERSION . '/me/accounts?' . http_build_query([
-        'fields' => 'id,name,access_token,instagram_business_account{id,username,name,followers_count}',
-        'access_token' => $longToken,
-    ]);
-    [$pSt, $pRes] = mfp_curl('GET', $pagesUrl, []);
-    $pages = ($pSt === 200 && is_array($pRes['data'] ?? null)) ? $pRes['data'] : [];
-
-    $chosenIg = null;
-    $chosenToken = $longToken;
-    foreach ($pages as $page) {
-        $ig = $page['instagram_business_account'] ?? null;
-        if (is_array($ig) && !empty($ig['id'])) {
-            $chosenIg = $ig;
-            if (!empty($page['access_token'])) {
-                $chosenToken = trim((string) $page['access_token']);
-            }
-            break;
-        }
+    // 3. Find the Instagram Business/Creator account behind the login (Page-linked or Instagram-only)
+    try {
+        $acct = mfp_social_ig_resolve_account($longToken);
+    } catch (Throwable $e) {
+        $renderPopupResponse(['type' => 'MFP_META_OAUTH_RESULT', 'ok' => false, 'error' => $e->getMessage()]);
     }
-
-    if ($chosenIg === null) {
-        $renderPopupResponse([
-            'type' => 'MFP_META_OAUTH_RESULT',
-            'ok' => false,
-            'error' => 'Tidak ditemukan akun Instagram Business yang terhubung ke Facebook Page Anda.',
-        ]);
-    }
+    $chosenToken = (string) $acct['token'];
+    $chosenIg = array_merge(['id' => $acct['ig_user_id']], is_array($acct['profile']) ? $acct['profile'] : []);
+    $chosenIg['id'] = (string) $acct['ig_user_id'];
 
     $workspaceId = strtolower((string) $stateData['workspace_id']);
     $userId = (string) ($stateData['user_id'] ?? '');
@@ -156,7 +137,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_GET['action'] ?? '') === 
         'handle' => '@' . ltrim($username, '@'),
         'status' => 'connected',
         'followers_count' => $followers,
-        'config' => ['ig_user_id' => $igUserId, 'mode' => 'oauth'],
+        'config' => ['ig_user_id' => $igUserId, 'mode' => 'oauth', 'api' => (string) ($acct['api'] ?? 'facebook')],
         'last_synced_at' => gmdate('c'),
         'last_error' => null,
         'created_by' => $userId !== '' ? $userId : null,
@@ -252,12 +233,22 @@ mfp_social_write_json($storeDir . '/oauth_state_' . $state . '.json', [
 ]);
 
 $redirectUri = mfp_public_origin($config) . '/api/meta-oauth.php?action=callback';
-$authUrl = 'https://www.facebook.com/' . MFP_META_GRAPH_VERSION . '/dialog/oauth?' . http_build_query([
+$configId = preg_replace('/\D+/', '', (string) ($config['private']['META_CONFIG_ID'] ?? ''));
+$authParams = [
     'client_id' => $appId,
     'redirect_uri' => $redirectUri,
     'state' => $state,
-    'scope' => 'instagram_basic,instagram_manage_insights,pages_show_list,business_management',
     'response_type' => 'code',
-]);
+];
+if ($configId !== '') {
+    // Facebook Login for Business ("Instagram API (Login Terpadu)"): permissions come from the saved
+    // configuration, so Meta ignores `scope` and requires config_id instead.
+    $authParams['config_id'] = $configId;
+    $authParams['override_default_response_type'] = 'true';
+    $authParams['display'] = 'popup';
+} else {
+    $authParams['scope'] = 'instagram_basic,instagram_manage_insights,pages_show_list,business_management';
+}
+$authUrl = 'https://www.facebook.com/' . MFP_META_GRAPH_VERSION . '/dialog/oauth?' . http_build_query($authParams);
 
 mfp_json(200, ['success' => true, 'auth_url' => $authUrl]);
