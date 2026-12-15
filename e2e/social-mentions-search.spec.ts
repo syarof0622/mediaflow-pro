@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 test.describe('Social mentions keyword search', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
+    localStorage.setItem('mfp_language', 'off');
       localStorage.setItem('mfp_setup_config', JSON.stringify({ SUPABASE_URL: '', SUPABASE_ANON_KEY: '', DISTRIBUTION_MODE: 'development', APP_ID: 'mediaflow-pro', APP_VERSION: '1.0.0' }));
     });
     await page.route('**/config/runtime-config.json', (r) => r.fulfill({ status: 404, contentType: 'application/json', body: '{}' }));

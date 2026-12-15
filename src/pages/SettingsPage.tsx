@@ -1,4 +1,5 @@
 import { readableOn } from '../lib/accentTheme';
+import { LANGUAGES, getLanguage, setLanguage } from '../i18n';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useDemoStore } from '../store/demoStore';
@@ -7,7 +8,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../store/authStore';
 import { useAppStore } from '../store/appStore';
 import {
-  User, Building, Bell, Palette, Blocks, AlertTriangle,
+  User, Building, Bell, Palette, Blocks, AlertTriangle, Languages,
   Loader2, Save, Terminal, Lock, Plus, X, Key,
   Database, RefreshCw, Download, Upload, Mail, Settings,
   ChevronUp, ChevronDown, RotateCcw, Eye, Link2, ExternalLink,
@@ -1312,6 +1313,34 @@ export function SettingsPage() {
             {/* TAB 4: APPEARANCE (Pendev mpxAh) */}
             {activeTab === 'appearance' && (
               <div className="animate-in fade-in w-full space-y-4">
+                {/* Language: shown in both languages so it can always be found */}
+                <div data-no-translate className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Languages size={16} className="text-[#7C6AF2]" />
+                    <h2 className="text-[15px] font-bold text-[#14151A] dark:text-white">Language / Bahasa</h2>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-[520px]">
+                    {LANGUAGES.map((lang) => {
+                      const active = getLanguage() === lang.id;
+                      return (
+                        <button
+                          type="button"
+                          key={lang.id}
+                          aria-pressed={active}
+                          onClick={() => setLanguage(lang.id)}
+                          className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${active
+                            ? 'border-[#18181B] dark:border-[#7C6AF2] bg-[#F8F9FB] dark:bg-indigo-950/30 ring-1 ring-[#18181B] dark:ring-[#7C6AF2]'
+                            : 'border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#CBD5E1]'
+                            }`}
+                        >
+                          <div className="text-[13px] font-semibold text-[#14151A] dark:text-white">{lang.native}</div>
+                          <div className="text-[11.5px] text-[#666D7C] dark:text-slate-400">{lang.id === 'id' ? 'Indonesia' : 'English'}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 {/* Top 2-Col: Theme & Density + Primary Accent Color */}
                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
                   <div className="rounded-xl border border-[#EAECEF] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
