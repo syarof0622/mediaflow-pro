@@ -48,6 +48,9 @@ const POSITIVE: Record<string, number> = {
   ...POSITIVE_BASE,
   ...expand(1, 'mantul sip asik asyik seru cakep cantik indah elok ganteng apik ciamik luhur terpuji terhormat hormat kagum takjub terkesan terpesona menginspirasi inspirasi memotivasi motivasi termotivasi menyemangati bersemangat antusias optimis optimistis bahagia gembira riang ceria lega tenang nyaman aman damai sejahtera makmur maju berkembang unggul unggulan berprestasi prestasi pemenang menang lulus berhasil tercapai terwujud bermutu berkualitas kualitas kompeten handal andal tangguh tanggap sigap responsif santun sopan bijak bijaksana adil jujur amanah transparan akuntabel kredibel terpercaya dipercaya tepat akurat relevan efektif efisien praktis simpel sederhana gampang lancar mulus jernih lugas ringkas komprehensif mendetail detail bernas edukatif mendidik bermakna bernilai berharga manfaat berguna penting dibutuhkan diperlukan ditunggu menarik memikat mengagumkan membanggakan menakjubkan memukau mempesona menyenangkan menghibur menggembirakan mengharukan menyentuh terharu haru apresiasi mengapresiasi dukung mendukung support dukungan setuju sepakat sependapat benar betul rekomendasi merekomendasikan layak pantas patut ditiru teladan panutan lanjutkan gaspol gaskeun jaya jayalah kompak solid guyub rukun bersatu sinergi kolaborasi kreatif inovatif orisinal unik segar fresh modern kekinian joss jozz markotop gokil dewa sultan subhanallah subhanalloh masyaalloh hamdalah alhamdulilah jazakallah jazakumullah barakallahu barokah karomah mubarak istiqomah istiqamah khusyuk sholeh saleh salih sholihah shalihah ikhlas tawadhu mendoakan doa rahmat rahmah ridho sae becik ayu mantep brilliant superb wonderful beautiful lovely impressive inspiring informative useful valuable congratulations kudos proud happy glad grateful appreciate appreciated thankful recommend enjoy enjoyed delightful clear clean smooth fast quick reliable friendly supportive genius legend'),
   ...expand(2, 'luar-biasa terbaik memukau istimewa spektakuler fenomenal megah gemilang cemerlang magnificent stunning phenomenal flawless exceptional remarkable'),
+  ...expand(1, 'mumpuni piawai lihai ahli pakar mahir terampil cerdas pintar pandai cerdik tekun rajin gigih ulet disiplin konsisten komitmen berdedikasi dedikasi loyal setia tulus dermawan peduli perhatian empati simpati welas kasih cinta mencintai tercinta harmonis toleran toleransi inklusif merdeka mandiri berdaya memberdayakan pemberdayaan tercerahkan mencerahkan pencerahan mencerdaskan cerdaskan berwawasan wawasan kemajuan terdepan terkemuka ternama populer diminati digemari disukai dicintai diidolakan idola ikon inspirator gercep kilat ringan stabil kokoh tertata terstruktur sistematis terorganisir terorganisasi bersih higienis asri estetik estetis artistik aesthetic elegan anggun mewah premium berkelas syukur bersyukur mensyukuri syukurlah trimakasih trims tks makasi matursuwun nuhun suwun maturnuwun cucok cocok sesuai pas bagoes kerenlah terbantu tercerdaskan bismillah doakan didoakan fantastic fabulous gorgeous adorable cool sweet neat epic legendary masterpiece classy elegant stylish solid strong powerful effective efficient insightful educational enlightening motivating uplifting heartwarming touching moving thoughtful respect respectful admire admired adore loved loving enjoyable pleasant thankyou tysm ty goodjob welldone cheers bless blessed blessing godbless hooray yay'),
+  ...expand(0.5, 'lumayan baguslah moga semoga insyaallah inshaallah boleh'),
+  ...expand(2, 'spektakuler fenomenal gemilang cemerlang magnificent stunning phenomenal flawless exceptional remarkable'),
 };
 
 const NEGATIVE: Record<string, number> = {
@@ -55,6 +58,8 @@ const NEGATIVE: Record<string, number> = {
   ...expand(1, 'lelet lamban lola ngelag lag hang ngadat galat crash glitch kendala hambatan gangguan trouble kacau berantakan semrawut amburadul ruwet njlimet rumit membingungkan membosankan monoton hambar garing basi usang ketinggalan kuno jadul mundur merosot menurun anjlok jeblok bobrok bangkrut rugi kerugian merugikan dirugikan mubazir percuma menyesal sesal penyesalan keberatan memberatkan menyulitkan mempersulit dipersulit menyusahkan repot merepotkan cape capek kesel jengkel dongkol geram murka emosi muak jijik ilfeel ilfil menjijikkan memuakkan menyebalkan menjengkelkan mengesalkan tercela curang kecurangan nepotisme kolusi suap gratifikasi korup manipulasi memanipulasi menyesatkan sesat fitnah memfitnah provokasi provokator kebohongan pembohong dusta berdusta palsu gadungan ilegal melanggar pelanggaran keliru kekeliruan kesalahan lebay norak murahan cemen lembek lemah loyo apatis cuek acuh abai mengabaikan diabaikan dicuekin dikacangin ghosting amatir asalasalan seenaknya arogan sombong angkuh congkak kasar biadab bejat zalim dzalim aniaya menindas penindasan bullying perundungan kekerasan ancaman mengancam teror bahaya berbahaya mengkhawatirkan memprihatinkan ironis tragis menyedihkan sedih duka frustrasi frustasi stres stress depresi trauma khawatir cemas resah gelisah panik curiga mencurigakan janggal ganjil absurd konyol sinting idiot dungu bego bloon pekok jancok jancuk asu kampret kampungan sialan sial keparat bajingan setan iblis laknat terkutuk munafik sotoy elek ngelu ripoff sucks stupid ridiculous pathetic horrible disgusting annoying frustrating waste lazy rude unfair corrupt liar lie lies cheat cheating fraud toxic mess chaos crash laggy'),
   ...expand(2, 'jahat kejam sadis keji bengis licik culas picik rakus serakah tamak zalim fasik'),
   ...expand(0.5, 'aneh ganjil'),
+  ...expand(1, 'hancur remuk runtuh kegagalan kemunduran buntu mentok stagnan stuck tersendat tersumbat terhambat terlambat tertunda ditunda molor ngaret delay delayed diblokir blokir dibatalkan batal pembatalan dibatalin cancel canceled dibekukan kritikan aduan pengaduan ngeluh mengeluh dikeluhkan kekurangan kurangnya minimnya kelamaan kotor jorok bau busuk menjijikan hina menghina penghinaan melecehkan pelecehan rasis rasisme intoleran intoleransi rawan berisiko kw abal pencurian mencuri maling copas plagiat plagiarisme menjiplak jiplak ngejiplak malas males ogah enggan nyesel nyesal bete badmood sumpek suntuk jenuh jengah gerah risih risi ampas cringe pansos caper pencitraan mangkrak terbengkalai terlantar telantar menelantarkan diterlantarkan kumuh roboh bocor retak ambruk wrong fail failed failure poor boring confusing confused disaster nonsense garbage trash shame shameful disgrace disrespect unprofessional unacceptable unhappy upset angry mad sad regret bugs bugged buggy expensive overpriced scammer misleading misinformation disinformation propaganda biased bias harassment abuse abusive violence violent threat hateful judes jutek ketus galak'),
+  ...expand(0.5, 'kritik minim terbatas alay sok drama kontroversi kontroversial'),
 };
 
 /** Common stretched/misspelled forms ("kerenn", "alhamdulilah"): letters repeated twice are collapsed on both sides. */
@@ -90,6 +95,16 @@ const NEGATIVE_PHRASES = [
   'tidak relevan', 'tidak valid', 'tidak rapi', 'tidak etis', 'kurang bermanfaat', 'kurang jelas', 'kurang tepat',
   'kurang profesional', 'kurang responsif', 'kurang memuaskan', 'kurang informatif', 'kapan diperbaiki', 'tolong diperbaiki',
   'mohon diperbaiki', 'harus diperbaiki', 'perlu diperbaiki', 'perlu dibenahi', 'harus dibenahi', 'mohon dibenahi',
+  'belum jelas', 'belum lengkap', 'belum update', 'tidak update', 'belum diperbarui', 'tidak diperbarui', 'lama banget', 'terlalu lama',
+  'lama sekali', 'kok lama', 'kok susah', 'cari muka', 'tidak tepat guna', 'tidak terurus', 'tidak ada perubahan',
+  'tidak ada perkembangan', 'tidak ada kemajuan', 'tidak ada transparansi', 'tidak ada pertanggungjawaban', 'mark up', 'mark-up',
+  'sakit hati', 'bad mood', 'kecewa berat', 'sangat kecewa', 'sungguh disayangkan', 'disayangkan', 'segera ditindak',
+  'tolong ditindak', 'harus ditindak', 'usut tuntas', 'akan saya laporkan', 'akan kami laporkan', 'saya laporkan', 'kami laporkan',
+  'tidak manusiawi', 'tidak beretika', 'tidak beradab', 'tidak tahu malu', 'tak tahu malu', 'gak tau malu', 'nggak tau malu',
+  'tidak tahu diri', 'gak punya malu', 'lempar tanggung jawab', 'saling lempar', 'pura-pura', 'pura pura', 'omong kosong',
+  'janji palsu', 'bohong terus', 'dibiarkan begitu saja', 'tidak dianggap', 'tidak dihargai', 'tidak menghargai',
+  'tidak menghormati', 'tidak sopan', 'kurang sopan', 'kurang ramah', 'perlu perbaikan', 'jangan dipercaya',
+  'jangan percaya', 'hati-hati penipuan', 'awas penipuan', 'bukan solusi', 'bukan jawaban', 'tidak ada manfaat',
 ];
 const POSITIVE_PHRASES = [
   'luar biasa', 'mantap jiwa', 'terima kasih', 'thank you', 'good job', 'well done', 'barakallah fiik', 'sangat membantu',
@@ -102,6 +117,17 @@ const POSITIVE_PHRASES = [
   'pelayanan baik', 'pelayanan ramah', 'pelayanan cepat', 'respon cepat', 'respon baik', 'sangat jelas', 'mudah dipahami',
   'mudah dimengerti', 'mudah dipakai', 'mudah digunakan', 'mudah diakses', 'terus berkarya', 'teruslah berkarya',
   'sehat selalu', 'panjang umur', 'barakallah', 'baarakallah',
+  'tepat waktu', 'sesuai jadwal', 'sesuai kebutuhan', 'sesuai target', 'memenuhi harapan', 'melebihi harapan', 'di atas harapan',
+  'keren abis', 'kece abis', 'mantap abis', 'mantul banget', 'gak ada obat', 'nggak ada obat', 'ga ada obat', 'the best', 'all the best',
+  'salam sehat', 'salam sejahtera', 'salam semangat', 'selamat bertugas', 'selamat berjuang', 'selamat berkarya', 'turut bangga',
+  'ikut bangga', 'ikut senang', 'turut senang', 'turut mendoakan', 'turut berbahagia', 'ditunggu karya', 'ditunggu kelanjutannya',
+  'ditunggu update', 'lanjut terus', 'terus berinovasi', 'terus berprestasi', 'terus maju', 'makin maju', 'makin keren',
+  'makin mantap', 'semakin baik', 'semakin maju', 'semakin keren', 'semakin berkembang', 'jadi lebih baik', 'lebih baik lagi',
+  'sangat apresiasi', 'sangat mengapresiasi', 'sangat terbantu', 'terbantu sekali', 'sangat lengkap', 'sangat detail',
+  'sangat rapi', 'sangat profesional', 'sangat ramah', 'sangat cepat', 'sangat responsif', 'sangat direkomendasikan',
+  'highly recommended', 'must try', 'worth it', 'love it', 'love this', 'so good', 'so nice', 'so proud', 'very good',
+  'very nice', 'very helpful', 'thank u', 'thanks so much', 'many thanks', 'big thanks', 'well said', 'nice one', 'nice work',
+  'good work', 'great work', 'great content', 'great info', 'keep going', 'proud of', 'congratulations on',
 ];
 
 const NEGATORS = new Set([
@@ -114,16 +140,16 @@ const INTENSIFIERS = new Set([
 ]);
 
 const POSITIVE_EMOJI = [
-  '😍', '❤', '👍', '👏', '🔥', '🙏', '😊', '🥰', '💯', '✨', '🤩', '😘', '💪', '🙌', '😁', '😄', '💖', '🤲', '🌟',
+  '🕋', '🌸', '🌺', '🌷', '🍀', '🌻', '🦋', '🎈', '🎁', '🏅', '😍', '❤', '👍', '👏', '🔥', '🙏', '😊', '🥰', '💯', '✨', '🤩', '😘', '💪', '🙌', '😁', '😄', '💖', '🤲', '🌟',
   '😉', '🙂', '☺', '😇', '🤗', '😻', '👌', '🤝', '🎉', '🥳', '🏆', '🌹', '💐', '💕', '💗', '💓', '💝', '🫶', '🤍', '💚',
   '💙', '🧡', '💛', '✅', '⭐', '🎊', '👑', '🕌', '🥇', '🎓', '📚',
 ];
-const NEGATIVE_EMOJI = ['😡', '😠', '👎', '🤬', '😤', '😞', '😒', '🤮', '💩', '😢', '😩', '😫', '😖', '😣', '🙄', '😑', '😔', '😟', '😰', '😱', '💔', '🤦', '👿', '😾', '🖕'];
+const NEGATIVE_EMOJI = ['😡', '😠', '👎', '🤬', '😤', '😞', '😒', '🤮', '💩', '😢', '😩', '😫', '😖', '😣', '🙄', '😑', '😔', '😟', '😰', '😱', '💔', '🤦', '👿', '😾', '🖕', '🤢', '🙁', '☹', '😕', '😓', '😥', '😪', '💢', '🤡', '🗑'];
 
 const QUESTION_START =
   /^(kapan|dimana|di mana|berapa|gimana|gmn|bagaimana|apakah|apa|siapa|kenapa|knp|mengapa|kok|bisa|boleh|ada|adakah|bolehkah|bisakah|permisi|numpang tanya|mau tanya|izin bertanya|ijin bertanya|where|when|how|what|why|who|can|is|are|do|does)\b/i;
 const QUESTION_ANY =
-  /\b(minta link|minta info|info(?:rmasi)? (?:dong|lebih|lanjut)|cara (?:daftar|mendaftar|ikut)|link (?:daftar|pendaftaran)|pendaftaran|syarat|jadwal|harga|biaya|kontak|nomor|alamat|lokasi|tolong info|mohon info|bisa minta|boleh minta|minta tolong|ada yang tahu|ada yang tau|min\b.*\b(?:dong|ya\?)|kak admin|admin)\b/i;
+  /\b(minta link|minta info|info(?:rmasi)? (?:dong|lebih|lanjut)|cara (?:daftar|mendaftar|ikut)|link (?:daftar|pendaftaran)|pendaftaran|syarat|jadwal|harga|biaya|kontak|nomor|alamat|lokasi|tolong info|mohon info|bisa minta|boleh minta|minta tolong|ada yang tahu|ada yang tau|min\b.*\b(?:dong|ya\?)|kak admin|admin|cara (?:mengisi|mengakses|login|masuk|mengajukan|mengurus|menghubungi|mendapatkan|mengunduh|download)|link (?:download|unduh|materi|zoom|youtube)|kapan (?:dibuka|ditutup|diumumkan|dimulai|selesai)|minta (?:file|materi|contoh|template|format|panduan|petunjuk)|juknis|petunjuk teknis)\b/i;
 
 const SPAM_PATTERNS = [
   /https?:\/\//i, /\bwww\./i, /\b(?:wa\.me|t\.me|bit\.ly|linktr\.ee)\b/i, /\b(?:cek|check|lihat|visit) (?:bio|profil|profile)\b/i,
