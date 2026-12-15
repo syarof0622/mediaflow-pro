@@ -496,6 +496,9 @@ function mfp_social_extract_ig_username(string $raw): string {
     return ltrim($trimmed, '@');
 }
 
+/** Meta Graph API version used for every Instagram call (older versions expire after about two years). */
+const MFP_META_GRAPH_VERSION = 'v25.0';
+
 /** Instagram API with Instagram Login tokens start with "IG" (IGAA..., IGQV...); Facebook-login tokens start with "EAA". */
 function mfp_social_ig_is_login_token(string $token): bool {
     return (bool) preg_match('/^IG[A-Za-z]{1,3}[A-Za-z0-9_-]{20,}$/', trim($token));
@@ -537,14 +540,14 @@ function mfp_social_ig_resolve_account(string $token, string $targetUsername = '
     $token = trim($token);
 
     if (mfp_social_ig_is_login_token($token)) {
-        $url = 'https://graph.instagram.com/v21.0/me?fields=' . rawurlencode('user_id,username,name,followers_count,media_count')
+        $url = 'https://graph.instagram.com/' . MFP_META_GRAPH_VERSION . '/me?fields=' . rawurlencode('user_id,username,name,followers_count,media_count')
             . '&access_token=' . rawurlencode($token);
         [$st, $res] = mfp_curl('GET', $url, []);
         if ($st !== 200 || !is_array($res) || !empty($res['error'])) {
             throw new RuntimeException((string) ($res['error']['message'] ?? 'Token Instagram tidak valid atau sudah kedaluwarsa. Buat token baru lalu tempel lagi.'));
         }
         return [
-            'host' => 'https://graph.instagram.com/v21.0',
+            'host' => 'https://graph.instagram.com/' . MFP_META_GRAPH_VERSION,
             'token' => $token,
             'node' => 'me',
             'ig_user_id' => (string) ($res['user_id'] ?? $res['id'] ?? ''),
@@ -553,7 +556,7 @@ function mfp_social_ig_resolve_account(string $token, string $targetUsername = '
         ];
     }
 
-    $fbHost = 'https://graph.facebook.com/v21.0';
+    $fbHost = 'https://graph.facebook.com/' . MFP_META_GRAPH_VERSION;
     $igFields = 'instagram_business_account{id,username,name,followers_count,media_count}';
 
     $accountsUrl = $fbHost . '/me/accounts?fields=' . rawurlencode('id,name,access_token,' . $igFields)
@@ -649,7 +652,7 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
     //         from the token (Facebook-login token or Instagram-login token), so only a token is required.
     // Mode 2: Server Business Discovery (@username only using server token + default IG Business ID)
     $useDiscovery = false;
-    $host = 'https://graph.facebook.com/v21.0';
+    $host = 'https://graph.facebook.com/' . MFP_META_GRAPH_VERSION;
     $nodeId = '';
     $pRes = null;
     $apiKind = 'facebook';
@@ -703,7 +706,7 @@ function mfp_social_sync_instagram(array $conn, array $sec, array $taskLinks, ar
             throw new RuntimeException('Format @username Instagram tidak valid.');
         }
         $bdFields = 'business_discovery.username(' . $targetUsername . '){username,name,followers_count,media_count,media.limit(20){id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,thumbnail_url,media_url}}';
-        $bdUrl = 'https://graph.facebook.com/v21.0/' . rawurlencode($igUserId)
+        $bdUrl = 'https://graph.facebook.com/' . MFP_META_GRAPH_VERSION . '/' . rawurlencode($igUserId)
             . '?fields=' . rawurlencode($bdFields)
             . '&access_token=' . rawurlencode($token);
         [$bSt, $bRes] = mfp_curl('GET', $bdUrl, []);
