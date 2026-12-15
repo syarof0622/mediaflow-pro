@@ -107,6 +107,12 @@ export interface Task {
   approval_status?: string;
   channel?: string;
   reviewer_id?: string;
+  /** Space separated tags, stored as "#tag #other" (content_tasks.hashtags). */
+  hashtags?: string | null;
+  /** Optional time of day for the due date (HH:mm[:ss]). */
+  due_time?: string | null;
+  /** Repeat rule; completing the task (status Published) creates the next occurrence. */
+  recurrence?: string | null;
   created_at?: string;
   updated_at?: string;
 }

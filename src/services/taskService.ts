@@ -1,3 +1,4 @@
+import { isRecurrence, nextRecurringDate } from '../lib/taskRecurrence';
 import { refreshStorageUrl, parseSupabaseFile } from './storageFallback';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { cachedQuery, invalidateQueryCachePrefix } from '../lib/queryCache';
@@ -224,7 +225,7 @@ export const taskService = {
       // Fetch old task BEFORE update to detect changes
       const { data: oldTask } = await supabase
         .from('content_tasks')
-        .select('assignee_id, creator_id, title, workspace_id, campaign_id, status, approval_status, priority')
+        .select('assignee_id, creator_id, title, workspace_id, campaign_id, status, approval_status, priority, due_date, due_time, recurrence')
         .eq('id', id)
         .maybeSingle();
       
@@ -300,6 +301,15 @@ export const taskService = {
         }
       }
       
+      // Repeating task: completing it creates the next occurrence once (the rule moves to the new task).
+      if (updates.status === 'Published' && oldTask && oldTask.status !== 'Published' && isRecurrence(data.recurrence)) {
+        try {
+          await taskService.createNextOccurrence(data);
+        } catch (err) {
+          console.warn('Failed to create the next occurrence of a repeating task', err);
+        }
+      }
+
       return {...data, project_id: data.campaign_id};
     }
     const index = mockTasks.findIndex(t => t.id === id);
@@ -311,6 +321,85 @@ export const taskService = {
   },
 
   
+  /** Copies a completed repeating task forward and clears the rule on the finished one so it never repeats twice. */
+  createNextOccurrence: async (done: any): Promise<Task | null> => {
+    if (!isSupabaseConfigured || !supabase || !isRecurrence(done?.recurrence)) return null;
+    const { data: next, error } = await supabase
+      .from('content_tasks')
+      .insert([{
+        workspace_id: done.workspace_id,
+        campaign_id: done.campaign_id,
+        section_id: done.section_id,
+        parent_task_id: done.parent_task_id,
+        title: done.title,
+        description: done.description,
+        status: 'Idea',
+        priority: done.priority,
+        channel: done.channel,
+        content_type: done.content_type,
+        hashtags: done.hashtags,
+        assignee_id: done.assignee_id,
+        creator_id: done.creator_id,
+        reviewer_id: done.reviewer_id,
+        due_date: nextRecurringDate(done.due_date, done.recurrence),
+        due_time: done.due_time,
+        recurrence: done.recurrence,
+        approval_status: 'Draft',
+      }])
+      .select()
+      .single();
+    if (error) throw error;
+    await supabase.from('content_tasks').update({ recurrence: null }).eq('id', done.id);
+    invalidateQueryCachePrefix('tasks:');
+    return { ...next, project_id: next.campaign_id };
+  },
+
+  /**
+   * Merges a duplicate task into the target: subtasks, comments, files and media links move over, the
+   * description and hashtags are combined, and the duplicate is removed. Moving files first keeps deleteTask from
+   * erasing them with the duplicate.
+   */
+  mergeTasks: async (targetId: string, sourceId: string): Promise<{ subtasks: number; comments: number; files: number; links: number }> => {
+    if (!isSupabaseConfigured || !supabase) throw new Error('Merge membutuhkan koneksi database.');
+    if (targetId === sourceId) throw new Error('Pilih task lain untuk digabung.');
+    const [{ data: target, error: tErr }, { data: source, error: sErr }] = await Promise.all([
+      supabase.from('content_tasks').select('id, title, description, hashtags, campaign_id, parent_task_id').eq('id', targetId).single(),
+      supabase.from('content_tasks').select('id, title, description, hashtags, campaign_id').eq('id', sourceId).single(),
+    ]);
+    if (tErr || sErr || !target || !source) throw new Error('Task tidak ditemukan atau tidak bisa diakses.');
+
+    // Deleting the duplicate must never take the target with it: refuse when the target sits under the duplicate.
+    let cursor: string | null = (target as any).parent_task_id ?? null;
+    for (let depth = 0; cursor && depth < 12; depth++) {
+      if (cursor === sourceId) throw new Error('Task tujuan adalah subtask dari task yang akan digabung. Pilih arah gabung sebaliknya.');
+      const { data: up } = await supabase.from('content_tasks').select('parent_task_id').eq('id', cursor).maybeSingle();
+      cursor = up?.parent_task_id ?? null;
+    }
+
+    const moved = { subtasks: 0, comments: 0, files: 0, links: 0 };
+    const move = async (table: string, column: string, key: keyof typeof moved) => {
+      const { data, error } = await supabase!.from(table).update({ [column]: targetId }).eq(column, sourceId).select('id');
+      if (error) throw new Error(`Gagal memindahkan data (${table}): ${error.message}`);
+      moved[key] = data?.length ?? 0;
+    };
+    await move('content_tasks', 'parent_task_id', 'subtasks');
+    await move('task_comments', 'task_id', 'comments');
+    await move('media_assets', 'task_id', 'files');
+    await move('task_media_links', 'task_id', 'links');
+
+    const mergedHashtags = Array.from(new Set(`${target.hashtags || ''} ${source.hashtags || ''}`.split(/\s+/).filter(Boolean))).join(' ');
+    const note = `\n\n<hr/><p><strong>Digabung dari task: ${String(source.title).replace(/[<>&]/g, '')}</strong></p>${source.description || ''}`;
+    const { error: uErr } = await supabase
+      .from('content_tasks')
+      .update({ description: `${target.description || ''}${source.description ? note : ''}`, hashtags: mergedHashtags || null })
+      .eq('id', targetId);
+    if (uErr) throw new Error(`Gagal memperbarui task tujuan: ${uErr.message}`);
+
+    await taskService.deleteTask(sourceId);
+    invalidateQueryCachePrefix('tasks:');
+    return moved;
+  },
+
   deleteTask: async (id: string): Promise<void> => {
     if (isSupabaseConfigured && supabase) {
       // 1. Fetch assets associated with the task to delete their physical files

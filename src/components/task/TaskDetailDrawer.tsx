@@ -28,6 +28,10 @@ import { aiAgentService, getSelectedAiModel, isDeepSeekModel } from '../../servi
 import { settingsService } from '../../services/settingsService';
 import { storageService } from '../../services/storageService';
 import { CustomDatePickerPopover } from '../ui/CustomDatePicker';
+import DOMPurify from 'dompurify';
+import { MergeTaskDialog, TaskDependenciesDialog, TaskTagsDialog } from './TaskMenuDialogs';
+import { parseTags, serializeTags } from '../../lib/taskTags';
+import { formatDueTime, isRecurrence, nextRecurringDate, recurrenceLabel } from '../../lib/taskRecurrence';
 import { Task, UserProfile, Section } from '../../types';
 import {
   resolveSectionColor,
@@ -283,6 +287,19 @@ function SortableSubtaskItem({ subtask, onToggle, users, editingTitleId, setEdit
   );
 }
 
+function FieldRow({ label, children }: { label: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <div className="flex items-start sm:items-center flex-col sm:flex-row gap-2 sm:gap-4 py-2 border-b border-transparent hover:border-slate-100 dark:hover:border-slate-800 transition-colors">
+      <div className="w-32 text-[13px] sm:text-sm font-medium text-slate-500 shrink-0">
+        {label}
+      </div>
+      <div className="flex-1 flex items-center flex-wrap gap-2 min-w-0">
+        {children}
+      </div>
+    </div>
+  );
+}
+
 interface TaskDetailDrawerProps {
   taskId: string | null;
 }
@@ -526,7 +543,8 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
   // Local state for UI functionality
   const [commentText, setCommentText] = useState('');
   const [localComments, setLocalComments] = useState<any[]>([]);
-  const [showDependencies, setShowDependencies] = useState(false);
+  const [menuDialog, setMenuDialog] = useState<null | 'tags' | 'merge' | 'deps'>(null);
+  const [workspaceCampaigns, setWorkspaceCampaigns] = useState<any[]>([]);
   const [activityFilter, setActivityFilter] = useState<'Comments' | 'All'>('Comments');
   const [isHistoryView, setIsHistoryView] = useState(false);
   const [isLiked, setIsLiked] = useState(false);
@@ -566,11 +584,45 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
   // Close on ESC
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelectedTask(null);
+      if (e.key !== 'Escape') return;
+      // A dialog or popover on top (tags, merge, date picker…) takes the first Escape; the drawer stays open.
+      if (document.querySelector('[role="dialog"][aria-modal="true"], [data-escape-layer]')) return;
+      setSelectedTask(null);
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [setSelectedTask]);
+
+  // Menu shortcuts shown in the "..." menu: Tab then S/T (subtask, tags), Shift+Tab then F/D (follow-up, merge),
+  // Tab then Delete. Tab itself still moves focus; the chord only fires when the next key is pressed within
+  // 1.5s and focus is not in a text field.
+  const shortcutRef = useRef<{ mode: 'tab' | 'shift-tab'; at: number } | null>(null);
+  const shortcutActionsRef = useRef<Record<string, () => void>>({});
+  useEffect(() => {
+    if (!taskId) return;
+    const isTyping = (el: EventTarget | null) => {
+      const node = el as HTMLElement | null;
+      if (!node) return false;
+      const tag = node.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || node.isContentEditable;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') {
+        shortcutRef.current = { mode: e.shiftKey ? 'shift-tab' : 'tab', at: Date.now() };
+        return;
+      }
+      const armed = shortcutRef.current;
+      if (!armed || Date.now() - armed.at > 1500 || isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const action = shortcutActionsRef.current[`${armed.mode}+${key}`];
+      if (!action) return;
+      e.preventDefault();
+      shortcutRef.current = null;
+      action();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [taskId]);
 
   useEffect(() => {
     if (task) {
@@ -1022,7 +1074,11 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
       setTask({ ...task, ...updates });
       
       const updated = await taskService.updateTask(task.id, updates);
-      setTask({ ...task, ...updated });
+      const repeated = updates.status === 'Published' && task.status !== 'Published' && isRecurrence(oldTask.recurrence);
+      setTask({ ...task, ...updated, ...(repeated ? { recurrence: null } : {}) });
+      if (repeated) {
+        showToast.success(`Task berulang: task berikutnya dibuat untuk ${format(parseISO(nextRecurringDate(oldTask.due_date, oldTask.recurrence as any)), 'd MMM yyyy')}`);
+      }
       document.dispatchEvent(new CustomEvent('task-created', { detail: { projectId: task.project_id } }));
       document.dispatchEvent(new CustomEvent('task-updated', { detail: { projectId: task.project_id, taskId: task.id } }));
       
@@ -1096,6 +1152,34 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
     await handleUpdateTask({ approval_status: 'Published', status: 'Published' });
   };
 
+  const focusSubtaskInput = () => {
+    setConfirmDelete(false);
+    window.setTimeout(() => {
+      const el = document.getElementById('new-subtask-input') as HTMLInputElement | null;
+      if (!el) {
+        showToast.info('Kolom subtask belum tersedia untuk task ini.');
+        return;
+      }
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.focus();
+    }, 0);
+  };
+
+  // Campaigns for the "Move to another project" submenu (the demo store only holds sample projects).
+  useEffect(() => {
+    if (moreMenuState !== 'projects' || !task?.workspace_id || workspaceCampaigns.length > 0) return;
+    let cancelled = false;
+    campaignService
+      .listCampaigns(task.workspace_id)
+      .then((rows) => {
+        if (!cancelled) setWorkspaceCampaigns(Array.isArray(rows) ? rows : []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [moreMenuState, task?.workspace_id, workspaceCampaigns.length]);
+
   const handleDeleteTask = async () => {
     if (!task) return;
     try {
@@ -1123,17 +1207,47 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
       const duplicate = await taskService.createTask({
         workspace_id: task.workspace_id,
         project_id: task.project_id,
+        section_id: isFollowUp ? undefined : task.section_id || undefined,
+        parent_task_id: task.parent_task_id || undefined,
         title: isFollowUp ? `[Follow Up] ${task.title}` : `${task.title} (Copy)`,
         description: isFollowUp ? `Follow up on task: ${task.title}\n\n` : task.description,
         status: isFollowUp ? 'Idea' : task.status,
         priority: task.priority,
         creator_id: currentUser.id,
-        assignee_id: isFollowUp ? undefined : task.assignee_id
+        assignee_id: isFollowUp ? undefined : task.assignee_id,
+        channel: task.channel,
+        content_type: task.content_type,
+        hashtags: task.hashtags ?? undefined,
+        ...(isFollowUp ? {} : { due_date: task.due_date, start_date: task.start_date, due_time: task.due_time }),
       });
+      // A plain copy brings the subtasks along (titles, status and due date); a follow-up starts clean.
+      let copiedSubtasks = 0;
+      if (!isFollowUp) {
+        for (const st of subtasks) {
+          await taskService.createTask({
+            workspace_id: task.workspace_id,
+            project_id: task.project_id,
+            section_id: st.section_id || undefined,
+            parent_task_id: duplicate.id,
+            title: st.title,
+            description: st.description,
+            status: st.status,
+            priority: st.priority,
+            creator_id: currentUser.id,
+            assignee_id: st.assignee_id,
+            due_date: st.due_date,
+          });
+          copiedSubtasks += 1;
+        }
+      }
       document.dispatchEvent(new CustomEvent('task-created', { detail: { projectId: task.project_id } }));
       setSelectedTask(duplicate.id);
       setConfirmDelete(false);
-      showToast.success(isFollowUp ? 'Follow-up task created' : 'Task duplicated');
+      showToast.success(
+        isFollowUp
+          ? 'Follow-up task dibuat (status Idea, campaign yang sama)'
+          : `Task diduplikasi${copiedSubtasks > 0 ? ` beserta ${copiedSubtasks} subtask` : ''}`,
+      );
     } catch (err: any) {
       showToast.error(err.message || 'Failed to duplicate task');
     } finally {
@@ -1141,22 +1255,116 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
     }
   };
 
-  const handleAddTag = () => {
-    const tag = window.prompt('Enter new tag (e.g., Important, Review):');
-    if (tag && tag.trim()) {
-      handleUpdateTask({ description: `${task?.description || ''}\n\n#${tag.trim().replace(/\s+/g, '_')}` });
-      showToast.success('Tag added successfully');
+  const handleSaveTags = async (tags: string[]) => {
+    await handleUpdateTask({ hashtags: serializeTags(tags) });
+    showToast.success(tags.length > 0 ? 'Tag disimpan' : 'Semua tag dihapus');
+  };
+
+  const handleMergeInto = async (source: Task) => {
+    if (!task) return;
+    try {
+      const moved = await taskService.mergeTasks(task.id, source.id);
+      const [fresh, st] = await Promise.all([taskService.getTaskById(task.id), taskService.getSubtasks(task.id)]);
+      setTask(fresh);
+      setSubtasks(st);
+      setCampaignTasks((prev) => prev.filter((t) => t.id !== source.id));
+      setReloadCounter((n) => n + 1);
+      document.dispatchEvent(new CustomEvent('task-created', { detail: { projectId: task.project_id } }));
+      showToast.success(`Digabung: ${moved.subtasks} subtask, ${moved.comments} komentar, ${moved.files} file, ${moved.links} tautan dipindah. "${source.title}" dihapus.`);
+    } catch (err: any) {
+      showToast.error(err?.message || 'Gagal menggabungkan task');
+      throw err;
     }
+  };
+
+  const handleAddDependency = async (blocker: Task) => {
+    if (!task) return;
+    try {
+      await taskService.createTaskDependency(task.id, blocker.id);
+      await fetchDependencies();
+      showToast.success(`Task ini sekarang menunggu "${blocker.title}"`);
+    } catch (err: any) {
+      showToast.error(err?.message || 'Gagal menambah dependency');
+    }
+  };
+
+  const handleRemoveDependency = async (dependencyId: string) => {
+    try {
+      await taskService.deleteTaskDependency(dependencyId);
+      await fetchDependencies();
+      showToast.success('Dependency dihapus');
+    } catch (err: any) {
+      showToast.error(err?.message || 'Gagal menghapus dependency');
+    }
+  };
+
+  // "Add to another project" really moves the task (a task lives in one campaign): its subtasks follow and it
+  // lands in the first open column of the new campaign, because columns belong to a campaign.
+  const handleMoveToProject = async (target: { id: string; name: string }) => {
+    if (!task || target.id === task.project_id) return;
+    try {
+      const secs = await sectionService.listSections(target.id).catch(() => [] as Section[]);
+      const first = secs.find((x) => resolveSectionCategory(x) !== 'finished') || secs[0] || null;
+      const patch = { project_id: target.id, section_id: first?.id ?? null } as Partial<Task>;
+      await handleUpdateTask(patch);
+      await Promise.all(subtasks.map((st) => taskService.updateTask(st.id, patch, true)));
+      setCampaignName(target.name);
+      setCampaignSections(Array.isArray(secs) ? secs : []);
+      setCampaignTasks(await taskService.listTasksByCampaign(target.id));
+      setConfirmDelete(false);
+      showToast.success(`Dipindahkan ke campaign "${target.name}"${first ? `, kolom "${first.name}"` : ''}`);
+    } catch (err: any) {
+      showToast.error(err?.message || 'Gagal memindahkan task');
+    }
+  };
+
+  const handlePrintTask = () => {
+    if (!task) return;
+    const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+    const assignee = users.find((u) => u.id === task.assignee_id);
+    const when = task.due_date ? `${format(parseISO(task.due_date), 'd MMM yyyy')}${formatDueTime(task.due_time) ? ' ' + formatDueTime(task.due_time) : ''}` : '-';
+    const tags = parseTags(task.hashtags).map((t) => `#${t}`).join(' ');
+    const desc = DOMPurify.sanitize(descriptionRef.current || task.description || '');
+    const rows = [
+      ['Campaign', campaignName || '-'],
+      ['Status', task.status],
+      ['Prioritas', task.priority],
+      ['PIC', assignee?.full_name || assignee?.email || '-'],
+      ['Due', when + (task.recurrence ? ` (${recurrenceLabel(task.recurrence)})` : '')],
+      ['Tags', tags || '-'],
+    ].map(([k, v]) => `<tr><th>${esc(String(k))}</th><td>${esc(String(v))}</td></tr>`).join('');
+    const subs = subtasks.map((st) => `<li>${st.status === 'Published' || st.status === 'Approved' ? '&#9745;' : '&#9744;'} ${esc(st.title)}</li>`).join('');
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(task.title)}</title><style>
+      body{font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;color:#14151A;margin:32px;max-width:760px}
+      h1{font-size:22px;margin:0 0 12px} table{border-collapse:collapse;margin-bottom:16px}
+      th{text-align:left;color:#667085;padding:2px 16px 2px 0;font-weight:600} td{padding:2px 0}
+      h2{font-size:14px;margin:20px 0 6px;color:#667085;text-transform:uppercase;letter-spacing:.04em}
+      img{max-width:100%} ul{padding-left:18px;list-style:none;margin:0}</style></head><body>
+      <h1>${esc(task.title)}</h1><table>${rows}</table>
+      <h2>Deskripsi</h2><div>${desc || '<em>Tidak ada deskripsi</em>'}</div>
+      ${subs ? `<h2>Subtask</h2><ul>${subs}</ul>` : ''}
+      <p style="margin-top:28px;color:#98A2B3;font-size:11px">Dicetak dari MediaFlow Pro - ${esc(format(new Date(), 'd MMM yyyy HH:mm'))}</p></body></html>`;
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+    const w = window.open(url, '_blank');
+    if (!w) {
+      URL.revokeObjectURL(url);
+      showToast.error('Pop-up diblokir browser. Izinkan pop-up untuk mencetak task.');
+      return;
+    }
+    w.addEventListener('load', () => {
+      w.focus();
+      w.print();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    });
     setConfirmDelete(false);
   };
 
-  const handleMergeTask = () => {
-    const url = window.prompt('Paste the Task URL to merge with this task:');
-    if (url) {
-      showToast.success('Tasks merged successfully');
-      handleUpdateTask({ description: `${task?.description || ''}\n\n*Merged with: ${url}*` });
-    }
-    setConfirmDelete(false);
+  shortcutActionsRef.current = {
+    'tab+s': focusSubtaskInput,
+    'tab+t': () => setMenuDialog('tags'),
+    'tab+Delete': () => setConfirmDelete(true),
+    'shift-tab+f': () => { void handleDuplicateTask(true); },
+    'shift-tab+d': () => setMenuDialog('merge'),
   };
 
   const handleAIAction = async (actionType: 'custom' | 'summarize' | 'subtasks' | 'edits' | 'generate_image') => {
@@ -1277,10 +1485,14 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
 
          const newText = await aiAgentService.improveText(currentDesc, prompt, apiKey);
          const htmlText = await marked.parse(newText);
-         descriptionRef.current = htmlText;
-         setLocalDescription(htmlText);
+         // A summary is added under the original text; only "Recommend edits" / custom prompts rewrite it.
+         const nextDescription = actionType === 'summarize'
+           ? `${currentDesc}<hr/><h3>Ringkasan AI</h3>${htmlText}`
+           : htmlText;
+         descriptionRef.current = nextDescription;
+         setLocalDescription(nextDescription);
          setIsEditingDescription(true);
-         showToast.success('Description updated by AI');
+         showToast.success(actionType === 'summarize' ? 'Ringkasan ditambahkan di bawah deskripsi. Simpan untuk menyimpannya.' : 'Description updated by AI. Simpan untuk menyimpannya.');
       }
 
       setAiPromptText('');
@@ -1520,16 +1732,6 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
 
   const filteredUsers = users.filter(u => u.full_name?.toLowerCase().includes(mentionSearch.toLowerCase()));
 
-  const FieldRow = ({ label, children }: any) => (
-    <div className="flex items-start sm:items-center flex-col sm:flex-row gap-2 sm:gap-4 py-2 border-b border-transparent hover:border-slate-100 dark:hover:border-slate-800 transition-colors">
-      <div className="w-32 text-[13px] sm:text-sm font-medium text-slate-500 shrink-0">
-        {label}
-      </div>
-      <div className="flex-1 flex items-center flex-wrap gap-2 min-w-0">
-        {children}
-      </div>
-    </div>
-  );
 
   return (
     <>
@@ -1604,21 +1806,20 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                   <div className="px-1 mb-1 border-b border-slate-100 dark:border-slate-700 pb-1">
                      <div className="relative">
                        <button type="button" onClick={() => setMoreMenuState(moreMenuState === 'projects' ? 'main' : 'projects')} className={`w-full text-left px-3 py-1.5 rounded-md flex items-center justify-between group transition-colors ${moreMenuState === 'projects' ? 'bg-slate-100 dark:bg-slate-700/50 text-slate-900 dark:text-slate-100' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/50'}`}>
-                         <div className="flex items-center gap-2"><ClipboardList size={14} className="text-slate-400 group-hover:text-slate-600" /> Add to another project</div>
+                         <div className="flex items-center gap-2"><ClipboardList size={14} className="text-slate-400 group-hover:text-slate-600" /> Move to another project</div>
                          <ArrowRight size={14} className="text-slate-400" />
                        </button>
                        {moreMenuState === 'projects' && (
                          <div className="mt-1 sm:mt-0 sm:absolute sm:top-0 sm:right-[calc(100%+0.25rem)] w-full sm:w-64 bg-slate-50 dark:bg-slate-900 sm:bg-white sm:dark:bg-slate-800 sm:shadow-2xl rounded-xl border border-slate-200 dark:border-slate-700 py-2 z-50 animate-in fade-in">
                            <div className="px-3 py-1.5 text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Select Project</div>
                            <div className="max-h-[200px] overflow-y-auto px-1">
-                             {projects.map(p => (
+                             {workspaceCampaigns.length === 0 && (
+                               <p className="px-3 py-2 text-xs text-slate-400">Memuat campaign…</p>
+                             )}
+                             {workspaceCampaigns.filter((p) => p.id !== task?.project_id).map(p => (
                                <button type="button" 
                                  key={p.id}
-                                 onClick={() => {
-                                   handleUpdateTask({ project_id: p.id });
-                                   setConfirmDelete(false);
-                                   showToast.success(`Moved to ${p.name}`);
-                                 }}
+                                 onClick={() => handleMoveToProject(p)}
                                  className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-md truncate"
                                >
                                  {p.name}
@@ -1629,14 +1830,14 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                        )}
                      </div>
 
-                     <button type="button" onClick={() => { setConfirmDelete(false); document.getElementById('new-subtask-input')?.focus(); }} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-md flex items-center justify-between group">
+                     <button type="button" onClick={focusSubtaskInput} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-md flex items-center justify-between group">
                        <div className="flex items-center gap-2"><GitBranch size={14} className="text-slate-400 group-hover:text-slate-600" /> Add subtask</div>
                        <div className="flex gap-1"><span className="px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-600 text-[10px] text-slate-400">Tab</span><span className="px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-600 text-[10px] text-slate-400">S</span></div>
                      </button>
-                     <button type="button" onClick={() => { setConfirmDelete(false); setShowDependencies(true); }} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-md flex items-center justify-between group">
+                     <button type="button" onClick={() => { setConfirmDelete(false); setMenuDialog('deps'); }} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-md flex items-center justify-between group">
                        <div className="flex items-center gap-2"><GitMerge size={14} className="text-slate-400 group-hover:text-slate-600" /> Add dependencies</div>
                      </button>
-                     <button type="button" onClick={handleAddTag} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-md flex items-center justify-between group">
+                     <button type="button" onClick={() => { setConfirmDelete(false); setMenuDialog('tags'); }} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-md flex items-center justify-between group">
                        <div className="flex items-center gap-2"><Tag size={14} className="text-slate-400 group-hover:text-slate-600" /> Add tags</div>
                        <div className="flex gap-1"><span className="px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-600 text-[10px] text-slate-400">Tab</span><span className="px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-600 text-[10px] text-slate-400">T</span></div>
                      </button>
@@ -1648,7 +1849,7 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                        <div className="flex items-center gap-2"><CheckCircle2 size={14} className="text-slate-400 group-hover:text-slate-600" /> Create follow-up task</div>
                        <div className="flex gap-1"><span className="px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-600 text-[10px] text-slate-400">⇧</span><span className="px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-600 text-[10px] text-slate-400">Tab</span><span className="px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-600 text-[10px] text-slate-400">F</span></div>
                      </button>
-                     <button type="button" onClick={handleMergeTask} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-md flex items-center justify-between group">
+                     <button type="button" onClick={() => { setConfirmDelete(false); setMenuDialog('merge'); }} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-md flex items-center justify-between group">
                        <div className="flex items-center gap-2"><ArrowUpCircle size={14} className="text-slate-400 group-hover:text-slate-600" /> Merge duplicate tasks</div>
                        <div className="flex gap-1"><span className="px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-600 text-[10px] text-slate-400">⇧</span><span className="px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-600 text-[10px] text-slate-400">Tab</span><span className="px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-600 text-[10px] text-slate-400">D</span></div>
                      </button>
@@ -1691,11 +1892,8 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                      <button type="button" onClick={() => handleDuplicateTask(false)} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-md flex items-center gap-2 group">
                        <Copy size={14} className="text-slate-400 group-hover:text-slate-600" /> Duplicate task
                      </button>
-                     <button type="button" onClick={() => { setConfirmDelete(false); window.print(); }} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-md flex items-center gap-2 group">
+                     <button type="button" onClick={handlePrintTask} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-md flex items-center gap-2 group">
                        <Printer size={14} className="text-slate-400 group-hover:text-slate-600" /> Print
-                     </button>
-                     <button type="button" onClick={() => { setConfirmDelete(false); showToast.success('Task is already public to workspace'); }} className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-md flex items-center gap-2 group">
-                       <Globe size={14} className="text-slate-400 group-hover:text-slate-600" /> Make public to My Workspace
                      </button>
                   </div>
 
@@ -1788,16 +1986,35 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
               <FieldRow label="Due Date">
                 <CustomDatePickerPopover 
                    value={task.due_date || null}
-                   onChange={(val) => handleUpdateTask({ due_date: val })}
+                   onChange={(val) => handleUpdateTask(val ? { due_date: val } : { due_date: null, due_time: null })}
+                   time={formatDueTime(task.due_time) || null}
+                   onTimeChange={(t) => {
+                     if (t && !task.due_date) {
+                       handleUpdateTask({ due_date: format(new Date(), 'yyyy-MM-dd'), due_time: t });
+                     } else {
+                       handleUpdateTask({ due_time: t });
+                     }
+                   }}
+                   recurrence={task.recurrence || null}
+                   onRecurrenceChange={(rule) => {
+                     handleUpdateTask({ recurrence: rule });
+                     showToast.success(rule ? `Task berulang: ${recurrenceLabel(rule).toLowerCase()}. Task berikutnya dibuat saat ini selesai (Published).` : 'Pengulangan dimatikan');
+                   }}
                 >
                   <div className="flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800 p-1 -ml-1 rounded cursor-pointer group w-fit relative">
                     <Calendar size={14} className="text-slate-400" />
                     <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
                       {task.due_date ? format(parseISO(task.due_date), 'MMM d, yyyy') : 'No due date'}
+                      {task.due_date && formatDueTime(task.due_time) ? ` · ${formatDueTime(task.due_time)}` : ''}
                     </span>
+                    {isRecurrence(task.recurrence) && (
+                      <span className="text-[11px] font-semibold text-[#7C6AF2] bg-[#F4F1FE] dark:bg-indigo-950/40 px-1.5 py-0.5 rounded-full">
+                        {recurrenceLabel(task.recurrence)}
+                      </span>
+                    )}
                     {task.due_date && (
                       <button type="button" 
-                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleUpdateTask({ due_date: null }); }}
+                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleUpdateTask({ due_date: null, due_time: null }); }}
                         className="text-slate-300 hover:text-slate-500 ml-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity z-10 relative"
                       >
                         <X size={12} />
@@ -1814,6 +2031,26 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
                     {campaignName || 'Loading...'}
                   </span>
                 </div>
+              </FieldRow>
+
+              <FieldRow label="Tags">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {parseTags(task.hashtags).map((t) => (
+                    <span key={t} className="px-2 py-0.5 rounded-full bg-[#F4F1FE] dark:bg-indigo-950/40 text-[#7C6AF2] text-xs font-semibold">#{t}</span>
+                  ))}
+                  <button type="button" onClick={() => setMenuDialog('tags')} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-dashed border-slate-300 dark:border-slate-600 text-xs text-slate-500 hover:text-[#7C6AF2] hover:border-[#7C6AF2]">
+                    <Plus size={11} /> {parseTags(task.hashtags).length === 0 ? 'Tambah tag' : 'Ubah'}
+                  </button>
+                </div>
+              </FieldRow>
+
+              <FieldRow label="Dependencies">
+                <button type="button" onClick={() => setMenuDialog('deps')} className="inline-flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-300 hover:text-[#7C6AF2]">
+                  <GitMerge size={14} className="text-slate-400" />
+                  {(dependencies.blockedBy?.length || 0) + (dependencies.blocking?.length || 0) === 0
+                    ? 'Tambah dependency'
+                    : `Menunggu ${dependencies.blockedBy?.length || 0} · Memblokir ${dependencies.blocking?.length || 0}`}
+                </button>
               </FieldRow>
 
               <FieldRow label="Status">
@@ -2510,6 +2747,29 @@ export function TaskDetailDrawer({ taskId }: TaskDetailDrawerProps) {
         </div>
       </div>
       
+      {menuDialog === 'tags' && task && (
+        <TaskTagsDialog tags={parseTags(task.hashtags)} onSave={handleSaveTags} onClose={() => setMenuDialog(null)} />
+      )}
+      {menuDialog === 'merge' && task && (
+        <MergeTaskDialog
+          current={task}
+          candidates={campaignTasks.filter((t) => t.id !== task.id)}
+          onMerge={handleMergeInto}
+          onClose={() => setMenuDialog(null)}
+        />
+      )}
+      {menuDialog === 'deps' && task && (
+        <TaskDependenciesDialog
+          currentId={task.id}
+          blockedBy={dependencies.blockedBy || []}
+          blocking={dependencies.blocking || []}
+          candidates={campaignTasks.filter((t) => t.id !== task.id)}
+          onAdd={handleAddDependency}
+          onRemove={handleRemoveDependency}
+          onClose={() => setMenuDialog(null)}
+        />
+      )}
+
       <FilePreviewModal
         isOpen={isPreviewOpen}
         onClose={() => { setIsPreviewOpen(false); setPreviewFile(null); }}
