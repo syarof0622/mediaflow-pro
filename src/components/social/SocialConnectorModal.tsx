@@ -60,6 +60,7 @@ export function SocialConnectorModal({
   const [isSaving, setIsSaving] = useState(false);
   const [isOAuthPending, setIsOAuthPending] = useState(false);
   const [showCustomSecretOverride, setShowCustomSecretOverride] = useState(false);
+  const [showIgManualId, setShowIgManualId] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   const hasIgServerOAuth = Boolean(platform === 'instagram' && serverDefaults?.instagram_oauth);
@@ -70,6 +71,7 @@ export function SocialConnectorModal({
     if (!isOpen) return;
     setTestResult(null);
     setShowCustomSecretOverride(false);
+    setShowIgManualId(false);
     setCopiedScript(false);
     setIsOAuthPending(false);
     setDisplayName(existing?.display_name || guide.title);
@@ -180,6 +182,7 @@ export function SocialConnectorModal({
         }
       } else {
         setTestResult({ ok: false, message: res.error || 'Koneksi gagal diverifikasi.' });
+        if (platform === 'instagram') setShowIgManualId(true);
       }
     } catch (err: any) {
       setTestResult({ ok: false, message: err?.message || 'Gagal menguji koneksi.' });
@@ -337,6 +340,13 @@ export function SocialConnectorModal({
                 {field.hint && (
                   <p className="text-[11px] text-[#667085] mt-1">{field.hint}</p>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setShowIgManualId((v) => !v)}
+                  className="mt-1.5 text-[11px] font-semibold text-[#7C6AF2] hover:underline cursor-pointer"
+                >
+                  {showIgManualId ? 'Sembunyikan ID akun manual' : 'Lanjutan: isi ID akun Instagram manual'}
+                </button>
               </div>
             );
           })}
@@ -395,7 +405,7 @@ export function SocialConnectorModal({
           )}
 
           {guide.configFields
-            .filter((field) => !(platform === 'instagram' && field.key === 'ig_user_id'))
+            .filter((field) => !(platform === 'instagram' && field.key === 'ig_user_id' && !showIgManualId))
             .map((field) => (
               <div key={field.key}>
                 <label className="block text-xs font-semibold text-[#14151A] dark:text-slate-200 mb-1">

@@ -47,6 +47,7 @@ $sync = static function (string $token, array $config = [], string $handle = '')
 foreach ([
     'Instagram-only token (EAAR…, no Facebook Page)' => ['EAAR_IGONLY', 'facebook'],
     'Facebook user token with a linked Page (EAAG…)' => ['EAAG_PAGE', 'facebook'],
+    'Facebook Login for Business token (EAARM…, /me is a Facebook user)' => ['EAARM_BIZ', 'facebook'],
     'Instagram Login token (IGAA…)' => ['IGAA_abcdefghijklmnopqrstuvwxyz0123', 'instagram_login'],
 ] as $label => [$token, $api]) {
     $out = $sync($token);
@@ -65,7 +66,20 @@ try {
     $sync('BAD');
     $check('invalid token is rejected', 'exception', 'no exception');
 } catch (RuntimeException $e) {
-    $check('invalid token explains itself', true, str_contains($e->getMessage(), 'Invalid OAuth access token') && str_contains($e->getMessage(), 'Buat token baru'));
+    $check('invalid token explains itself', true, str_contains($e->getMessage(), 'Invalid OAuth access token') && str_contains($e->getMessage(), 'buat token baru'));
+}
+
+// Manual account ID (Lanjutan) works with the Facebook-Login-for-Business token even when discovery would not.
+$manual = $sync('EAARM_NOACCESS', ['ig_user_id' => '17841405942643766']);
+$check('manual ID: account read with the pasted token', '@pendidikan_madrasah', $manual['connection']['handle']);
+$check('manual ID: metrics synced', 1, count($manual['metrics']));
+
+// When nothing works the message says where it stopped.
+try {
+    $sync('EAARM_NOACCESS');
+    $check('token without Instagram access is rejected', 'exception', 'no exception');
+} catch (RuntimeException $e) {
+    $check('failure message carries a diagnosis', true, str_contains($e->getMessage(), 'diagnosa') && str_contains($e->getMessage(), 'akun_ig_di_token=0') && str_contains($e->getMessage(), 'Lanjutan'));
 }
 
 if ($failures > 0) {

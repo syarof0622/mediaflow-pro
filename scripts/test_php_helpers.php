@@ -96,6 +96,14 @@ $check('unknown @username falls back to the first account', '17841111', mfp_soci
 $check('no IG-linked page gives null', null, mfp_social_ig_pick_account([['id' => '1', 'access_token' => 't']]));
 $check('followers are carried over as an int', 1200, mfp_social_ig_pick_account($igPages)['followers_count'] ?? null);
 
+$check('debug_token yields the Instagram account IDs only', ['17841405942643766'], mfp_social_ig_ids_from_debug_token(['data' => ['granular_scopes' => [
+    ['scope' => 'pages_show_list', 'target_ids' => ['5555555']],
+    ['scope' => 'instagram_basic', 'target_ids' => ['17841405942643766']],
+    ['scope' => 'instagram_manage_insights', 'target_ids' => ['17841405942643766', 'not-an-id']],
+]]]));
+$check('debug_token without granular scopes gives nothing', [], mfp_social_ig_ids_from_debug_token(['data' => ['is_valid' => true]]));
+$check('malformed debug_token gives nothing', [], mfp_social_ig_ids_from_debug_token(['data' => ['granular_scopes' => 'x']]));
+
 if ($failures > 0) {
     echo "\n{$failures} PHP helper test(s) failed.\n";
     exit(1);
