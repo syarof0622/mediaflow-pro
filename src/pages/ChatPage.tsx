@@ -79,6 +79,9 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
 
   const [widgetChannelId, setWidgetChannelId] = useState<string>('');
   const currentChannelId = isWidget ? widgetChannelId : (searchParams.get('channel') || '');
+  // loadChannels runs from long-lived callbacks (realtime membership events): it must read the channel that is open NOW.
+  const openChannelIdRef = useRef(currentChannelId);
+  openChannelIdRef.current = currentChannelId;
 
   const setSearchParams = (params: any, opts?: any) => {
     if (isWidget && params && params.channel !== undefined) {
@@ -767,7 +770,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
         if (!isWidget) {
           setSearchParams({ channel: generalChan.id });
         }
-      } else if (data && data.length > 0 && !currentChannelId && !isWidget) {
+      } else if (data && data.length > 0 && !openChannelIdRef.current && !isWidget) {
         // Auto-select first channel on full page desktop view; widget starts cleanly on WhatsApp Chat List
         setSearchParams({ channel: data[0].id });
       }
