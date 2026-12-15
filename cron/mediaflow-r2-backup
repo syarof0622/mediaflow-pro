@@ -1,0 +1,4 @@
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+# Backup harian 02:30 WIB (19:30 UTC). Minggu = full, hari lain = light.
+30 19 * * * www-data /usr/bin/php /var/www/media.jtrends.web.id/api/r2-backup.php >> /var/www/media.jtrends.web.id/cache/social-monitoring/r2-backup.log 2>&1

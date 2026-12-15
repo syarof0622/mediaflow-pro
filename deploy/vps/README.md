@@ -13,6 +13,7 @@ files; those in the repo only matter for Apache/cPanel installs.
 | `deploy/vps/nginx/conf.d/cloudflare-origin-guard.conf` | `/etc/nginx/conf.d/cloudflare-origin-guard.conf` |
 | `cron/mediaflow-social-autosync` | `/etc/cron.d/mediaflow-social-autosync` |
 | `cron/mediaflow-supabase-keepalive` | `/etc/cron.d/mediaflow-supabase-keepalive` |
+| `cron/mediaflow-r2-backup` | `/etc/cron.d/mediaflow-r2-backup` |
 
 App root: `/var/www/media.jtrends.web.id`. Secrets stay only on the server and
 are never committed: `config/storage-config.php` and `config/runtime-config.json`.
@@ -108,3 +109,23 @@ Applied on the server on 2026-12-14 (both changes below are live):
 
 Note: nginx reads `/etc/nginx/sites-enabled/media.jtrends.web.id`, which is a regular file, not a symlink to
 `sites-available`. Edit the enabled file and copy it to `sites-available` afterwards so both stay identical.
+
+## Backup ke Cloudflare R2
+
+`api/r2-backup.php` (CLI saja, 403 dari web) mengekspor semua tabel `public`
+ke R2 sebagai `backups/<tanggal>/<full|light>/<tabel>.json.gz` + `manifest.json`.
+Harian = **light** (tanpa `social_mentions` dan `social_post_metrics`, bisa
+dibangun ulang lewat sync); Minggu = **full**. File lebih tua dari
+`R2_BACKUP_RETENTION_DAYS` (default 30) dihapus otomatis.
+
+1. Cloudflare → R2 → buat bucket **privat** → *Manage API tokens* → token
+   *Object Read & Write* untuk bucket itu.
+2. Tambahkan di `config/storage-config.php` (server saja, jangan di-commit):
+   `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`
+   (opsional `R2_BACKUP_RETENTION_DAYS`, `R2_BACKUP_PREFIX`).
+3. `cp cron/mediaflow-r2-backup /etc/cron.d/ && chmod 644 /etc/cron.d/mediaflow-r2-backup`
+4. Tes: `sudo -u www-data php /var/www/media.jtrends.web.id/api/r2-backup.php --test`,
+   lalu `... --full` sekali. Log: `cache/social-monitoring/r2-backup.log`.
+
+Tidak termasuk: `auth.users` (akun login) dan file Supabase Storage.
+Pulihkan: unduh `.json.gz`, `gunzip`, lalu insert baris JSON ke tabel yang sama.
