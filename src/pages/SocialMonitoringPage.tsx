@@ -998,9 +998,9 @@ export function SocialMonitoringPage() {
                   </div>
                 </div>
 
-                <div className="h-[245px] w-full relative">
+                <div className={`w-full relative ${stats.reachMissing ? 'min-h-[245px]' : 'h-[245px]'}`}>
                   {stats.totalReach === 0 && stats.totalInteractions > 0 ? (
-                    <div className="h-full rounded-xl bg-[#F8F9FB] dark:bg-slate-800/40 border border-dashed border-[#D5D9E2] dark:border-slate-700 flex flex-col items-center justify-center gap-2 p-6 text-center">
+                    <div className="min-h-[245px] rounded-xl bg-[#F8F9FB] dark:bg-slate-800/40 border border-dashed border-[#D5D9E2] dark:border-slate-700 flex flex-col items-center justify-center gap-2 p-6 text-center">
                       <Radio size={24} className="text-[#B45309] dark:text-amber-300" />
                       <p className="text-sm font-semibold text-[#14151A] dark:text-white">
                         Postingan sudah masuk, tetapi reach &amp; views belum dikirim
@@ -1017,7 +1017,7 @@ export function SocialMonitoringPage() {
                       )}
                       {/permission|\(#10\)|\(#200\)|insights/i.test(String(overview.connections.find((c) => c.platform === 'instagram')?.config?.insights_error || '')) && (
                         <ol className="text-[11px] text-left text-[#666D7C] dark:text-slate-300 max-w-md list-decimal pl-4 space-y-0.5">
-                          <li>Business Settings → Pengguna sistem → pilih pengguna sistem → Tambahkan aset → Akun Instagram → beri akses <strong>Insights/Kelola</strong>, lalu Buat token lagi (izin dan aset tertanam di token).</li>
+                          <li>Business Settings → Pengguna sistem → pilih pengguna sistem → <strong>Buat token baru</strong> → pilih aplikasi, lalu <strong>centang <code>instagram_manage_insights</code></strong> (izin dipilih manual di sini) → Buat token.</li>
                           <li>Jika masih ditolak: Use cases → Instagram API → &quot;API setup with Instagram login&quot; → Add account → login sebagai akun Instagram Anda (harus sudah menjadi Instagram Tester) → Generate token (<code>IGAA…</code>, izin <code>instagram_business_manage_insights</code>, tanpa Halaman Facebook).</li>
                           <li>Tempel token baru lewat &quot;Atur koneksi&quot; lalu Simpan &amp; Sync. Daftar izin token tampil di atas sebagai &quot;izin token: …&quot;.</li>
                         </ol>
