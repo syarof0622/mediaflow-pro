@@ -30,6 +30,8 @@ interface SocialAttributionTabProps {
   totalReach: number;
   engagementGoal: PublicationGoal | null;
   goalTarget: number;
+  goalCurrent: number;
+  goalUnit: string;
   goalProgressPct: number;
   onOpenTask: (taskId: string) => void;
   onOpenCsvModal: () => void;
@@ -57,6 +59,8 @@ export const SocialAttributionTab = React.memo(function SocialAttributionTab({
   totalReach,
   engagementGoal,
   goalTarget,
+  goalCurrent,
+  goalUnit,
   goalProgressPct,
   onOpenTask,
   onOpenCsvModal,
@@ -104,9 +108,9 @@ export const SocialAttributionTab = React.memo(function SocialAttributionTab({
           </div>
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-base font-bold text-[#14151A] dark:text-white">
-              {formatCompactNumber(totalReach)} / {formatCompactNumber(goalTarget)}
+              {formatCompactNumber(goalCurrent)} / {formatCompactNumber(goalTarget)}
             </span>
-            <span className="text-[11px] text-[#666D7C]">target reach</span>
+            <span className="text-[11px] text-[#666D7C]">{goalUnit}</span>
           </div>
           <div className="w-full h-2.5 rounded-full bg-[#F4F5F7] dark:bg-slate-800 overflow-hidden">
             <div

@@ -104,6 +104,49 @@ $check('debug_token yields the Instagram account IDs only', ['17841405942643766'
 $check('debug_token without granular scopes gives nothing', [], mfp_social_ig_ids_from_debug_token(['data' => ['is_valid' => true]]));
 $check('malformed debug_token gives nothing', [], mfp_social_ig_ids_from_debug_token(['data' => ['granular_scopes' => 'x']]));
 
+
+// --- Post reconciliation: stored posts must match what exists on the account, never counted twice ---
+$check('url key: reel, post and tracking params are one identity', 'ig:ABC123',
+    mfp_social_post_url_key('https://www.instagram.com/reel/ABC123/?utm_source=ig_web_copy_link'));
+$check('url key: user-prefixed permalink matches the plain one', mfp_social_post_url_key('https://instagram.com/p/ABC123/'),
+    mfp_social_post_url_key('https://www.instagram.com/pendidikan_madrasah/p/ABC123/'));
+
+$mk = static fn(string $id, string $src, string $url, string $date) => ['platform' => 'instagram', 'external_post_id' => $id, 'source' => $src, 'post_url' => $url, 'published_at' => $date, 'title' => $id];
+$snapFile = sys_get_temp_dir() . '/mfp_reconcile_' . bin2hex(random_bytes(4)) . '.json';
+$reconcile = static function (array $rows, ?array $keep, string $since, array $urls = []) use ($snapFile): array {
+    mfp_social_write_json($snapFile, ['connections' => [], 'metrics' => $rows, 'mentions' => [], 'logs' => []]);
+    $res = mfp_social_reconcile_posts(['platform' => 'instagram', 'keep_ids' => $keep, 'since' => $since, 'api_urls' => $urls, 'snapshot_file' => $snapFile, 'db_ready' => false, 'workspace_id' => 'w']);
+    $left = array_map(static fn($m) => $m['external_post_id'], mfp_social_read_json($snapFile)['metrics']);
+    sort($left);
+    return [$res, $left];
+};
+
+$rows = [
+    $mk('A', 'api', 'https://www.instagram.com/p/AAA/', '2026-12-10T00:00:00+00:00'),
+    $mk('B', 'api', 'https://www.instagram.com/p/BBB/', '2026-12-08T00:00:00+00:00'),   // deleted on Instagram, inside window
+    $mk('C', 'api', 'https://www.instagram.com/p/CCC/', '2026-06-01T00:00:00+00:00'),   // older than the window: untouched
+    $mk('csv_dupA', 'csv', 'https://instagram.com/p/AAA/?igsh=x', '2026-12-10T00:00:00+00:00'), // same post as A
+    $mk('csv_collab', 'csv', 'https://www.instagram.com/p/COLLAB/', '2026-12-09T00:00:00+00:00'), // collab the API does not list
+    $mk('man', 'manual', '', '2026-12-09T00:00:00+00:00'),
+];
+[$res, $left] = $reconcile($rows, ['A'], '2026-12-05T00:00:00+00:00', ['https://www.instagram.com/p/AAA/']);
+$check('reconcile: deleted post dropped, CSV duplicate merged, others kept', ['A', 'C', 'csv_collab', 'man'], $left);
+$check('reconcile: counts reported', [1, 1, false], [$res['removed_missing'], $res['removed_duplicates'], $res['skipped']]);
+$check('reconcile: note is readable', true, str_contains($res['note'], 'sudah tidak ada di akun') && str_contains($res['note'], 'duplikat'));
+
+[$res2, $left2] = $reconcile($rows, null, '', []);
+$check('CSV dedupe-only mode never removes API posts or collab CSV rows', ['A', 'B', 'C', 'csv_collab', 'man'], $left2);
+
+// A read that suddenly lacks most of the window is suspicious: nothing is deleted.
+$many = [];
+for ($i = 1; $i <= 12; $i++) $many[] = $mk("P$i", 'api', "https://www.instagram.com/p/P$i/", '2026-12-10T00:00:00+00:00');
+[$res3, $left3] = $reconcile($many, ['P1', 'P2'], '2026-12-01T00:00:00+00:00');
+$check('reconcile: mass disappearance is skipped, not deleted', [12, true], [count($left3), $res3['skipped']]);
+$check('build_reconcile: empty read proves nothing', null, mfp_social_build_reconcile('instagram', []));
+$bm = mfp_social_build_reconcile('instagram', [['external_post_id' => 'x', 'post_url' => 'u', 'published_at' => '2026-12-10T00:00:00+00:00'], ['external_post_id' => 'y', 'post_url' => 'v', 'published_at' => '2026-12-02T00:00:00+00:00']]);
+$check('build_reconcile: window starts at the oldest post read', ['x', 'y', '2026-12-02T00:00:00+00:00'], [...$bm['keep_ids'], $bm['since']]);
+@unlink($snapFile);
+
 if ($failures > 0) {
     echo "\n{$failures} PHP helper test(s) failed.\n";
     exit(1);
