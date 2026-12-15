@@ -233,6 +233,7 @@ export function SocialMonitoringPage() {
       sharesSaves: number;
       clicks: number;
       count: number;
+      erSum: number;
     };
     const byPlatform = new Map<SocialPlatform, PlatformAgg>();
     const formatTotals = new Map<string, number>();
@@ -277,6 +278,7 @@ export function SocialMonitoringPage() {
         sharesSaves: 0,
         clicks: 0,
         count: 0,
+        erSum: 0,
       };
       curr.reach += reachVal;
       curr.views += viewVal;
@@ -286,6 +288,7 @@ export function SocialMonitoringPage() {
       curr.sharesSaves += ssVal;
       curr.clicks += clicksVal;
       curr.count += 1;
+      curr.erSum += postEr;
       byPlatform.set(m.platform, curr);
 
       const fmt = m.format || 'Post';
@@ -297,8 +300,8 @@ export function SocialMonitoringPage() {
         ? overview.connections
         : overview.connections.filter((c) => c.platform === platformFilter);
 
-    const weightedEr = totalReach > 0 ? (totalInteractions / totalReach) * 100 : 0;
     const unweightedAvgEr = postCount > 0 ? unweightedErSum / postCount : 0;
+    const weightedEr = totalReach > 0 ? (totalInteractions / totalReach) * 100 : unweightedAvgEr;
     const totalFollowers = scopedConnections.reduce((sum, c) => sum + (c.followers_count || 0), 0);
     const avgReachPerPost = postCount > 0 ? Math.round(totalReach / postCount) : 0;
 
@@ -361,9 +364,11 @@ export function SocialMonitoringPage() {
           sharesSaves: 0,
           clicks: 0,
           count: 0,
+          erSum: 0,
         };
         const conn = scopedConnections.find((c) => c.platform === plat);
-        const wEr = entry.reach > 0 ? (entry.engagements / entry.reach) * 100 : 0;
+        // Without reach (insights unavailable) fall back to the average per-post ER instead of a misleading 0%.
+        const wEr = entry.reach > 0 ? (entry.engagements / entry.reach) * 100 : entry.count > 0 ? entry.erSum / entry.count : 0;
         const sharePct = totalReach > 0 ? (entry.reach / totalReach) * 100 : 0;
         const avgViews = entry.count > 0 ? Math.round(entry.reach / entry.count) : 0;
         return {
@@ -992,7 +997,40 @@ export function SocialMonitoringPage() {
                 </div>
 
                 <div className="h-[245px] w-full relative">
-                  {stats.totalReach === 0 ? (
+                  {stats.totalReach === 0 && stats.totalInteractions > 0 ? (
+                    <div className="h-full rounded-xl bg-[#F8F9FB] dark:bg-slate-800/40 border border-dashed border-[#D5D9E2] dark:border-slate-700 flex flex-col items-center justify-center gap-2 p-6 text-center">
+                      <Radio size={24} className="text-[#B45309] dark:text-amber-300" />
+                      <p className="text-sm font-semibold text-[#14151A] dark:text-white">
+                        Postingan sudah masuk, tetapi reach &amp; views belum dikirim
+                      </p>
+                      <p className="text-xs text-[#666D7C] dark:text-slate-300 max-w-md">
+                        {formatCompactNumber(stats.totalInteractions)} interaksi dari {filteredMetrics.length} postingan sudah terbaca
+                        ({formatCompactNumber(stats.totalLikes)} likes, {formatCompactNumber(stats.totalComments)} komentar). Reach per postingan
+                        butuh izin insights pada token Anda.
+                      </p>
+                      {overview.connections.find((c) => c.platform === 'instagram')?.config?.insights_error && (
+                        <p className="text-[11px] text-[#B45309] dark:text-amber-300 max-w-md break-words">
+                          Alasan dari Meta: {String(overview.connections.find((c) => c.platform === 'instagram')?.config?.insights_error)}
+                        </p>
+                      )}
+                      <div className="flex flex-wrap justify-center gap-2 mt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleSyncAll('instagram')}
+                          className="h-8 px-3 rounded-lg bg-[#18181B] dark:bg-[#7C6AF2] text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Sync ulang
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openConnector('instagram')}
+                          className="h-8 px-3 rounded-lg border border-[#D5D9E2] dark:border-slate-600 bg-white dark:bg-slate-800 text-[#14151A] dark:text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Atur koneksi
+                        </button>
+                      </div>
+                    </div>
+                  ) : stats.totalReach === 0 ? (
                     <div className="h-full rounded-xl bg-[#F8F9FB] dark:bg-slate-800/40 border border-dashed border-[#D5D9E2] dark:border-slate-700 flex flex-col items-center justify-center gap-2 p-6 text-center">
                       <Radio size={24} className="text-[#7C6AF2]" />
                       <p className="text-sm font-semibold text-[#14151A] dark:text-white">
@@ -1112,6 +1150,11 @@ export function SocialMonitoringPage() {
                                   ? `${conn.handle || meta.label} • ${formatCompactNumber(conn.followers_count)}`
                                   : 'Klik untuk hubungkan'}
                             </div>
+                            {plat === 'instagram' && conn?.config?.insights_error && (
+                              <div className="text-[10.5px] text-[#B45309] dark:text-amber-300 truncate" title={String(conn.config.insights_error)}>
+                                Insights belum tersedia
+                              </div>
+                            )}
                           </div>
                         </div>
 
