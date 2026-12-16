@@ -323,6 +323,7 @@ async function dispatchChatNotifications({
 
 export const chatService = {
   listWorkspaceDirectory: fetchWorkspaceDirectoryInternal,
+  resolveMessageAttachment: resolveChatAttachment,
   listChatChannels: async (workspaceId: string): Promise<ChatChannel[]> => {
     if (!isSupabaseConfigured || !supabase) return [];
     
@@ -330,9 +331,9 @@ export const chatService = {
     
     const { data, error } = await supabase
       .from('chat_channels')
-      .select('*, chat_channel_members(user_id)')
+      .select('*, chat_channel_members(user_id, last_read_at)')
       .eq('workspace_id', workspaceId)
-      .order('name', { ascending: true });
+      .order('updated_at', { ascending: false });
     
     if (error) {
       console.error('Error fetching chat channels:', error);
@@ -354,7 +355,7 @@ export const chatService = {
     }).map((channel: ChatChannel) => normalizePrivateChannel(channel, user?.id));
 
     const privatePartners = new Set<string>();
-    return visibleChannels.filter(channel => {
+    const deduped = visibleChannels.filter(channel => {
       if (channel.channel_type !== 'private') return true;
       const partnerId = channel.metadata?.dm_partner_id;
       if (!partnerId) return true;
@@ -362,6 +363,52 @@ export const chatService = {
       privatePartners.add(partnerId);
       return true;
     });
+
+    // Hydrate unread counts and latest message timestamp in one lightweight projection query
+    if (deduped.length > 0 && user?.id) {
+      const lastReadByChannel = new Map<string, string | null>();
+      for (const ch of deduped as any[]) {
+        const selfMember = (ch.chat_channel_members || []).find((m: any) => m.user_id === user.id);
+        lastReadByChannel.set(ch.id, selfMember?.last_read_at || null);
+      }
+      const { data: recentMsgs } = await supabase
+        .from('chat_messages')
+        .select('channel_id, sender_id, created_at')
+        .in('channel_id', deduped.map((c) => c.id))
+        .is('deleted_at', null)
+        .order('created_at', { ascending: false })
+        .limit(300);
+
+      if (recentMsgs && recentMsgs.length > 0) {
+        const unreadMap = new Map<string, number>();
+        const latestAtMap = new Map<string, string>();
+        for (const m of recentMsgs) {
+          if (!latestAtMap.has(m.channel_id)) {
+            latestAtMap.set(m.channel_id, m.created_at);
+          }
+          if (m.sender_id && m.sender_id !== user.id) {
+            const lastRead = lastReadByChannel.get(m.channel_id);
+            if (!lastRead || new Date(m.created_at).getTime() > new Date(lastRead).getTime()) {
+              unreadMap.set(m.channel_id, (unreadMap.get(m.channel_id) || 0) + 1);
+            }
+          }
+        }
+        for (const ch of deduped) {
+          const latestAt = latestAtMap.get(ch.id);
+          if (latestAt && (!ch.updated_at || new Date(latestAt).getTime() > new Date(ch.updated_at).getTime())) {
+            ch.updated_at = latestAt;
+          }
+          ch.unreads = unreadMap.get(ch.id) || 0;
+        }
+        deduped.sort((a, b) => {
+          const ta = new Date(a.updated_at || a.created_at || 0).getTime();
+          const tb = new Date(b.updated_at || b.created_at || 0).getTime();
+          return tb - ta;
+        });
+      }
+    }
+
+    return deduped;
   },
 
   getOrCreateCampaignChannel: async (workspaceId: string, campaignId: string, campaignName: string): Promise<ChatChannel> => {
@@ -1214,7 +1261,7 @@ export const chatService = {
     return data;
   },
 
-  removeAttachmentFromMessage: async (messageId: string, currentMetadata: any = {}): Promise<void> => {
+  removeAttachmentFromMessage: async (messageId: string, currentMetadata: any = {}, workspaceId?: string): Promise<void> => {
     if (!isSupabaseConfigured || !supabase) throw new Error('Supabase not configured');
     
     // Delete file from storage bucket if it exists
@@ -1225,10 +1272,18 @@ export const chatService = {
       if (storagePath) {
         await supabase.storage.from('chat-attachments').remove([storagePath]);
       } else if (attachmentUrl) {
-        // Might be a cPanel upload
+        let resolvedWorkspaceId = workspaceId;
+        if (!resolvedWorkspaceId) {
+          const { data: msgRow } = await supabase
+            .from('chat_messages')
+            .select('workspace_id')
+            .eq('id', messageId)
+            .maybeSingle();
+          resolvedWorkspaceId = msgRow?.workspace_id || undefined;
+        }
         const { storageService: storage } = await import('./storageService');
         if (storage.isCpanelDeleteConfigured()) {
-          await storage.deleteFromCpanel(attachmentUrl);
+          await storage.deleteFromCpanel(attachmentUrl, resolvedWorkspaceId).catch(() => false);
         }
       }
     }

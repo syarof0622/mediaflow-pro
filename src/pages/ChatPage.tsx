@@ -84,8 +84,8 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
   openChannelIdRef.current = currentChannelId;
 
   const setSearchParams = (params: any, opts?: any) => {
-    if (isWidget && params && params.channel !== undefined) {
-      setWidgetChannelId(params.channel);
+    if (isWidget) {
+      setWidgetChannelId(params?.channel || '');
     } else {
       setSearchParamsOriginal(params, opts);
     }
@@ -803,12 +803,24 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
 
   // Load messages & members for the active channel
   useEffect(() => {
+    // Reset per-channel draft/composer states so replies, edits, and pending files never leak across channels
+    setReplyingToMessage(null);
+    setEditingMessageId(null);
+    setEditInput('');
+    setAttachedEntity(null);
+    setPendingFile((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return null;
+    });
+
     if (!currentChannelId) {
       setActiveChannel(null);
       setMessages([]);
       setChannelMembers([]);
       return;
     }
+
+    let cancelled = false;
 
     const loadChannelData = async () => {
       setIsLoadingMessages(true);
@@ -818,6 +830,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
           chatService.listMessages(currentChannelId, { limit: CHAT_PAGE_SIZE }),
           chatService.listChannelMembers(currentChannelId)
         ]);
+        if (cancelled) return;
 
         if (chan) {
           setActiveChannel(chan);
@@ -830,6 +843,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
               content: await decryptMessage(msg.content, encryptionKey)
             })));
           }
+          if (cancelled) return;
           
           setMessages(finalMsgs);
           setHasMoreMessages((msgList || []).length >= CHAT_PAGE_SIZE);
@@ -843,13 +857,16 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
             });
           }
           chatService.markChannelAsRead(currentChannelId);
+          setChannels((prev) => prev.map((c) => (c.id === currentChannelId ? { ...c, unreads: 0 } : c)));
         }
       } catch (err) {
-        console.error('Error loading channel data:', err);
+        if (!cancelled) console.error('Error loading channel data:', err);
       } finally {
-        shouldStickToBottomRef.current = true;
-        isInitialScrollingRef.current = true;
-        setIsLoadingMessages(false);
+        if (!cancelled) {
+          shouldStickToBottomRef.current = true;
+          isInitialScrollingRef.current = true;
+          setIsLoadingMessages(false);
+        }
       }
     };
 
@@ -861,6 +878,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     }
 
     const handleRealtimeMessage = async (payload: any) => {
+      if (cancelled) return;
       if (payload.table === 'chat_messages') {
         if (payload.eventType === 'INSERT') {
           let senderInfo: any =
@@ -875,22 +893,29 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
               .maybeSingle();
             senderInfo = profileObj || null;
           }
+          if (cancelled) return;
           
           let finalContent = payload.new.content;
           const currentChan = activeChannelRef.current?.id === currentChannelId
             ? activeChannelRef.current
             : await chatService.getChannel(currentChannelId);
+          if (cancelled) return;
           const encryptionKey = (currentChan?.metadata as any)?.encryption_key;
           if (encryptionKey) {
             finalContent = await decryptMessage(finalContent, encryptionKey);
           }
 
-          const formattedMessage: ChatMessage = {
+          let formattedMessage: ChatMessage = {
             ...payload.new,
             content: finalContent,
             sender: senderInfo,
             chat_message_reactions: []
           };
+          if (formattedMessage.metadata?.attachment) {
+            formattedMessage = await chatService.resolveMessageAttachment(formattedMessage);
+          }
+          if (cancelled) return;
+
           setMessages(prev => {
             if (prev.some(m => m.id === formattedMessage.id)) return prev;
             return [...prev, formattedMessage];
@@ -910,12 +935,20 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
           const currentChan = activeChannelRef.current?.id === currentChannelId
             ? activeChannelRef.current
             : await chatService.getChannel(currentChannelId);
+          if (cancelled) return;
           const encryptionKey = (currentChan?.metadata as any)?.encryption_key;
           if (encryptionKey) {
             finalContent = await decryptMessage(finalContent, encryptionKey);
           }
-          // Safely merge only the relevant fields to avoid destroying nested relations like sender profile and reactions
-          setMessages(prev => prev.map(m => m.id === payload.new.id ? { ...m, content: finalContent, edited_at: payload.new.edited_at, metadata: payload.new.metadata } : m));
+          if (cancelled) return;
+          // Safely merge only the relevant fields (including deleted_at) without destroying nested sender/reactions
+          setMessages(prev => prev.map(m => m.id === payload.new.id ? {
+            ...m,
+            content: finalContent,
+            edited_at: payload.new.edited_at,
+            deleted_at: payload.new.deleted_at,
+            metadata: payload.new.metadata
+          } : m));
         } else if (payload.eventType === 'DELETE') {
           setMessages(prev => prev.filter(m => m.id !== payload.old.id));
         }
@@ -927,6 +960,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
         }
         try {
           const freshReactions = await chatService.getMessageReactions(targetMsgId);
+          if (cancelled) return;
           setMessages((prev) =>
             prev.map((m) => (m.id === targetMsgId ? { ...m, chat_message_reactions: freshReactions } : m))
           );
@@ -940,6 +974,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
 
     // The other members' read/delivered stamps drive the tick marks on your own messages.
     const membersSub = chatService.subscribeToChannelMembers(currentChannelId, (member) => {
+      if (cancelled) return;
       setChannelMembers((prev) =>
         prev.map((m) =>
           m.user_id === member.user_id
@@ -957,6 +992,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     window.addEventListener('focus', markReadWhenVisible);
 
     return () => {
+      cancelled = true;
       document.removeEventListener('visibilitychange', markReadWhenVisible);
       window.removeEventListener('focus', markReadWhenVisible);
       membersSub?.unsubscribe();
@@ -1392,7 +1428,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
       confirmLabel: 'Remove',
       onConfirm: async () => {
         try {
-          await chatService.removeAttachmentFromMessage(msg.id, msg.metadata);
+          await chatService.removeAttachmentFromMessage(msg.id, msg.metadata, msg.workspace_id || activeWorkspace?.id);
           setMessages(prev => prev.map(m => m.id === msg.id ? { ...m, metadata: { ...m.metadata, attachment: undefined } } : m));
           showToast.success('Attachment removed successfully');
         } catch (err: any) {
@@ -1417,7 +1453,10 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
       return;
     }
     const previewUrl = URL.createObjectURL(file);
-    setPendingFile({ file, previewUrl, type: isImage ? 'image' : 'file' });
+    setPendingFile((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return { file, previewUrl, type: isImage ? 'image' : 'file' };
+    });
     // The file dialog hands focus back to the paperclip button, where Enter would open the dialog again.
     // Put the cursor in the message box so Enter sends the file straight away (not on touch devices).
     if (!window.matchMedia?.('(pointer: coarse)').matches) {
@@ -1430,19 +1469,36 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     setIsClearChatModalOpen(true);
   };
 
-  const confirmClearChat = () => {
+  const confirmClearChat = async () => {
     if (!currentChannelId) return;
     const newCleared = { ...clearedChats, [currentChannelId]: new Date().toISOString() };
     setClearedChats(newCleared);
     localStorage.setItem('clearedChats', JSON.stringify(newCleared));
     setMessages([]);
     setIsClearChatModalOpen(false);
+    try {
+      await chatService.clearChatHistory(currentChannelId);
+    } catch {
+      // Keep local clear state if server RPC is unavailable
+    }
     showToast.success('Chat history cleared for you.');
   };
 
   const handleDeleteMessage = async (messageId: string) => {
     try {
-      await chatService.deleteMessage(messageId);
+      const deletedMsg = await chatService.deleteMessage(messageId);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId
+            ? {
+                ...m,
+                content: 'This message was deleted.',
+                deleted_at: deletedMsg?.deleted_at || new Date().toISOString(),
+                metadata: { deleted: true },
+              }
+            : m
+        )
+      );
       showToast.success('Message deleted.');
     } catch (err) {
       console.error(err);
