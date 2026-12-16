@@ -85,11 +85,13 @@ function mfp_social_posts_query(string $workspaceId, array $req): array {
         $q[] = 'platform=eq.' . rawurlencode(mfp_social_to_db_platform($platform));
     }
 
+    $orGroups = [];
+
     $format = trim((string) ($req['format'] ?? 'all'));
     if ($format !== '' && strtolower($format) !== 'all') {
         $format = mb_substr($format, 0, 40);
         if (strtolower($format) === 'post') {
-            $q[] = 'or=' . rawurlencode('(format.is.null,format.ilike.post)');
+            $orGroups[] = 'or(format.is.null,format.ilike.post)';
         } else {
             $q[] = 'format=ilike.' . rawurlencode(str_replace(['*', '%', '_'], ['', '', '\\_'], $format));
         }
@@ -98,7 +100,7 @@ function mfp_social_posts_query(string $workspaceId, array $req): array {
     $since = trim((string) ($req['since'] ?? ''));
     if ($since !== '' && ($ts = strtotime($since)) !== false) {
         // posts without a published_at date are kept, same as the dashboard's own date filter
-        $q[] = 'or=' . rawurlencode('(published_at.gte.' . gmdate('Y-m-d\TH:i:s\Z', $ts) . ',published_at.is.null)');
+        $orGroups[] = 'or(published_at.gte.' . gmdate('Y-m-d\TH:i:s\Z', $ts) . ',published_at.is.null)';
     }
 
     $search = trim((string) ($req['q'] ?? ''));
@@ -111,8 +113,16 @@ function mfp_social_posts_query(string $workspaceId, array $req): array {
                 if (is_string($cid) && preg_match($uuid, $cid) && count($ids) < 25) $ids[] = strtolower($cid);
             }
             if ($ids) $conds[] = 'campaign_id.in.(' . implode(',', $ids) . ')';
-            $q[] = 'or=' . rawurlencode('(' . implode(',', $conds) . ')');
+            $orGroups[] = 'or(' . implode(',', $conds) . ')';
         }
+    }
+
+    if (count($orGroups) === 1) {
+        // Strip leading "or" since top-level PostgREST parameter is `or=(...)`
+        $q[] = 'or=' . rawurlencode(substr($orGroups[0], 2));
+    } elseif (count($orGroups) > 1) {
+        // Combine multiple OR groups with top-level `and=(or(...),or(...))` so PostgREST never drops earlier OR filters
+        $q[] = 'and=' . rawurlencode('(' . implode(',', $orGroups) . ')');
     }
 
     $q[] = 'order=published_at.desc.nullslast,id.asc';
@@ -148,6 +158,15 @@ function mfp_social_validate_external_url(string $url): ?string {
     if (filter_var($host, FILTER_VALIDATE_IP)) {
         if (!filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
             return null;
+        }
+    } else {
+        $resolvedIps = @gethostbynamel($host);
+        if (is_array($resolvedIps) && $resolvedIps !== []) {
+            foreach ($resolvedIps as $ip) {
+                if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+                    return null;
+                }
+            }
         }
     }
     return rtrim($trimmed, '/');
@@ -206,29 +225,87 @@ function mfp_social_read_live_web_probe(string $storeDir, string $wsKey): ?array
     return !empty($data['checked_at']) ? $data : null;
 }
 
+function mfp_social_safe_fetch_url(string $startUrl, array $headers, int $connectTimeout = 5, int $timeout = 8, int $maxRedirects = 4): array {
+    $currentUrl = mfp_social_validate_external_url($startUrl);
+    if ($currentUrl === null) {
+        return ['body' => '', 'errno' => 1, 'error' => 'URL tidak valid atau mengarah ke jaringan internal', 'http_status' => 0, 'total_time' => 0.0, 'effective_url' => $startUrl];
+    }
+
+    $totalTime = 0.0;
+    for ($hop = 0; $hop <= $maxRedirects; $hop++) {
+        $redirectLocation = '';
+        $ch = curl_init($currentUrl);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_ENCODING => '',
+            CURLOPT_CONNECTTIMEOUT => $connectTimeout,
+            CURLOPT_TIMEOUT => $timeout,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_USERAGENT => 'MediaFlowPro-Monitor/1.0',
+            CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_HEADERFUNCTION => static function ($ch, string $headerLine) use (&$redirectLocation): int {
+                if (stripos($headerLine, 'Location:') === 0) {
+                    $redirectLocation = trim(substr($headerLine, 9));
+                }
+                return strlen($headerLine);
+            },
+        ]);
+        $body = curl_exec($ch);
+        $errno = curl_errno($ch);
+        $err = curl_error($ch);
+        $httpStatus = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $totalTime += (float) curl_getinfo($ch, CURLINFO_TOTAL_TIME);
+        curl_close($ch);
+
+        if ($errno === 0 && in_array($httpStatus, [301, 302, 303, 307, 308], true) && $redirectLocation !== '' && $hop < $maxRedirects) {
+            if (str_starts_with($redirectLocation, '//')) {
+                $scheme = parse_url($currentUrl, PHP_URL_SCHEME) ?: 'https';
+                $nextRaw = $scheme . ':' . $redirectLocation;
+            } elseif (!preg_match('#^https?://#i', $redirectLocation)) {
+                $parts = parse_url($currentUrl);
+                $base = ($parts['scheme'] ?? 'https') . '://' . ($parts['host'] ?? '') . (isset($parts['port']) ? ':' . $parts['port'] : '');
+                $nextRaw = $base . '/' . ltrim($redirectLocation, '/');
+            } else {
+                $nextRaw = $redirectLocation;
+            }
+            $validatedNext = mfp_social_validate_external_url($nextRaw);
+            if ($validatedNext === null) {
+                return ['body' => '', 'errno' => 1, 'error' => 'Redirect ke alamat internal diblokir', 'http_status' => 0, 'total_time' => $totalTime, 'effective_url' => $currentUrl];
+            }
+            $currentUrl = $validatedNext;
+            continue;
+        }
+
+        return [
+            'body' => is_string($body) ? $body : '',
+            'errno' => $errno,
+            'error' => $err,
+            'http_status' => $httpStatus,
+            'total_time' => $totalTime,
+            'effective_url' => $currentUrl,
+        ];
+    }
+
+    return ['body' => '', 'errno' => 1, 'error' => 'Terlalu banyak redirect', 'http_status' => 0, 'total_time' => $totalTime, 'effective_url' => $currentUrl];
+}
+
 function mfp_social_probe_website(string $siteUrl, string $token, bool $checkUncached = true): array {
-    $ch = curl_init($siteUrl);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_FOLLOWLOCATION => true,
-        CURLOPT_MAXREDIRS => 4,
-        CURLOPT_ENCODING => '',
-        CURLOPT_CONNECTTIMEOUT => 5,
-        CURLOPT_TIMEOUT => 8,
-        CURLOPT_SSL_VERIFYPEER => true,
-        CURLOPT_USERAGENT => 'MediaFlowPro-Monitor/1.0',
-        CURLOPT_HTTPHEADER => ['Accept: text/html,application/xhtml+xml;q=0.9,*/*;q=0.8'],
-    ]);
-    $body = curl_exec($ch);
-    $errno = curl_errno($ch);
-    $err = curl_error($ch);
-    $httpStatus = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $totalTime = (float) curl_getinfo($ch, CURLINFO_TOTAL_TIME);
-    $effectiveUrl = (string) curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
-    curl_close($ch);
+    $res = mfp_social_safe_fetch_url(
+        $siteUrl,
+        ['Accept: text/html,application/xhtml+xml;q=0.9,*/*;q=0.8'],
+        5,
+        8,
+        4
+    );
+    $html = (string) $res['body'];
+    $errno = (int) $res['errno'];
+    $err = (string) $res['error'];
+    $httpStatus = (int) $res['http_status'];
+    $totalTime = (float) $res['total_time'];
+    $effectiveUrl = (string) $res['effective_url'];
 
     $latencyMs = max(1, (int) round($totalTime * 1000));
-    $html = is_string($body) ? $body : '';
     $title = '';
     if ($html !== '' && preg_match('/<title[^>]*>(.*?)<\/title>/is', $html, $tm)) {
         $title = html_entity_decode(trim(preg_replace('/\s+/', ' ', strip_tags($tm[1]))), ENT_QUOTES | ENT_HTML5, 'UTF-8');
@@ -238,22 +315,16 @@ function mfp_social_probe_website(string $siteUrl, string $token, bool $checkUnc
     $scriptDetected = ($html !== '' && (str_contains($html, $token) || str_contains($html, 'web-tracker.js')));
     $scriptBehindCache = false;
     if ($checkUncached && $online && !$scriptDetected) {
-        $nocacheUrl = $siteUrl . (str_contains($siteUrl, '?') ? '&' : '?') . 'mfp_nocache=' . time();
-        $ch2 = curl_init($nocacheUrl);
-        curl_setopt_array($ch2, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS => 4,
-            CURLOPT_ENCODING => '',
-            CURLOPT_CONNECTTIMEOUT => 4,
-            CURLOPT_TIMEOUT => 6,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_USERAGENT => 'MediaFlowPro-Monitor/1.0',
-            CURLOPT_HTTPHEADER => ['Accept: text/html', 'Cache-Control: no-cache'],
-        ]);
-        $ncBody = curl_exec($ch2);
-        curl_close($ch2);
-        if (is_string($ncBody) && (str_contains($ncBody, $token) || str_contains($ncBody, 'web-tracker.js'))) {
+        $nocacheUrl = $effectiveUrl . (str_contains($effectiveUrl, '?') ? '&' : '?') . 'mfp_nocache=' . time();
+        $ncRes = mfp_social_safe_fetch_url(
+            $nocacheUrl,
+            ['Accept: text/html', 'Cache-Control: no-cache'],
+            4,
+            6,
+            4
+        );
+        $ncBody = (string) $ncRes['body'];
+        if ($ncBody !== '' && (str_contains($ncBody, $token) || str_contains($ncBody, 'web-tracker.js'))) {
             $scriptBehindCache = true;
         }
     }

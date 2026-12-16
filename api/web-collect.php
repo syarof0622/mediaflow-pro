@@ -59,7 +59,11 @@ $siteUrl = rtrim((string) ($siteMeta['site_url'] ?? ''), '/');
 
 // Validate request Origin/Referer matches the configured monitored website host
 $sourceUrl = trim((string) ($_SERVER['HTTP_ORIGIN'] ?? ($_SERVER['HTTP_REFERER'] ?? '')));
-if ($sourceUrl !== '' && $allowedHost !== '') {
+if ($allowedHost !== '') {
+    if ($sourceUrl === '') {
+        http_response_code(403);
+        exit;
+    }
     $reqHost = strtolower((string) (parse_url($sourceUrl, PHP_URL_HOST) ?? ''));
     $reqBare = preg_replace('/^www\./', '', $reqHost);
     $allowedBare = preg_replace('/^www\./', '', $allowedHost);
@@ -72,6 +76,38 @@ if ($sourceUrl !== '' && $allowedHost !== '') {
         http_response_code(403);
         exit;
     }
+}
+
+// Lightweight per-IP per-site rate limit (max 120 events/min) to block tracker flooding
+$ip = (string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
+$rlDir = $storeDir . '/rl';
+if (!is_dir($rlDir)) {
+    @mkdir($rlDir, 0750, true);
+}
+$rlKey = hash('sha256', strtolower($siteToken) . '|' . $ip);
+$rlFile = $rlDir . '/' . $rlKey . '.json';
+$rlHandle = @fopen($rlFile, 'c+');
+if ($rlHandle !== false && flock($rlHandle, LOCK_EX)) {
+    $rlNow = time();
+    $rlRaw = stream_get_contents($rlHandle);
+    $rlData = is_string($rlRaw) ? json_decode($rlRaw, true) : null;
+    if (!is_array($rlData) || (int) ($rlData['reset_at'] ?? 0) <= $rlNow) {
+        $rlData = ['count' => 1, 'reset_at' => $rlNow + 60];
+    } else {
+        $rlData['count'] = (int) ($rlData['count'] ?? 0) + 1;
+    }
+    ftruncate($rlHandle, 0);
+    rewind($rlHandle);
+    fwrite($rlHandle, json_encode($rlData));
+    fflush($rlHandle);
+    flock($rlHandle, LOCK_UN);
+    fclose($rlHandle);
+    if ((int) $rlData['count'] > 120) {
+        http_response_code(429);
+        exit;
+    }
+} elseif ($rlHandle !== false) {
+    fclose($rlHandle);
 }
 
 $event = strtolower(trim((string) ($data['event'] ?? 'pageview')));

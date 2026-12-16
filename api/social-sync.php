@@ -95,7 +95,12 @@ $loadCachedLists = static function () use ($hasAdminDb, $supabaseBase, $adminHea
 
 if ($supabaseBase !== '' && ($roleHeaders !== [] || $hasAdminDb)) {
     $initRequests = [];
-    if ($roleHeaders !== []) {
+    $roleCacheFile = $storeDir . '/role_' . $safeWsKey . '_' . substr(hash('sha256', (string) $user['id']), 0, 16) . '.json';
+    $roleCached = mfp_social_read_json($roleCacheFile, []);
+    $hasValidRoleCache = isset($roleCached['can_edit'], $roleCached['exp']) && (int) $roleCached['exp'] > time();
+    if ($hasValidRoleCache) {
+        $canEdit = (bool) $roleCached['can_edit'];
+    } elseif ($roleHeaders !== []) {
         $wsEsc = rawurlencode($workspaceId);
         $uidEsc = rawurlencode($user['id']);
         $initRequests['wm'] = [
@@ -115,6 +120,10 @@ if ($supabaseBase !== '' && ($roleHeaders !== [] || $hasAdminDb)) {
         ];
     }
 
+    $dbReadyCacheFile = $storeDir . '/db_ready.json';
+    $dbReadyCached = mfp_social_read_json($dbReadyCacheFile, []);
+    $hasValidDbReadyCache = isset($dbReadyCached['ready'], $dbReadyCached['exp']) && (int) $dbReadyCached['exp'] > time();
+
     if ($hasAdminDb) {
         if ($action === 'overview') {
             $wsEsc = rawurlencode($workspaceId);
@@ -128,6 +137,8 @@ if ($supabaseBase !== '' && ($roleHeaders !== [] || $hasAdminDb)) {
                 'headers' => $adminHeaders,
                 'timeout' => 10,
             ];
+        } elseif ($hasValidDbReadyCache) {
+            $dbTablesReady = (bool) $dbReadyCached['ready'];
         } else {
             $initRequests['chk'] = [
                 'url' => $supabaseBase . '/rest/v1/social_connections?select=id&limit=1',
@@ -139,28 +150,32 @@ if ($supabaseBase !== '' && ($roleHeaders !== [] || $hasAdminDb)) {
 
     if ($initRequests !== []) {
         $initBatch = mfp_curl_multi($initRequests);
-        [$wmStatus, $wmRows] = $initBatch['wm'] ?? [0, null];
-        [$wsStatus, $wsRows] = $initBatch['ws'] ?? [0, null];
-        [$profStatus, $profRows] = $initBatch['prof'] ?? [0, null];
+        if (!$hasValidRoleCache && $roleHeaders !== []) {
+            [$wmStatus, $wmRows] = $initBatch['wm'] ?? [0, null];
+            [$wsStatus, $wsRows] = $initBatch['ws'] ?? [0, null];
+            [$profStatus, $profRows] = $initBatch['prof'] ?? [0, null];
 
-        if ($wmStatus === 200 && is_array($wmRows) && isset($wmRows[0]['role'])) {
-            $memberRole = strtolower(trim((string) $wmRows[0]['role']));
-            if (in_array($memberRole, ['owner', 'admin', 'editor'], true)) {
+            if ($wmStatus === 200 && is_array($wmRows) && isset($wmRows[0]['role'])) {
+                $memberRole = strtolower(trim((string) $wmRows[0]['role']));
+                if (in_array($memberRole, ['owner', 'admin', 'editor'], true)) {
+                    $canEdit = true;
+                }
+            }
+            if (!$canEdit && $wsStatus === 200 && is_array($wsRows) && ($wsRows[0]['owner_id'] ?? '') === $user['id']) {
                 $canEdit = true;
             }
-        }
-        if (!$canEdit && $wsStatus === 200 && is_array($wsRows) && ($wsRows[0]['owner_id'] ?? '') === $user['id']) {
-            $canEdit = true;
-        }
-        if (!$canEdit && $profStatus === 200 && is_array($profRows) && !empty($profRows[0]['is_super_admin'])) {
-            $canEdit = true;
+            if (!$canEdit && $profStatus === 200 && is_array($profRows) && !empty($profRows[0]['is_super_admin'])) {
+                $canEdit = true;
+            }
+            mfp_social_write_json($roleCacheFile, ['can_edit' => $canEdit, 'exp' => time() + 60]);
         }
 
         if ($hasAdminDb) {
             if ($action === 'overview') {
                 [$cSt, $conns] = $initBatch['conns'] ?? [0, null];
-                                                [$lSt, $logs] = $initBatch['logs'] ?? [0, null];
+                [$lSt, $logs] = $initBatch['logs'] ?? [0, null];
                 $dbTablesReady = ($cSt === 200);
+                mfp_social_write_json($dbReadyCacheFile, ['ready' => $dbTablesReady, 'exp' => time() + 180]);
                 if ($dbTablesReady) {
                     // Posts and comments come from a local cache + a tiny "what changed" query (Supabase egress guard).
                     [$metrics, $mentions] = $loadCachedLists();
@@ -171,9 +186,10 @@ if ($supabaseBase !== '' && ($roleHeaders !== [] || $hasAdminDb)) {
                         'logs' => ($lSt === 200 && is_array($logs)) ? $logs : [],
                     ];
                 }
-            } else {
+            } elseif (!$hasValidDbReadyCache) {
                 [$chkStatus] = $initBatch['chk'] ?? [0, null];
                 $dbTablesReady = ($chkStatus === 200);
+                mfp_social_write_json($dbReadyCacheFile, ['ready' => $dbTablesReady, 'exp' => time() + 180]);
             }
         }
     }
@@ -203,7 +219,7 @@ $fetchWorkspaceTaskLinks = static function () use ($hasAdminDb, $supabaseBase, $
     return mfp_social_fetch_task_links($hasAdminDb, $supabaseBase, $adminHeaders, $workspaceId);
 };
 
-$loadState = static function () use ($dbTablesReady, $hasAdminDb, $supabaseBase, $adminHeaders, $workspaceId, $snapshotFile, $readJsonFile, $normalizeStatePlatforms, &$prefetchedOverviewState): array {
+$loadState = static function () use ($dbTablesReady, $hasAdminDb, $supabaseBase, $adminHeaders, $workspaceId, $snapshotFile, $readJsonFile, $normalizeStatePlatforms, $loadCachedLists, &$prefetchedOverviewState): array {
     if ($prefetchedOverviewState !== null) {
         $cached = $prefetchedOverviewState;
         $prefetchedOverviewState = null;

@@ -738,6 +738,8 @@ export function SocialMonitoringPage() {
   const useServerPaging =
     Boolean(activeWorkspace?.id) && activeTab === 'attribution' && matrixFilter === 'all' && postPageSize !== 'all';
 
+  const prevPostsFilterKeyRef = useRef('');
+
   useEffect(() => {
     const wsId = activeWorkspace?.id;
     if (!wsId || !useServerPaging) {
@@ -745,6 +747,14 @@ export function SocialMonitoringPage() {
       setServerPosts(null);
       setIsPostsLoading(false);
       return;
+    }
+    const filterKey = `${wsId}|${platformFilter}|${formatFilter}|${dateRange}|${postSearch}|${campaignIdsKey}`;
+    if (prevPostsFilterKeyRef.current !== filterKey) {
+      prevPostsFilterKeyRef.current = filterKey;
+      if (postPage !== 1) {
+        setPostPage(1);
+        return; // Avoid firing a stale-page request right before page resets to 1
+      }
     }
     const requestId = ++postsRequestId.current;
     const days = dateRange === '7d' ? 7 : dateRange === '30d' ? 30 : dateRange === '90d' ? 90 : 0;
