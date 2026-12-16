@@ -152,7 +152,18 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
   const [selectedUserIdToAdd, setSelectedUserIdToAdd] = useState('');
   const [isAddingMember, setIsAddingMember] = useState(false);
 
-  // References for scrolling
+  // References for scrolling & instant per-channel cache
+  const channelCacheRef = useRef<
+    Map<
+      string,
+      {
+        channel: ChatChannel;
+        messages: ChatMessage[];
+        members: ChatChannelMember[];
+        hasMore: boolean;
+      }
+    >
+  >(new Map());
   const messagesContentRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const shouldStickToBottomRef = useRef<boolean>(true);
@@ -745,9 +756,10 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
   }, [searchParams, activeWorkspace?.id, currentChannelId]);
 
   // Load Channels
-  const loadChannels = async () => {
+  const loadChannels = async (options?: { silent?: boolean }) => {
     if (!activeWorkspace?.id) return;
-    setIsLoadingChannels(true);
+    const shouldShowSkeleton = !options?.silent && channels.length === 0;
+    if (shouldShowSkeleton) setIsLoadingChannels(true);
     setError(null);
     try {
       const data = await chatService.listChatChannels(activeWorkspace.id);
@@ -794,7 +806,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     const subscription = chatService.subscribeToMyChannelMemberships(
       activeWorkspace.id,
       profile.id,
-      () => void loadChannels()
+      () => void loadChannels({ silent: true })
     );
     return () => {
       void subscription?.unsubscribe();
@@ -822,8 +834,22 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
 
     let cancelled = false;
 
+    const cached = channelCacheRef.current.get(currentChannelId);
+    const knownChannel = cached?.channel || channels.find((c) => c.id === currentChannelId) || null;
+    if (knownChannel) {
+      setActiveChannel(knownChannel);
+    }
+    if (cached) {
+      setMessages(cached.messages);
+      setChannelMembers(cached.members);
+      setHasMoreMessages(cached.hasMore);
+      shouldStickToBottomRef.current = true;
+      isInitialScrollingRef.current = true;
+      setIsLoadingMessages(false);
+    }
+
     const loadChannelData = async () => {
-      setIsLoadingMessages(true);
+      if (!cached) setIsLoadingMessages(true);
       try {
         const [chan, msgList, memList] = await Promise.all([
           chatService.getChannel(currentChannelId),
@@ -845,9 +871,16 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
           }
           if (cancelled) return;
           
+          const hasMore = (msgList || []).length >= CHAT_PAGE_SIZE;
           setMessages(finalMsgs);
-          setHasMoreMessages((msgList || []).length >= CHAT_PAGE_SIZE);
+          setHasMoreMessages(hasMore);
           setChannelMembers(memList || []);
+          channelCacheRef.current.set(currentChannelId, {
+            channel: chan,
+            messages: finalMsgs,
+            members: memList || [],
+            hasMore,
+          });
           const memberProfiles = (memList || []).map((m) => m.profiles).filter(Boolean);
           if (memberProfiles.length > 0) {
             setWorkspaceProfiles((prev) => {
@@ -863,8 +896,10 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
         if (!cancelled) console.error('Error loading channel data:', err);
       } finally {
         if (!cancelled) {
-          shouldStickToBottomRef.current = true;
-          isInitialScrollingRef.current = true;
+          if (!cached) {
+            shouldStickToBottomRef.current = true;
+            isInitialScrollingRef.current = true;
+          }
           setIsLoadingMessages(false);
         }
       }
@@ -1014,6 +1049,16 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     }
     messagesEndRef.current?.scrollIntoView({ behavior });
   };
+
+  useEffect(() => {
+    if (!currentChannelId || !activeChannel || activeChannel.id !== currentChannelId || isLoadingMessages) return;
+    channelCacheRef.current.set(currentChannelId, {
+      channel: activeChannel,
+      messages,
+      members: channelMembers,
+      hasMore: hasMoreMessages,
+    });
+  }, [currentChannelId, activeChannel, messages, channelMembers, hasMoreMessages, isLoadingMessages]);
 
   useEffect(() => {
     shouldStickToBottomRef.current = true;

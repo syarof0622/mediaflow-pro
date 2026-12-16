@@ -752,14 +752,22 @@ export const chatService = {
 
   subscribeToMyChannelMemberships: (workspaceId: string, userId: string, callback: () => void) => {
     if (!isSupabaseConfigured || !supabase) return null;
+    const handleMembershipChange = (payload: any) => {
+      if ((payload.new as any)?.workspace_id === workspaceId || (payload.old as any)?.workspace_id === workspaceId) {
+        callback();
+      }
+    };
     return supabase
       .channel(`chat-memberships-${workspaceId}-${userId}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'chat_channel_members', filter: `user_id=eq.${userId}` },
-        payload => {
-          if ((payload.new as any)?.workspace_id === workspaceId || (payload.old as any)?.workspace_id === workspaceId) callback();
-        }
+        { event: 'INSERT', schema: 'public', table: 'chat_channel_members', filter: `user_id=eq.${userId}` },
+        handleMembershipChange
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'chat_channel_members', filter: `user_id=eq.${userId}` },
+        handleMembershipChange
       )
       .subscribe();
   },
