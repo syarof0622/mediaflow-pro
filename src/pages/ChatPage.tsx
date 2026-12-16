@@ -153,7 +153,10 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
   const [isAddingMember, setIsAddingMember] = useState(false);
 
   // References for scrolling
+  const messagesContentRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const shouldStickToBottomRef = useRef<boolean>(true);
+  const isInitialScrollingRef = useRef<boolean>(true);
   const realtimeSubRef = useRef<any>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messageInputRef = useRef<HTMLInputElement>(null);
@@ -844,8 +847,9 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
       } catch (err) {
         console.error('Error loading channel data:', err);
       } finally {
+        shouldStickToBottomRef.current = true;
+        isInitialScrollingRef.current = true;
         setIsLoadingMessages(false);
-        setTimeout(scrollToBottom, 50);
       }
     };
 
@@ -891,7 +895,9 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
             if (prev.some(m => m.id === formattedMessage.id)) return prev;
             return [...prev, formattedMessage];
           });
-          setTimeout(scrollToBottom, 50);
+          if (shouldStickToBottomRef.current) {
+            window.requestAnimationFrame(() => scrollToBottom('smooth'));
+          }
           // You are looking at this chat: the message counts as read right away (blue ticks for the sender).
           if (
             payload.new.sender_id !== useAuthStore.getState().profile?.id &&
@@ -960,9 +966,54 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     };
   }, [currentChannelId]);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  const scrollToBottom = (behavior: 'auto' | 'smooth' = 'auto') => {
+    const el = messagesScrollRef.current;
+    if (el) {
+      if (behavior === 'smooth') {
+        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+      } else {
+        el.scrollTop = el.scrollHeight;
+      }
+      return;
+    }
+    messagesEndRef.current?.scrollIntoView({ behavior });
   };
+
+  useEffect(() => {
+    shouldStickToBottomRef.current = true;
+    isInitialScrollingRef.current = true;
+  }, [currentChannelId]);
+
+  useLayoutEffect(() => {
+    if (isLoadingMessages || messages.length === 0 || !isInitialScrollingRef.current) return;
+    scrollToBottom('auto');
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      scrollToBottom('auto');
+      raf2 = window.requestAnimationFrame(() => {
+        if (shouldStickToBottomRef.current) {
+          scrollToBottom('auto');
+        }
+        isInitialScrollingRef.current = false;
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
+  }, [currentChannelId, isLoadingMessages, messages.length]);
+
+  useEffect(() => {
+    const contentEl = messagesContentRef.current;
+    if (!contentEl || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (shouldStickToBottomRef.current && !scrollRestoreRef.current && !loadingOlderRef.current) {
+        scrollToBottom('auto');
+      }
+    });
+    observer.observe(contentEl);
+    return () => observer.disconnect();
+  }, [currentChannelId, isLoadingMessages]);
 
   const handleCreateChannel = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1103,7 +1154,8 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
       setMeetingUrl('');
       setMeetingLocation('');
       
-      setTimeout(scrollToBottom, 50);
+      shouldStickToBottomRef.current = true;
+      window.requestAnimationFrame(() => scrollToBottom('smooth'));
     } catch (err: any) {
       console.error(err);
       showToast.error(err.message || "Failed to schedule meeting.");
@@ -1289,7 +1341,8 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
     setPendingFile(null);
     setReplyingToMessage(null);
     setAttachedEntity(null);
-    setTimeout(scrollToBottom, 50);
+    shouldStickToBottomRef.current = true;
+    window.requestAnimationFrame(() => scrollToBottom('smooth'));
 
     outboxRef.current.push(item);
     void flushOutbox();
@@ -2327,10 +2380,16 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
             <div
               ref={messagesScrollRef}
               onScroll={(e) => {
-                if (e.currentTarget.scrollTop < 160) void loadOlderMessages();
+                const el = e.currentTarget;
+                const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+                shouldStickToBottomRef.current = distanceFromBottom < 96;
+                if (!isInitialScrollingRef.current && el.scrollTop < 160) {
+                  void loadOlderMessages();
+                }
               }}
               className="flex-1 overflow-y-auto py-3 px-1 sm:px-3 chat-wallpaper"
             >
+              <div ref={messagesContentRef} className="min-h-full flex flex-col justify-end">
               {isLoadingOlder && (
                 <div className="flex items-center justify-center gap-2 py-2 text-[11.5px] text-[#666D7C] dark:text-slate-400" role="status">
                   <Loader2 size={13} className="animate-spin" /> Memuat pesan sebelumnya…
@@ -2597,6 +2656,7 @@ export const ChatPage = ({ isWidget = false }: { isWidget?: boolean }) => {
                 })
               )}
               <div ref={messagesEndRef} />
+              </div>
             </div>
 
             {/* WhatsApp-Style Chat Composer */}
